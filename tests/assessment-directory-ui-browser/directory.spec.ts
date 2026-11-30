@@ -382,6 +382,7 @@ test('shared assessment directory preserves author permissions and independent a
   await post('/assessments/reviews/' + assignment.id, {
     clientId: client,
     action: 'uphold',
+    learner_explanation: 'Your evidence supports the original result.',
     expected_version: independent.version,
     reason: 'Independent review confirms the recorded evidence and outcome',
   });
@@ -463,18 +464,21 @@ test('shared assessment directory preserves author permissions and independent a
     await page.setViewportSize({ width, height: 1000 });
     await a11y();
   }
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await a11y();
   await page.getByRole('button', { name: 'Personal settings', exact: true }).click();
   const personal = page.getByRole('dialog', { name: 'Personal settings', exact: true });
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme(?: |$)/ }).click();
   await personal.getByRole('button', { name: 'Dark', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await a11y();
   await page.getByRole('button', { name: 'Personal settings', exact: true }).click();
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme(?: |$)/ }).click();
   await personal.getByRole('button', { name: 'Use client default', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');

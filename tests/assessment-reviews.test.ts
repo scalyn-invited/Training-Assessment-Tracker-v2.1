@@ -426,101 +426,136 @@ it('allows rejection and resubmission but never reviews a superseded attempt', a
   });
   expect((await responses.read(member.token, client, a.id)).attempts).toHaveLength(2);
 });
-it('routes case-only appeals and closes alternate record/file access immediately on resolution', async () => {
-  const a = await submitted(true),
-    approved = await decide(a),
-    appeal = await reviews.appeal(
-      member.token,
-      member.csrf,
-      client,
-      a.id,
-      approved.version,
-      'Please review the decision again',
-    );
-  await expect(
-    responses.save(member.token, member.csrf, client, a.id, appeal.version, {
-      responses: { written: 'Cannot edit during appeal' },
-    }),
-  ).rejects.toMatchObject({ status: 409 });
-  await expect(decide(a, coordinator, 'approved', appeal.version)).rejects.toMatchObject({
-    status: 403,
-  });
-  await expect(
-    reviews.route(
-      admin.token,
-      admin.csrf,
-      client,
-      appeal.appeal,
-      alternateUser,
-      'Choose independent reviewer',
-    ),
-  ).rejects.toMatchObject({ status: 403 });
-  await expect(
-    reviews.route(
+it.each(['approved', 'rejected', 'upheld'] as const)(
+  'closes a case-only appeal as %s with a separate learner explanation',
+  async (outcome) => {
+    const original = outcome === 'approved' ? 'rejected' : 'approved';
+    const a = await submitted(true),
+      decision = await decide(a, coordinator, original),
+      appeal = await reviews.appeal(
+        member.token,
+        member.csrf,
+        client,
+        a.id,
+        decision.version,
+        'Please review the decision again',
+      );
+    await expect(
+      responses.save(member.token, member.csrf, client, a.id, appeal.version, {
+        responses: { written: 'Cannot edit during appeal' },
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(decide(a, coordinator, 'approved', appeal.version)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      reviews.route(
+        admin.token,
+        admin.csrf,
+        client,
+        appeal.appeal,
+        alternateUser,
+        'Choose independent reviewer',
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      reviews.route(
+        clientAdmin.token,
+        clientAdmin.csrf,
+        client,
+        appeal.appeal,
+        coordinatorUser,
+        'Choose independent reviewer',
+      ),
+    ).rejects.toMatchObject({ status: 422 });
+    await reviews.route(
       clientAdmin.token,
       clientAdmin.csrf,
       client,
       appeal.appeal,
-      coordinatorUser,
+      alternateUser,
       'Choose independent reviewer',
-    ),
-  ).rejects.toMatchObject({ status: 422 });
-  await reviews.route(
-    clientAdmin.token,
-    clientAdmin.csrf,
-    client,
-    appeal.appeal,
-    alternateUser,
-    'Choose independent reviewer',
-  );
-  expect(await reviews.read(alternate.token, client, a.id)).toMatchObject({ canReview: true });
-  expect(
-    (await assignments.list(alternate.token, client)).assignments.some((r) => r.id === a.id),
-  ).toBe(true);
-  await expect(
-    enrolments.record(
-      instance.db.pool,
-      (await auth.context(alternate.token)).user!,
+    );
+    expect(await reviews.read(alternate.token, client, a.id)).toMatchObject({ canReview: true });
+    expect(
+      (await assignments.list(alternate.token, client)).assignments.some((r) => r.id === a.id),
+    ).toBe(true);
+    await expect(
+      enrolments.record(
+        instance.db.pool,
+        (await auth.context(alternate.token)).user!,
+        client,
+        a.enrolment,
+        'details',
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect((await files.list(alternate.token, client, a.enrolment)).files.map((f) => f.id)).toEqual(
+      [a.file],
+    );
+    expect((await files.download(alternate.token, a.file!)).bytes.toString()).toBe(
+      'Verified file content',
+    );
+    const unrelated = await files.upload(
+      member.token,
+      member.csrf,
       client,
       a.enrolment,
-      'details',
-    ),
-  ).rejects.toMatchObject({ status: 404 });
-  expect((await files.list(alternate.token, client, a.enrolment)).files.map((f) => f.id)).toEqual([
-    a.file,
-  ]);
-  expect((await files.download(alternate.token, a.file!)).bytes.toString()).toBe(
-    'Verified file content',
-  );
-  const unrelated = await files.upload(
-    member.token,
-    member.csrf,
-    client,
-    a.enrolment,
-    Buffer.from('Unsubmitted file'),
-    'unsubmitted.txt',
-    'evidence',
-  );
-  await instance.db.pool.query("UPDATE evidence_files SET scan_status='clean' WHERE id=$1", [
-    unrelated.id,
-  ]);
-  await expect(files.download(alternate.token, unrelated.id)).rejects.toMatchObject({
-    status: 404,
-  });
-  expect((await reviews.read(member.token, client, a.id)).approved?.result.total).toBe(80);
-  await reviews.uphold(
-    alternate.token,
-    alternate.csrf,
-    client,
-    a.id,
-    appeal.version,
-    'Original decision remains justified',
-  );
-  await expect(responses.read(alternate.token, client, a.id)).rejects.toMatchObject({
-    status: 404,
-  });
-  await expect(files.download(alternate.token, a.file!)).rejects.toMatchObject({ status: 404 });
-});
+      Buffer.from('Unsubmitted file'),
+      'unsubmitted.txt',
+      'evidence',
+    );
+    await instance.db.pool.query("UPDATE evidence_files SET scan_status='clean' WHERE id=$1", [
+      unrelated.id,
+    ]);
+    await expect(files.download(alternate.token, unrelated.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect((await reviews.read(member.token, client, a.id)).approved?.result.total).toBe(
+      original === 'approved' ? 80 : undefined,
+    );
+    const privateReason = 'Original evidence independently reviewed';
+    const resolve = (message?: string) =>
+      outcome === 'upheld'
+        ? reviews.uphold(
+            alternate.token,
+            alternate.csrf,
+            client,
+            a.id,
+            appeal.version,
+            privateReason,
+            message,
+          )
+        : reviews.decide(
+            alternate.token,
+            alternate.csrf,
+            client,
+            a.id,
+            a.attempt,
+            appeal.version,
+            outcome,
+            privateReason,
+            score(a.attempt),
+            null,
+            null,
+            message,
+          );
+    await expect(resolve('   ')).rejects.toMatchObject({ status: 422 });
+    const message = 'We reviewed your evidence. Read the feedback for your next step.';
+    await resolve(message);
+    const stored = await instance.db.pool.query(
+      'SELECT learner_explanation FROM assessment_appeals WHERE id=$1',
+      [appeal.appeal],
+    );
+    expect(stored.rows[0].learner_explanation).not.toContain(message);
+    const learner = await reviews.read(member.token, client, a.id);
+    expect(learner.resolvedAppeal).toEqual({ outcome, explanation: message });
+    expect(JSON.stringify(learner)).not.toContain(privateReason);
+    await expect(responses.read(alternate.token, client, a.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(files.download(alternate.token, a.file!)).rejects.toMatchObject({ status: 404 });
+  },
+);
 it('binds appeal access to the exact role grant without revival', async () => {
   const a = await submitted(),
     decision = await decide(a),
@@ -576,7 +611,20 @@ it('binds appeal access to the exact role grant without revival', async () => {
   await expect(reviews.read(alternate.token, client, a.id)).resolves.toMatchObject({
     canReview: true,
   });
-  await decide(a, alternate, 'approved', appeal.version);
+  await reviews.decide(
+    alternate.token,
+    alternate.csrf,
+    client,
+    a.id,
+    a.attempt,
+    appeal.version,
+    'approved',
+    'Verified human decision',
+    score(a.attempt),
+    null,
+    null,
+    'Your evidence meets the criteria.',
+  );
   await expect(responses.read(alternate.token, client, a.id)).rejects.toMatchObject({
     status: 404,
   });

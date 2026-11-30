@@ -380,6 +380,9 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await alternate.page
     .getByRole('textbox', { name: 'Private decision rationale', exact: true })
     .fill('Original decision remains appropriate.');
+  await alternate.page
+    .getByLabel('Explanation from your Coordinator')
+    .fill('The evidence supports the original result.');
   alternate.page.once('dialog', (d) => d.accept());
   await alternate.page
     .getByRole('button', { name: 'Uphold previous decision', exact: true })

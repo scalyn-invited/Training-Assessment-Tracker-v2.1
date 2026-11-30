@@ -352,6 +352,9 @@ test('shared response and review preserve submission recovery and independent de
     .fill('Verified source evidence against this revision.');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await a11y();
+  await expect(
+    page.getByRole('complementary', { name: 'Review summary' }).getByText('100%', { exact: true }),
+  ).toBeVisible();
   await screenshot('review-desktop');
   await page.setViewportSize({ width: 390, height: 900 });
   await a11y();
@@ -384,18 +387,21 @@ test('shared response and review preserve submission recovery and independent de
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Approved result', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await a11y();
   await page.getByRole('button', { name: 'Personal settings', exact: true }).click();
   const personal = page.getByRole('dialog', { name: 'Personal settings', exact: true });
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme(?: |$)/ }).click();
   await personal.getByRole('button', { name: 'Dark', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await a11y();
   await page.getByRole('button', { name: 'Personal settings', exact: true }).click();
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme(?: |$)/ }).click();
   await personal.getByRole('button', { name: 'Use client default', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -421,10 +427,22 @@ test('shared response and review preserve submission recovery and independent de
   await page
     .getByLabel('Private decision rationale', { exact: true })
     .fill('Independent review confirms the recorded evidence.');
+  await page.getByRole('button', { name: 'Uphold previous decision' }).click();
+  await expect(page.getByLabel('Explanation from your Coordinator')).toBeFocused();
+  await page
+    .getByLabel('Explanation from your Coordinator')
+    .fill('Your evidence supports the original result.');
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Uphold previous decision', exact: true }).click();
   await expect(page).toHaveURL(/\/assessments\?review=recorded$/);
   expect((await page.request.get('/api' + responseUrl + '?clientId=' + client)).status()).toBe(404);
+  await login('demo.1.3@example.invalid');
+  await page.goto(responseUrl);
+  await expect(
+    page.getByText('Your evidence supports the original result.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('Independent review confirms the recorded evidence.')).toHaveCount(0);
+  await screenshot('resolved-appeal');
   for (const email of ['demo.1.0@example.invalid', 'curriculum-ui@example.invalid']) {
     await login(email);
     await page.goto(responseUrl);
