@@ -725,3 +725,7 @@ Bernie's workflow-fix commit e44b295 remains an ancestor. All 67 original preser
 ## Authorized dev submission - 20 November 2026
 
 Bernie authorized reconciliation with dev, branch push and an unmerged PR targeting dev. Merge 3578819 incorporates fetched dev e4a4588 while retaining the later global Settings/shared-shell implementation over the earlier Settings revert. The resolved tree matches verified UI checkpoint 9531c1e. Complete assessment workflow fixes e44b295, both migrations and historical evidence remain. Settings, Overview and shell browser suites, 18 focused domain tests, TypeScript, production build and source audit pass. All 161 current untracked files, original preservation baseline and stashes are preserved. Details and review boundaries: GLOBAL_UI_SUBMISSION_QA.md. Remote CI status belongs to the PR; no deployment or human acceptance is claimed.
+
+## Assessment submission review and appeal explanations (30 November 2026)
+
+The assessment assignment detail route uses the shared review layout. All three appeal closure actions require a learner-facing explanation. Migration 0036 leaves historical appeals without an explanation intact. Local verification and screenshots are recorded in [Assessment submission review QA](ASSESSMENT_SUBMISSION_REVIEW_QA.md).

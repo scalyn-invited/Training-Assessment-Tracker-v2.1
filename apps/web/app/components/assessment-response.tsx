@@ -1,5 +1,5 @@
 'use client';
-import { Button, Textarea, PageHeader, Feedback } from './ui/controls';
+import { Button, Textarea, Badge, PageHeader, Feedback } from './ui/controls';
 import layout from './ui/form-layout.module.css';
 import styles from './ui/assessment-response.module.css';
 
@@ -32,6 +32,7 @@ type Data = {
   version: number;
   status: string;
   member: boolean;
+  canReview: boolean;
   appealOpen: boolean;
   definition: { questions: Question[]; sections: Section[] | null };
   draft: Draft | null;
@@ -66,6 +67,7 @@ export function AssessmentResponse({ id }: { id: string }) {
     [failure, setFailure] = useState(''),
     [reload, setReload] = useState(0);
   const client = context?.client?.id;
+  const reviewingSubmission = data?.canReview && data.attempts.length > 0;
   const router = useRouter();
   useEffect(() => {
     if (context && !context.user) router.replace('/login');
@@ -108,10 +110,21 @@ export function AssessmentResponse({ id }: { id: string }) {
                 <p className="eyebrow">
                   {context.client?.name} / Revision {data.revision}
                 </p>
-                <PageHeader title={data.title} />
-                <p>
-                  {data.memberName} - {data.status.replaceAll('_', ' ')}
-                </p>
+                {reviewingSubmission ? (
+                  <header className={styles.reviewHeader}>
+                    <PageHeader title="Submission review">
+                      {data.memberName} &middot; {data.title}
+                    </PageHeader>
+                    <Badge>{data.status.replaceAll('_', ' ')}</Badge>
+                  </header>
+                ) : (
+                  <>
+                    <PageHeader title={data.title} />
+                    <p>
+                      {data.memberName} - {data.status.replaceAll('_', ' ')}
+                    </p>
+                  </>
+                )}
                 {data.member &&
                 !data.appealOpen &&
                 ['assigned', 'draft', 'rejected'].includes(data.status) ? (
@@ -125,43 +138,57 @@ export function AssessmentResponse({ id }: { id: string }) {
                 ) : (
                   <p className={styles.notice}>
                     {data.attempts.length
-                      ? 'Submitted attempts are preserved below.'
+                      ? 'Read-only snapshot of the submitted work.'
                       : 'No response has been submitted yet.'}
                   </p>
                 )}
-                {data.attempts.length > 0 && (
-                  <section className={layout.page}>
-                    <h2>Submission history</h2>
-                    {data.attempts.map((attempt) => (
-                      <details key={attempt.id} className={`${layout.panel} ${styles.panel}`} open>
-                        <summary>
-                          Attempt {attempt.number} - {new Date(attempt.createdAt).toLocaleString()}
-                        </summary>
-                        <p>Submission receipt: {attempt.id}</p>
-                        <ResponseQuestions
-                          questions={attempt.questions}
-                          sections={attempt.sections}
-                          answers={attempt.responses}
-                          prefix={attempt.id}
-                        />
-                        <h3>Additional context</h3>
-                        <p style={{ whiteSpace: 'pre-wrap' }}>
-                          {attempt.context || 'No additional context.'}
-                        </p>
-                        {attempt.files.length > 0 && (
-                          <ul>
-                            {attempt.files.map((file, index) => (
-                              <li key={file}>
-                                <a href={'/api/files/' + file}>Supporting evidence {index + 1}</a>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </details>
-                    ))}
-                  </section>
-                )}
                 <AssessmentReview
+                  history={
+                    data.attempts.length ? (
+                      <section className={layout.page}>
+                        <h2>Submission history</h2>
+                        {data.attempts.map((attempt, index) => (
+                          <details
+                            key={attempt.id}
+                            className={`${layout.panel} ${styles.panel}`}
+                            open={!reviewingSubmission || index === 0}
+                          >
+                            <summary>
+                              Attempt {attempt.number} -{' '}
+                              {new Date(attempt.createdAt).toLocaleString()}
+                            </summary>
+                            <p>Submission receipt: {attempt.id}</p>
+                            {reviewingSubmission && <h3>Submitted answers</h3>}
+                            <ResponseQuestions
+                              questions={attempt.questions}
+                              sections={attempt.sections}
+                              answers={attempt.responses}
+                              prefix={attempt.id}
+                            />
+                            <h3>Additional context</h3>
+                            <p style={{ whiteSpace: 'pre-wrap' }}>
+                              {attempt.context || 'No additional context.'}
+                            </p>
+                            {reviewingSubmission && <h3>Attached evidence</h3>}
+                            {reviewingSubmission && !attempt.files.length && (
+                              <p>No files attached.</p>
+                            )}
+                            {attempt.files.length > 0 && (
+                              <ul>
+                                {attempt.files.map((file, index) => (
+                                  <li key={file}>
+                                    <a href={'/api/files/' + file}>
+                                      Supporting evidence {index + 1}
+                                    </a>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </details>
+                        ))}
+                      </section>
+                    ) : null
+                  }
                   id={id}
                   client={client}
                   csrf={context.csrf}

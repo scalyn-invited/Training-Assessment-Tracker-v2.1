@@ -380,6 +380,9 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await alternate.page
     .getByRole('textbox', { name: 'Private decision rationale', exact: true })
     .fill('Original decision remains appropriate.');
+  await alternate.page
+    .getByLabel('Explanation from your Coordinator')
+    .fill('The evidence supports the original result.');
   alternate.page.once('dialog', (d) => d.accept());
   await alternate.page
     .getByRole('button', { name: 'Uphold previous decision', exact: true })
@@ -598,7 +601,11 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await expect(
     page.getByRole('spinbutton', { name: 'Score for Evidence', exact: true }),
   ).toHaveValue('70');
-  await expect(page.getByText('Demo Member 1.3 - review pending', { exact: true })).toBeVisible();
+  const reviewHeader = page.getByRole('main').locator('header').filter({
+    has: page.getByRole('heading', { name: 'Submission review', exact: true }),
+  });
+  await expect(reviewHeader.getByText(/^Demo Member 1\.3 · /)).toBeVisible();
+  await expect(reviewHeader.getByText('review pending', { exact: true })).toBeVisible();
   const privateResult = await (
     await memberContext.request.get(
       'http://127.0.0.1:3110/api/assessments/reviews/' +

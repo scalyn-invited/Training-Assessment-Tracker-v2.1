@@ -3,7 +3,7 @@ import { Button, Input, Textarea, Feedback } from './ui/controls';
 import layout from './ui/form-layout.module.css';
 import styles from './ui/assessment-response.module.css';
 
-import { useEffect, useState, useRef, type FormEvent } from 'react';
+import { useEffect, useState, useRef, type ReactNode, type FormEvent } from 'react';
 import { api } from './auth-ui';
 import { useWorkGuard } from './use-work-guard';
 import { workState, leaveAfterConfirmedMutation } from './work-guard';
@@ -33,7 +33,13 @@ type Extraction = {
   engine: string | null;
   pages: number | null;
 };
+const appealOutcomes = {
+  approved: 'Reviewed result approved',
+  rejected: 'Resubmission allowed',
+  upheld: 'Previous decision upheld',
+} as const;
 type ReviewData = {
+  resolvedAppeal?: { outcome: keyof typeof appealOutcomes; explanation: string } | null;
   returned?: {
     attemptId: string;
     feedback: string;
@@ -74,6 +80,7 @@ type ReviewData = {
 };
 type Action = (action: string, reason: string, extra?: Record<string, unknown>) => Promise<boolean>;
 export function AssessmentReview({
+  history,
   id,
   client,
   csrf,
@@ -87,6 +94,7 @@ export function AssessmentReview({
   status: string;
   complete: () => void;
   onStatus: (status: string) => void;
+  history: ReactNode;
 }) {
   const [data, setData] = useState<ReviewData | null>(null),
     [error, setError] = useState(''),
@@ -186,13 +194,48 @@ export function AssessmentReview({
   };
   if (!data)
     return (
-      <section className={`${layout.panel} ${styles.panel}`}>
-        <h2>Review and results</h2>
-        <Pending error={error} retry={() => void load()} />
-      </section>
+      <>
+        {' '}
+        {history}
+        <section className={`${layout.panel} ${styles.panel}`}>
+          <h2>Review and results</h2>
+          <Pending error={error} retry={() => void load()} />
+        </section>
+      </>
     );
   return (
     <section className={`${layout.page} ${styles.root}`} aria-label="Assessment review and results">
+      {data.canReview && data.attemptId ? (
+        <div className={styles.reviewGrid}>
+          {!queued && (
+            <a className={styles.scoringLink} href="#assessment-scoring">
+              Go to scoring and feedback
+            </a>
+          )}
+          {history}
+          <aside className={layout.page} aria-label="Review summary">
+            {data.rubric?.criteria.length ? (
+              <section className={layout.panel}>
+                <h2>Rubric and weights</h2>
+                <dl>
+                  {data.rubric.criteria.map((c) => (
+                    <div className={styles.weightRow} key={c.id}>
+                      <dt>{c.label}</dt>
+                      <dd>{Number((c.weight * 100).toFixed(4))}%</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
+            <section className={layout.panel}>
+              <h2>Grading status</h2>
+              <p>{data.status.replaceAll('_', ' ')}</p>
+            </section>
+          </aside>
+        </div>
+      ) : (
+        history
+      )}
       {writeStopped && (
         <p role="status">
           Review writes are stopped. Refresh status to inspect the recorded outcome. Your entered
@@ -220,6 +263,13 @@ export function AssessmentReview({
               : 'A Client Admin needs to assign an alternate reviewer.'}
           </p>
         </div>
+      )}
+      {data.member && data.resolvedAppeal && (
+        <section className={layout.panel}>
+          <h2>Appeal resolved: {appealOutcomes[data.resolvedAppeal.outcome]}</h2>
+          <h3>Explanation from your Coordinator</h3>
+          <p style={{ whiteSpace: 'pre-wrap' }}>{data.resolvedAppeal.explanation}</p>
+        </section>
       )}
       {data.approved && <ApprovedResult approved={data.approved} />}
       {data.returned && (
@@ -636,10 +686,16 @@ function DecisionForm({
     ),
     [reason, setReason] = useState('');
   const [returnFeedback, setReturnFeedback] = useState('');
+  const [explanation, setExplanation] = useState('');
+  const decisionAllowed =
+    ['submitted', 'review_pending', 'technical_failure', 'approved'].includes(status) ||
+    (status === 'rejected' && !!data.appeal);
   const [returnError, setReturnError] = useState('');
-  const [baseline, setBaseline] = useState(JSON.stringify({ rows, reason, returnFeedback }));
+  const [baseline, setBaseline] = useState(
+    JSON.stringify({ rows, reason, returnFeedback, explanation }),
+  );
   useWorkGuard({
-    dirty: JSON.stringify({ rows, reason, returnFeedback }) !== baseline,
+    dirty: JSON.stringify({ rows, reason, returnFeedback, explanation }) !== baseline,
     pending: busy,
   });
   function patch(id: string, value: object) {
@@ -657,7 +713,12 @@ function DecisionForm({
       return;
     }
     setReturnError('');
+    if (data.appeal && !explanation.trim()) {
+      setReturnError('Enter an explanation for the learner before closing the appeal.');
+      return;
+    }
     void perform(action, reason, {
+      ...(data.appeal ? { learner_explanation: explanation.trim() } : {}),
       ...(action === 'reject' ? { return_feedback: returnFeedback.trim() } : {}),
       source: provisional?.id ?? null,
       result: {
@@ -676,14 +737,31 @@ function DecisionForm({
             rows,
             reason,
             returnFeedback: action === 'reject' ? returnFeedback : '',
+            explanation,
           }),
         );
     });
   }
   return (
     <form className={`${layout.panel} ${styles.panel}`} onSubmit={submit}>
-      <h2>Human review</h2>
+      <h2 id="assessment-scoring" tabIndex={-1}>
+        Human review
+      </h2>
       <Feedback error={returnError} />
+      {data.appeal && (
+        <label>
+          Explanation from your Coordinator
+          <Textarea
+            aria-label="Explanation from your Coordinator"
+            value={explanation}
+            onChange={(e) => setExplanation(e.target.value)}
+            required
+            maxLength={2000}
+            disabled={busy}
+          />
+          Explain the decision to the learner and include any next step.
+        </label>
+      )}
       <label>
         Member-safe return feedback
         <Textarea
@@ -712,7 +790,7 @@ function DecisionForm({
               {c.category} - {c.label}
             </legend>
             <p>
-              {c.guidance} (weight {c.weight})
+              {c.guidance} (weight {Number((c.weight * 100).toFixed(4))}%)
             </p>
             <label>
               Score (0-100)
@@ -780,10 +858,7 @@ function DecisionForm({
           variant="primary"
           type="submit"
           value="approve"
-          disabled={
-            busy ||
-            !['submitted', 'review_pending', 'technical_failure', 'approved'].includes(status)
-          }
+          disabled={busy || !decisionAllowed}
           aria-busy={busy}
         >
           Approve reviewed result
@@ -792,10 +867,7 @@ function DecisionForm({
           variant="secondary"
           type="submit"
           value="reject"
-          disabled={
-            busy ||
-            !['submitted', 'review_pending', 'technical_failure', 'approved'].includes(status)
-          }
+          disabled={busy || !decisionAllowed}
         >
           Reject and allow resubmission
         </Button>

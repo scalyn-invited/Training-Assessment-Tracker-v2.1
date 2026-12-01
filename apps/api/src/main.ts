@@ -762,6 +762,7 @@ class AssessmentController {
         result: z.unknown().optional(),
         source: uuid.nullable().optional(),
         return_feedback: z.string().trim().min(8).max(4000).optional(),
+        learner_explanation: z.string().trim().max(2000).optional(),
       }),
       req,
     );
@@ -802,6 +803,7 @@ class AssessmentController {
         uuid.parse(id),
         d.expected_version,
         d.reason,
+        d.learner_explanation,
       );
     if (d.action === 'confirm')
       return reviews.confirm(
@@ -827,6 +829,7 @@ class AssessmentController {
       d.result,
       d.source ?? null,
       d.return_feedback ?? null,
+      d.learner_explanation,
     );
   }
   @Post('appeals/:id/route') routeAppeal(@Req() req: Request, @Param('id') id: string) {

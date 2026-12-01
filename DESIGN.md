@@ -268,3 +268,7 @@ Retain source panel, button, field, table and navigation classes. Action labels 
 
 ## Responsive behavior
 Under 640px: single-column forms, 16px inputs, controls at least 44px for coarse pointers, no page-level horizontal overflow. Wide matrices may scroll in a named region. Preserve readable labels and reachable recovery controls.
+
+## Assessment submission review
+
+On the assessment assignment detail page, authorised Coordinators see the submitted attempt alongside rubric weights and grading status. On small screens the panels stack in reading order. The scoring link precedes submission history and leads to human review. Only the latest attempt opens by default for reviewers. While its decision is current, learners see the resolved outcome and its learner-facing message under **Explanation from your Coordinator**. The reviewer enters the private decision rationale in a separate field.
