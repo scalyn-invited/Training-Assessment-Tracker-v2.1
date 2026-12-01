@@ -358,6 +358,15 @@ test('shared response and review preserve submission recovery and independent de
   await screenshot('review-desktop');
   await page.setViewportSize({ width: 390, height: 900 });
   await a11y();
+  const historyHeading = page.getByRole('heading', { name: 'Submission history' });
+  const attempts = historyHeading.locator('..').locator('details');
+  await expect(attempts).toHaveCount(2);
+  await expect(attempts.first()).toHaveAttribute('open', '');
+  await expect(attempts.last()).not.toHaveAttribute('open', '');
+  const shortcut = page.getByRole('link', { name: 'Go to scoring and feedback' });
+  expect((await shortcut.boundingBox())!.y).toBeLessThan((await historyHeading.boundingBox())!.y);
+  await shortcut.click();
+  await expect(page.getByRole('heading', { name: 'Human review' })).toBeFocused();
   await screenshot('review-mobile');
   page.once('dialog', (d) => d.dismiss());
   await page.getByRole('button', { name: 'Approve reviewed result', exact: true }).click();

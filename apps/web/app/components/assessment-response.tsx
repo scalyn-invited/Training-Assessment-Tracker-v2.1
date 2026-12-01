@@ -147,11 +147,11 @@ export function AssessmentResponse({ id }: { id: string }) {
                     data.attempts.length ? (
                       <section className={layout.page}>
                         <h2>Submission history</h2>
-                        {data.attempts.map((attempt) => (
+                        {data.attempts.map((attempt, index) => (
                           <details
                             key={attempt.id}
                             className={`${layout.panel} ${styles.panel}`}
-                            open
+                            open={!reviewingSubmission || index === 0}
                           >
                             <summary>
                               Attempt {attempt.number} -{' '}

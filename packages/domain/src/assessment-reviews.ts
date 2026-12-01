@@ -292,7 +292,8 @@ export class AssessmentReviews {
         'UPDATE assessment_assignments SET status=$1,version=version+1,approved_review_id=$2,updated_at=now() WHERE id=$3',
         [outcome, outcome === 'approved' ? review : null, id],
       );
-      if (appeal) await this.closeAppeal(sql, appeal.id, outcome, reason, learnerExplanation);
+      if (appeal)
+        await this.closeAppeal(sql, appeal.id, review, outcome, reason, learnerExplanation);
       await this.enrolments.tenancy.audit(
         sql,
         actor,
@@ -450,6 +451,7 @@ export class AssessmentReviews {
   private async closeAppeal(
     sql: Sql,
     id: string,
+    decisionId: string,
     outcome: 'approved' | 'rejected' | 'upheld',
     reason: string,
     explanation?: string,
@@ -462,8 +464,8 @@ export class AssessmentReviews {
       'Enter a learner-facing explanation of up to 2,000 characters.',
     );
     await sql.query(
-      "UPDATE assessment_appeals SET status='resolved', resolution=$1, learner_outcome=$2, learner_explanation=$3, updated_at=now() WHERE id=$4 AND status='open'",
-      [reason, outcome, encrypt(message, this.key), id],
+      "UPDATE assessment_appeals SET status='resolved', resolution=$1, learner_outcome=$2, learner_explanation=$3, resolved_review_id=$5, updated_at=now() WHERE id=$4 AND status='open'",
+      [reason, outcome, encrypt(message, this.key), id, decisionId],
     );
   }
   async uphold(
@@ -485,7 +487,7 @@ export class AssessmentReviews {
         'The appeal changed. Reload before resolving it.',
       );
       const p = (await openAppeal(sql, id))!;
-      await this.closeAppeal(sql, p.id, 'upheld', reason, learnerExplanation);
+      await this.closeAppeal(sql, p.id, p.review_id, 'upheld', reason, learnerExplanation);
       await sql.query(
         'UPDATE assessment_assignments SET version=version+1,updated_at=now() WHERE id=$1',
         [id],
@@ -562,15 +564,6 @@ export class AssessmentReviews {
       const t = await this.latest(sql, a),
         p = await openAppeal(sql, id),
         canReview = await this.canReview(sql, actor, a, e);
-      const resolved =
-        member && !p && t
-          ? (
-              await sql.query<{ learner_outcome: string; learner_explanation: string }>(
-                "SELECT p.learner_outcome, p.learner_explanation FROM assessment_appeals p JOIN assessment_reviews r ON r.id=p.review_id WHERE p.assignment_id=$1 AND r.attempt_id=$2 AND p.status='resolved' ORDER BY p.created_at DESC,p.id DESC LIMIT 1",
-                [id, t.id],
-              )
-            ).rows[0]
-          : null;
       const approvedRow = a.approved_review_id
         ? (
             await sql.query<Review>(
@@ -586,6 +579,15 @@ export class AssessmentReviews {
               await sql.query<Review>(
                 "SELECT * FROM assessment_reviews WHERE attempt_id=$1 AND kind='decision' ORDER BY sequence DESC LIMIT 1",
                 [t.id],
+              )
+            ).rows[0]
+          : null;
+      const resolved =
+        member && !p && latestDecision
+          ? (
+              await sql.query<{ learner_outcome: string; learner_explanation: string }>(
+                "SELECT p.learner_outcome, p.learner_explanation FROM assessment_appeals p WHERE p.assignment_id=$1 AND p.resolved_review_id=$2 AND p.status='resolved' ORDER BY p.created_at DESC,p.id DESC LIMIT 1",
+                [id, latestDecision.id],
               )
             ).rows[0]
           : null;

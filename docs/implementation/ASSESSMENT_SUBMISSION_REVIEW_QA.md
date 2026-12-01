@@ -16,3 +16,7 @@ The reviewer must enter a learner-facing explanation before approving a reviewed
 - [Coordinator review on desktop](screenshots/assessment-submission-review/review-desktop.png)
 - [Coordinator review on mobile](screenshots/assessment-submission-review/review-mobile.png)
 - [Learner view after an upheld appeal](screenshots/assessment-submission-review/resolved-appeal.png)
+
+## December 1 review follow-up
+
+Migration 0037 links each appeal outcome to the decision it produced or upheld. The domain regression approves an appeal and then rejects the same attempt. It verifies that only the current return guidance reaches the learner. All 13 assessment review tests passed. The isolated response browser journey passed, including mobile checks for the scoring shortcut above history, keyboard focus at the scoring heading, and only the newest attempt expanded. Desktop and mobile screenshots were refreshed.

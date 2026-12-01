@@ -207,6 +207,11 @@ export function AssessmentReview({
     <section className={`${layout.page} ${styles.root}`} aria-label="Assessment review and results">
       {data.canReview && data.attemptId ? (
         <div className={styles.reviewGrid}>
+          {!queued && (
+            <a className={styles.scoringLink} href="#assessment-scoring">
+              Go to scoring and feedback
+            </a>
+          )}
           {history}
           <aside className={layout.page} aria-label="Review summary">
             {data.rubric?.criteria.length ? (
@@ -225,7 +230,6 @@ export function AssessmentReview({
             <section className={layout.panel}>
               <h2>Grading status</h2>
               <p>{data.status.replaceAll('_', ' ')}</p>
-              {!queued && <a href="#assessment-scoring">Go to scoring and feedback</a>}
             </section>
           </aside>
         </div>

@@ -550,6 +550,27 @@ it.each(['approved', 'rejected', 'upheld'] as const)(
     const learner = await reviews.read(member.token, client, a.id);
     expect(learner.resolvedAppeal).toEqual({ outcome, explanation: message });
     expect(JSON.stringify(learner)).not.toContain(privateReason);
+    if (outcome === 'approved') {
+      const feedback = 'Please include the missing example in your next submission.';
+      await reviews.decide(
+        coordinator.token,
+        coordinator.csrf,
+        client,
+        a.id,
+        a.attempt,
+        learner.version,
+        'rejected',
+        'Missing evidence on subsequent review',
+        null,
+        null,
+        feedback,
+      );
+      const current = await reviews.read(member.token, client, a.id);
+      expect(current.resolvedAppeal).toBeNull();
+      expect(current.approved).toBeNull();
+      expect(current.returned).toMatchObject({ attemptId: a.attempt, feedback });
+      expect(JSON.stringify(current)).not.toContain(message);
+    }
     await expect(responses.read(alternate.token, client, a.id)).rejects.toMatchObject({
       status: 404,
     });
