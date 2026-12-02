@@ -729,3 +729,7 @@ Bernie authorized reconciliation with dev, branch push and an unmerged PR target
 ## Assessment submission review and appeal explanations (30 November 2026)
 
 The assessment assignment detail route uses the shared review layout. All three appeal closure actions require a learner-facing explanation. Migration 0036 leaves historical appeals without an explanation intact. Local verification and screenshots are recorded in [Assessment submission review QA](ASSESSMENT_SUBMISSION_REVIEW_QA.md).
+
+## Client Admin workspace overview (2 December 2026)
+
+The Client Admin variant of /dashboard uses page 05 desktop and mobile workspace frames. Active membership and outstanding invitation counts are live. Four count definitions await confirmation. Evidence and scope are recorded in [Client Admin workspace QA](CLIENT_ADMIN_WORKSPACE_QA.md).

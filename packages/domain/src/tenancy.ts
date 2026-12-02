@@ -40,6 +40,28 @@ export class Tenancy {
       ).rows;
     });
   }
+  async workspaceSummary(token: string, client: string) {
+    return this.auth.db.transaction(async (sql) => {
+      const { user, session } = await this.auth.verified(sql, token);
+      requireCondition(session.organisation_id === client && await this.access.administer(sql, user!, client),
+        403, 'client_admin_required', 'Select a client you administer to see its workspace.');
+      const result = await sql.query<{members: number; admins: number; invitations: number}>(`
+        SELECT count(*)::int AS members,
+          count(*) FILTER (WHERE NOT (u.environment='production' AND u.is_synthetic)
+            AND (u.origin<>'primary_import' OR u.permissions_synced_at>=now()-interval '5 minutes')
+            AND EXISTS (SELECT 1 FROM identities i WHERE i.user_id=u.id AND i.active)
+            AND EXISTS (SELECT 1 FROM role_assignments r
+            WHERE r.client_membership_id=cm.id AND r.organisation_id=$1 AND r.environment=$2
+            AND r.role='admin' AND r.scope_type='client' AND r.starts_at<=now()
+            AND (r.ends_at IS NULL OR r.ends_at>now())))::int AS admins,
+          (SELECT count(*)::int FROM local_account_links l WHERE l.organisation_id=$1 AND l.environment=$2
+            AND l.purpose='invite' AND l.consumed_at IS NULL AND l.revoked_at IS NULL AND l.expires_at>now()) AS invitations
+        FROM client_memberships cm JOIN users u ON u.id=cm.user_id AND u.environment=cm.environment
+        WHERE cm.organisation_id=$1 AND cm.environment=$2 AND cm.status='active'
+          AND cm.ended_at IS NULL AND cm.joined_at<=now() AND u.active`, [client, user!.environment]);
+      return result.rows[0];
+    });
+  }
   async administration(token: string, client: string, search = '', page = 1) {
     requireCondition(
       search.length <= 120 && Number.isInteger(page) && page >= 1 && page <= 100000,

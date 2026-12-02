@@ -111,7 +111,15 @@ describe('administrator issued local account actions', () => {
     expect((await login('new@example.invalid', memberPassword)).user?.id).toBe(userId);
   });
   it('requires the exact signed-in invitation recipient', async () => {
+    const summaryAdmin = await login('demo.2.0@example.invalid', 'Separate demonstration password');
+    const tenancy = new Tenancy(auth);
+    await tenancy.select(summaryAdmin.token, summaryAdmin.csrf, other);
+    const before = await tenancy.workspaceSummary(summaryAdmin.token, other);
     const invitation = await create('new@example.invalid', 'existing', other);
+    expect(await tenancy.workspaceSummary(summaryAdmin.token, other)).toEqual({
+      ...before,
+      invitations: before.invitations + 1,
+    });
     await expect(
       accounts.redeem(admin.token, admin.csrf, invitation.token, 'invite'),
     ).rejects.toMatchObject({ code: 'wrong_recipient' });
@@ -125,6 +133,10 @@ describe('administrator issued local account actions', () => {
     ).toHaveLength(0);
     const recipient = await login('new@example.invalid', memberPassword);
     await accounts.redeem(recipient.token, recipient.csrf, invitation.token, 'invite');
+    expect(await tenancy.workspaceSummary(summaryAdmin.token, other)).toEqual({
+      ...before,
+      members: before.members + 1,
+    });
     expect((await auth.context(recipient.token)).user).toBeNull();
     expect(
       (await instance.db.pool.query('SELECT id FROM client_memberships WHERE user_id=$1', [userId]))
