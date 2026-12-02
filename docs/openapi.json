@@ -11,6 +11,171 @@
     }
   ],
   "paths": {
+    "/enrolments/coordinator-learners": {
+      "get": {
+        "summary": "List allocated learners",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "overdue"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns a paged list of active allocations with visible plan summaries and filter choices."
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Coordinator access in the selected workspace required"
+          },
+          "422": {
+            "description": "Invalid parameters"
+          }
+        }
+      }
+    },
+    "/enrolments/coordinator-learners/{membershipId}": {
+      "get": {
+        "summary": "Get an allocated learner",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the selected learner and their visible plans in the current workspace."
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Coordinator access in the selected workspace required"
+          },
+          "404": {
+            "description": "Learner unavailable"
+          },
+          "422": {
+            "description": "Invalid parameters"
+          }
+        }
+      }
+    },
+    "/enrolments/coordinator-overview": {
+      "get": {
+        "summary": "Get the Coordinator Overview",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns workspace metrics, attention items, upcoming tasks and recent activity."
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Coordinator access in the selected workspace required"
+          },
+          "422": {
+            "description": "Invalid parameters"
+          }
+        }
+      }
+    },
     "/auth/context": {
       "get": {
         "summary": "Return session context; establish an anonymous CSRF session when necessary",

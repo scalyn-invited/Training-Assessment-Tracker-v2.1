@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { Database } from '../../packages/database/src/database.js';
 import AxeBuilder from '@axe-core/playwright';
 test('client administration dashboard is scoped, responsive and recoverable', async ({ page }) => {
+  test.setTimeout(180000);
   const origin = 'http://127.0.0.1:3110',
     password = 'Local workspace test password';
   const post = async (path: string, data: Record<string, unknown>) => {
@@ -17,8 +19,31 @@ test('client administration dashboard is scoped, responsive and recoverable', as
     password: 'Workspace owner test password',
     demoPassword: password,
   });
+  // Give both test users their equivalent seeded membership in the second client.
+  const db = new Database('postgresql://postgres:postgres@127.0.0.1:55432/postgres');
+  try {
+    for (const roleIndex of [0, 1]) {
+      const updated = await db.pool.query(
+        `WITH membership AS (
+           INSERT INTO client_memberships(id, organisation_id, environment, user_id)
+           SELECT gen_random_uuid(), o.id, 'test', u.id FROM organisations o, users u
+           WHERE o.name = 'Demo Client 2' AND u.email = $1 AND u.environment = 'test'
+           RETURNING *
+         )
+         INSERT INTO role_assignments(id, user_id, role, organisation_id, environment,
+           client_membership_id, scope_type, scope_key, granted_by, reason)
+         SELECT gen_random_uuid(), m.user_id, $2, m.organisation_id, 'test', m.id, 'client',
+           'client:' || m.organisation_id, u.id, 'Isolated multi-client browser fixture'
+         FROM membership m, users u WHERE u.email = 'owner@example.invalid' AND u.environment = 'test'`,
+        [`demo.1.${roleIndex}@example.invalid`, roleIndex === 0 ? 'admin' : 'coordinator'],
+      );
+      expect(updated.rowCount).toBe(1);
+    }
+  } finally {
+    await db.close();
+  }
   await post('/auth/login', { email: 'demo.1.0@example.invalid', password });
-  const [client] = await (await page.request.get('/api/clients')).json();
+  const [client, secondClient] = await (await page.request.get('/api/clients')).json();
   await post('/clients/select', { clientId: client.id });
   const summary = '/api/clients/workspace-summary?clientId=' + client.id;
   expect(await (await page.request.get(summary)).json()).toMatchObject({
@@ -96,11 +121,26 @@ test('client administration dashboard is scoped, responsive and recoverable', as
   await page.unroute('**/api/clients/workspace-summary?*');
   await workspace.getByRole('button', { name: 'Try again' }).click();
   await expect(workspace.getByText('Only one Client Admin')).toBeVisible();
+  async function checkClientSwitching(roleMarker: ReturnType<typeof page.getByRole>) {
+    let current = client;
+    for (const [width, target] of [[1440, secondClient], [390, client]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.getByRole('button', { name: 'Client ' + current.name, exact: true }).click();
+      await page.getByRole('link', { name: 'Choose your client' }).click();
+      await page.getByRole('button', { name: target.name, exact: true }).click();
+      await expect(page).toHaveURL(/\/dashboard$/);
+      await expect(page.getByRole('button', { name: 'Client ' + target.name, exact: true })).toBeVisible();
+      await expect(roleMarker).toBeVisible();
+      expect((await (await page.request.get('/api/auth/context')).json()).client.id).toBe(target.id);
+      current = target;
+    }
+  }
+  await checkClientSwitching(workspace);
   await post('/auth/logout', {});
   await post('/auth/login', { email: 'demo.1.1@example.invalid', password });
   await post('/clients/select', { clientId: client.id });
   expect((await page.request.get(summary)).status()).toBe(403);
   await page.goto('/dashboard');
-  await expect(page.getByRole('heading', { name: /Welcome back/ })).toBeVisible();
+  await checkClientSwitching(page.getByRole('heading', { name: 'Recent activity' }));
   await expect(workspace).toHaveCount(0);
 });

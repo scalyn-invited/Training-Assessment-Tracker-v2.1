@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, it, expect } from 'vitest';
+import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { testDatabase } from './helpers.js';
 import { Auth } from '../packages/domain/src/auth.js';
@@ -20,7 +20,7 @@ let client: string,
   record: string;
 const reason = 'Create a scoped training record';
 beforeAll(async () => {
-  instance = await testDatabase();
+  instance = await testDatabase({ port: 55489 });
   auth = new Auth(instance.db, randomBytes(32));
   tenancy = new Tenancy(auth);
   enrolments = new Enrolments(auth);
@@ -110,11 +110,37 @@ it('combines sensitive grants with primary and historical team authority for man
       [memberId],
     )
   ).rows[0].id;
+  await instance.db.pool.query(
+    `INSERT INTO coordinator_work_items (id,organisation_id,environment,enrolment_id,kind,due_at)
+     VALUES ($1,$2,'test',$3,'assign_assessment',now()-interval '1 day'),
+            ($4,$2,'test',$3,'check_evidence',now()+interval '1 day')`,
+    [randomUUID(), client, record, randomUUID()],
+  );
+  expect(await enrolments.coordinatorOverview(coordinator.token, client)).toMatchObject({
+    waiting: 0,
+    needing: 0,
+    due: 0,
+    attention: [],
+    upcoming: [],
+  });
+  const beforeGrant = await enrolments.coordinatorLearners(coordinator.token, client, {}, memberId);
+  expect(beforeGrant.rows[0].plans.find((p) => p.id === record)).toMatchObject({
+    restricted: true,
+    team: null,
+    task: null,
+  });
   const actor = (await auth.context(admin.token)).user!;
   await instance.db.pool.query(
     "INSERT INTO client_sensitive_grants(id,organisation_id,environment,allocation_id,granted_by,reason) VALUES($1,$2,'test',$3,$4,$5)",
     [randomUUID(), client, allocation, actor.id, reason],
   );
+  expect(await enrolments.coordinatorOverview(coordinator.token, client)).toMatchObject({
+    waiting: 1,
+    needing: 1,
+    due: 1,
+    attention: [{ enrolment: record }],
+    upcoming: [{ enrolment: record }],
+  });
   expect((await enrolments.list(coordinator.token, client)).records[0]).toMatchObject({
     canDetails: true,
     canManage: true,
@@ -129,6 +155,11 @@ it('combines sensitive grants with primary and historical team authority for man
     [randomUUID(), client, memberId, team],
   );
   expect((await enrolments.list(coordinator.token, client)).total).toBe(0);
+  expect(
+    (
+      await enrolments.coordinatorLearners(coordinator.token, client, {}, memberId)
+    ).rows[0].plans.map((p) => p.id),
+  ).not.toContain(record);
   expect((await enrolments.list(member.token, client)).total).toBe(1);
 });
 
@@ -157,4 +188,104 @@ it('does not restore historical teamless records through a replacement allocatio
   expect(
     (await enrolments.list(member.token, client)).records.some((r) => r.id === created.id),
   ).toBe(true);
+});
+it('limits coordinator overview to the authenticated selected workspace', async () => {
+  expect(await enrolments.coordinatorOverview(coordinator.token, client)).toMatchObject({
+    learners: 7,
+    active: 0,
+    assigned: 0,
+    due: 0,
+  });
+  await expect(enrolments.coordinatorOverview(member.token, client)).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(enrolments.coordinatorOverview(coordinator.token, other)).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(enrolments.coordinatorOverview('', client)).rejects.toThrow();
+});
+
+it('scopes learner list, search and detail to current coordinator allocations', async () => {
+  const list = await enrolments.coordinatorLearners(coordinator.token, client, {});
+  expect(list.total).toBe(7);
+  const first = list.rows[0];
+  expect(
+    (await enrolments.coordinatorLearners(coordinator.token, client, {}, first.id)).rows,
+  ).toEqual([first]);
+  expect(
+    (await enrolments.coordinatorLearners(coordinator.token, client, { search: 'no such learner' }))
+      .total,
+  ).toBe(0);
+  await expect(enrolments.coordinatorLearners(member.token, client, {})).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(enrolments.coordinatorLearners(coordinator.token, other, {})).rejects.toMatchObject({
+    status: 403,
+  });
+});
+
+it('requires team and stage on one visible plan and batches the roster read', async () => {
+  const db = instance.db;
+  const secondTeam = randomUUID();
+  await db.pool.query(
+    "INSERT INTO groups(id,organisation_id,environment,name,kind) VALUES($1,$2,'test','Regression Team B','team')",
+    [secondTeam, client],
+  );
+  await db.pool.query(
+    "INSERT INTO client_team_memberships(id,organisation_id,environment,group_id,client_membership_id) VALUES(gen_random_uuid(),$1,'test',$2,$3)",
+    [client, secondTeam, memberId],
+  );
+  await db.pool.query(
+    `INSERT INTO role_assignments(id,user_id,role,organisation_id,environment,client_membership_id,group_id,scope_type,scope_key,granted_by,reason)
+    SELECT gen_random_uuid(),user_id,'coordinator',$1,'test',id,$2,'team','team:'||$2::uuid::text,user_id,'Regression fixture' FROM client_memberships WHERE id=$3`,
+    [client, secondTeam, reviewerId],
+  );
+  await db.pool.query(
+    `INSERT INTO client_sensitive_grants(id,organisation_id,environment,allocation_id,granted_by,reason)
+    SELECT gen_random_uuid(),organisation_id,environment,id,assigned_by,'Regression fixture' FROM coordinator_allocations WHERE member_membership_id=$1 AND coordinator_membership_id=$2 AND ends_at IS NULL`,
+    [memberId, reviewerId],
+  );
+  for (const [group, status] of [
+    [team, 'onboarding'],
+    [secondTeam, 'active'],
+  ]) {
+    await db.pool.query(
+      `INSERT INTO enrolments(id,organisation_id,environment,member_id,member_membership_id,coordinator_id,group_id,title,status)
+      SELECT gen_random_uuid(),organisation_id,environment,member_id,member_membership_id,coordinator_id,$2,'Filter regression',$3 FROM enrolments WHERE id=$1`,
+      [record, group, status],
+    );
+  }
+  const teamA = (await db.pool.query('SELECT name FROM groups WHERE id=$1', [team])).rows[0].name;
+  const list = (filters: Parameters<Enrolments['coordinatorLearners']>[2]) =>
+    enrolments.coordinatorLearners(coordinator.token, client, filters);
+  expect((await list({ team: teamA, stage: 'active' })).rows.map((r) => r.id)).not.toContain(
+    memberId,
+  );
+  expect(
+    (await list({ team: 'Regression Team B', stage: 'active' })).rows.map((r) => r.id),
+  ).toContain(memberId);
+  const original = db.transaction.bind(db);
+  let statements = 0;
+  const instrumentation = vi.spyOn(db, 'transaction').mockImplementation((work) =>
+    original((sql) =>
+      work({
+        query: (text, values) => {
+          statements++;
+          return sql.query(text, values);
+        },
+      }),
+    ),
+  );
+  try {
+    const one = await list({ search: 'Demo Member 1.3' });
+    expect(one.total).toBe(1);
+    const singleCount = statements;
+    statements = 0;
+    const all = await list({});
+    expect(all.total).toBeGreaterThan(one.total);
+    expect(statements).toBe(singleCount);
+    expect(statements).toBeLessThanOrEqual(12);
+  } finally {
+    instrumentation.mockRestore();
+  }
 });

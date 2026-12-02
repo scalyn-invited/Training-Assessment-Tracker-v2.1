@@ -6,7 +6,9 @@ const root = path.resolve(
   new Date().toISOString().replace(/[:.]/g, '-'),
 );
 Object.assign(process.env, {
-  NEXT_DIST_DIR: '.next-overview',
+  NEXT_DIST_DIR: process.env.OVERVIEW_QA_WEB_PORT
+    ? '.next-overview-' + process.env.OVERVIEW_QA_WEB_PORT
+    : '.next-overview',
   DOTENV_CONFIG_PATH: path.join(root, 'unused.env'),
   TRACKER_EPHEMERAL_TEST_DB: '1',
   PRIVATE_STORAGE_PATH: path.join(root, 'private'),
@@ -17,10 +19,10 @@ Object.assign(process.env, {
   SMTP_ENABLED: 'false',
   ACCOUNT_MAIL_ENABLED: 'false',
   AI_LIVE_ENABLED: 'false',
-  WEB_PORT: '3110',
-  API_PORT: '3111',
-  PGLITE_PORT: '55432',
-  APP_ORIGIN: 'http://127.0.0.1:3110',
+  WEB_PORT: process.env.OVERVIEW_QA_WEB_PORT ?? '3110',
+  API_PORT: process.env.OVERVIEW_QA_API_PORT ?? '3111',
+  PGLITE_PORT: process.env.OVERVIEW_QA_DB_PORT ?? '55432',
+  APP_ORIGIN: 'http://127.0.0.1:' + (process.env.OVERVIEW_QA_WEB_PORT ?? '3110'),
 });
 for (const key of [
   'DATABASE_URL',

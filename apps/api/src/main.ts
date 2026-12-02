@@ -1088,6 +1088,35 @@ class NotificationsController {
 }
 @Controller('enrolments')
 class EnrolmentsController {
+  @Get('coordinator-learners') coordinatorLearners(@Req() req: Request) {
+    const q = z
+      .object({
+        clientId: uuid,
+        search: z.string().max(120).optional(),
+        team: z.string().optional(),
+        stage: z.string().max(80).optional(),
+        attention: z.enum(['', 'overdue']).optional(),
+        page: z.coerce.number().int().min(1).max(100000).optional(),
+      })
+      .parse(req.query);
+    return enrolments.coordinatorLearners(token(req), q.clientId, q);
+  }
+  @Get('coordinator-learners/:membershipId') async coordinatorLearner(
+    @Req() req: Request,
+    @Param('membershipId') id: string,
+  ) {
+    const result = await enrolments.coordinatorLearners(
+      token(req),
+      uuid.parse(req.query.clientId),
+      {},
+      uuid.parse(id),
+    );
+    return result.rows[0];
+  }
+  @Get('coordinator-overview') coordinatorOverview(@Req() req: Request) {
+    return enrolments.coordinatorOverview(token(req), uuid.parse(req.query.clientId));
+  }
+
   @Get('learning-reviews') learningQueue(@Req() req: Request) {
     return learningGrading.queue(
       token(req),

@@ -1,0 +1,205 @@
+import { Database } from '../../packages/database/src/database.js';
+import { seedCoordinatorTasks } from '../../packages/domain/src/demo-coordinator-tasks.js';
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+test('Coordinator Overview supports the requested desktop and mobile widths', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  async function post(path: string, data: Record<string, unknown>) {
+    const context = await (await page.request.get('/api/auth/context')).json();
+    const response = await page.request.post('/api' + path, {
+      headers: { Origin: 'http://127.0.0.1:3598' },
+      data: { ...data, csrf: context.csrf },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+  const password = 'Isolated overview demonstration password';
+  await post('/auth/setup', {
+    name: 'Overview QA',
+    email: 'overview-qa@example.invalid',
+    password: 'Isolated administrator password for overview',
+    demoPassword: password,
+  });
+  await post('/auth/login', {
+    email: 'overview-qa@example.invalid',
+    password: 'Isolated administrator password for overview',
+  });
+  const clients = await (await page.request.get('/api/clients')).json();
+  const org = clients.find((row: { name: string }) => row.name === 'Demo Client 1').id;
+  await post('/clients/select', { clientId: org });
+  const choices = await (await page.request.get('/api/enrolments/choices?clientId=' + org)).json();
+  const coordinator = choices.coordinators.find(
+    (p: { name: string }) => p.name === 'Demo Coordinator 1.2',
+  );
+  const db = new Database('postgresql://postgres:postgres@127.0.0.1:55458/postgres');
+  try {
+    for (const [index, member] of choices.members
+      .filter((p: { name: string }) =>
+        ['Demo Member 1.3', 'Demo Member 1.4', 'Demo Member 1.5'].includes(p.name),
+      )
+      .entries()) {
+      await post('/enrolments', {
+        clientId: org,
+        memberId: member.id,
+        coordinatorId: coordinator.id,
+        groupId: null,
+        title: 'Demo learning plan ' + (index + 1),
+        reason: 'Coordinator Overview isolated browser fixture',
+      });
+      await db.pool.query(
+        `INSERT INTO client_sensitive_grants(id,organisation_id,environment,allocation_id,granted_by,reason)
+        SELECT gen_random_uuid(),a.organisation_id,'test',a.id,u.id,'Isolated Overview browser fixture'
+        FROM coordinator_allocations a JOIN users u ON u.email='overview-qa@example.invalid' AND u.environment='test'
+        WHERE a.organisation_id=$1 AND a.environment='test' AND a.member_membership_id=$2 AND a.coordinator_membership_id=$3 AND a.ends_at IS NULL`,
+        [org, member.id, coordinator.id],
+      );
+    }
+    expect(await seedCoordinatorTasks(db)).toBeGreaterThan(0);
+  } finally {
+    await db.close();
+  }
+  await post('/auth/login', { email: 'demo.1.2@example.invalid', password });
+  const [client] = await (await page.request.get('/api/clients')).json();
+  await post('/clients/select', { clientId: client.id });
+  await page.goto('/dashboard');
+  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  for (const width of [1920, 1440, 1280, 1024, 768, 430, 390, 375, 320]) {
+    await page.setViewportSize({
+      width,
+      height: width === 1440 ? 1442 : width === 390 ? 2143 : 900,
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    if (width === 1440 || width === 390) {
+      await page.screenshot({
+        path: 'output/playwright/coordinator-overview/' + width + '.png',
+        fullPage: true,
+      });
+      expect(
+        (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
+      ).toEqual([]);
+    }
+  }
+
+  // Model the API returning options only from the name-matched roster.
+  const directory = '**/api/enrolments/coordinator-learners?*';
+  const fixture = [
+    { id: 'a', name: 'Learner Alpha', team: 'Team A', stage: 'active' },
+    { id: 'b', name: 'Learner Beta', team: 'Team B', stage: 'onboarding' },
+  ];
+  await page.route(directory, (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    const matches = fixture.filter((r) => r.name.includes(q.get('search') ?? ''));
+    const visible = matches.filter(
+      (r) =>
+        (!q.get('team') || r.team === q.get('team')) &&
+        (!q.get('stage') || r.stage === q.get('stage')),
+    );
+    return route.fulfill({
+      json: {
+        teams: matches.map((r) => r.team),
+        stages: matches.map((r) => r.stage),
+        total: visible.length,
+        example: true,
+        rows: visible.map((r) => ({
+          id: r.id,
+          name: r.name,
+          overdue: false,
+          plans: [
+            {
+              id: r.id,
+              title: 'Learning plan',
+              status: r.stage,
+              team: r.team,
+              restricted: false,
+              task: null,
+            },
+          ],
+        })),
+      },
+    });
+  });
+  await page.getByRole('link', { name: /My Learners Learners assigned/ }).click();
+  await expect(page).toHaveURL(/\/dashboard\/learners$/);
+  for (const [key, value, label] of [
+    ['team', 'Team A', 'Team A'],
+    ['stage', 'active', 'Active'],
+  ]) {
+    const select = page.getByRole('combobox', { name: key, exact: true });
+    await select.selectOption(value);
+    await expect(page.getByRole('link', { name: 'Open Learner Alpha' })).toBeVisible();
+    await page.getByLabel('Search Learners').fill('Beta');
+    await expect(page.getByText('No learners to show.')).toBeVisible();
+    await expect(select).toHaveValue(value);
+    await expect(select.locator('option:checked')).toHaveText(label);
+    await select.selectOption('');
+    await expect(page.getByRole('link', { name: 'Open Learner Beta' })).toBeVisible();
+    await page.getByLabel('Search Learners').fill('');
+    await expect(page.getByRole('link', { name: 'Open Learner Alpha' })).toBeVisible();
+  }
+  await page.unroute(directory);
+  await page.reload();
+  const stage = page.getByRole('combobox', { name: 'stage', exact: true });
+  await expect(stage.locator('option').nth(1)).toBeAttached();
+  await stage.selectOption({ index: 1 });
+  await expect(page).toHaveURL(/stage=/);
+  await stage.selectOption('');
+  const searches: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/enrolments/coordinator-learners' && url.searchParams.has('search'))
+      searches.push(url.searchParams.get('search')!);
+  });
+  await page.getByLabel('Search Learners').pressSequentially('Demo Member 1.3', { delay: 10 });
+  await expect.poll(() => searches).toEqual(['Demo Member 1.3']);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const open = page.getByRole('link', { name: 'Open Demo Member 1.3' });
+    await expect(open).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Switch client', exact: true })).toBeHidden();
+    await page.screenshot({
+      path: 'output/playwright/learners/list-' + width + '.png',
+      fullPage: true,
+    });
+    await open.click();
+    await expect(page.getByRole('heading', { name: 'Plan foundation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Switch client', exact: true })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Progress and evidence' })).toBeVisible();
+    await page.screenshot({
+      path: 'output/playwright/learners/detail-' + width + '.png',
+      fullPage: true,
+    });
+    await page.getByRole('link', { name: 'Back to My Learners' }).click();
+    await expect(page.getByLabel('Search Learners')).toHaveValue('Demo Member 1.3');
+  }
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: /Learning plans Plans for your Learners/ }).click();
+  await expect(page).toHaveURL(/\/enrolments$/);
+  await page.goto('/dashboard');
+  const endpoint = '**/api/enrolments/coordinator-overview?*';
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(endpoint, async (route) => {
+    await held;
+    await route.fulfill({ status: 503, json: { message: 'Overview temporarily unavailable' } });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Loading your workspace' }),
+  ).toBeVisible();
+  release();
+  await expect(page.getByText('Overview temporarily unavailable')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Quick links' })).toBeVisible();
+  await page.unroute(endpoint);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

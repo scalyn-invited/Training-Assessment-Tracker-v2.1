@@ -27,3 +27,7 @@ Fetched dev at c235a6a. The shared learning shell now shows the selected client 
 The isolated desktop/mobile shell journey exercised switching between two clients, including the selected client's People directory, role-scoped navigation and single-client sign-in. The Client Admin browser scenario checked the sidebar, absence of the old header form, keyboard and automated accessibility checks, and dashboard recovery. The account-access and MFA journey passed for mobile Client Admin, Coordinator and member navigation. Eight workflow guard scenarios passed. TypeScript and production build passed. Windows browser test servers were stopped manually during teardown. These are focused checks rather than a full CI run.
 
 [Desktop](screenshots/client-admin-workspace/desktop-sidebar.png) and [mobile](screenshots/client-admin-workspace/mobile-sidebar.png).
+
+## PR #17 integration with the Coordinator workspace
+
+The isolated Client Admin workspace test switches between two authorised clients at 1440 and 390 px as both a Client Admin and a Coordinator. It verifies the active client in the shell and authenticated session and checks the role dashboard after each switch. This scenario and the PR #16 Coordinator Overview and My Learners browser suite passed locally. The platform UI workflow now runs both suites.

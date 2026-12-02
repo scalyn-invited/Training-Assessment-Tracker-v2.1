@@ -80,6 +80,15 @@ export async function learningReviewFlow(coordinator: Page, member: Page) {
     await expect(
       page.getByRole('complementary').locator('button strong'),
     ).toHaveText('Demo Client 1');
+
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect
+      .poll(
+        async () =>
+          (await (await page.request.get('http://127.0.0.1:3110/api/auth/context')).json()).client
+            ?.name,
+      )
+      .toBe('Demo Client 1');
   }
   try {
     await login(admin, 'demo.1.0@example.invalid');

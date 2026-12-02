@@ -22,3 +22,14 @@
     display: none;
   }
 }
+.coordinatorMenu {
+  display: none;
+}
+@media (max-width: 800px) {
+  .coordinatorTopbar.coordinatorTopbar {
+    display: none;
+  }
+  .coordinatorMenu {
+    display: block;
+  }
+}

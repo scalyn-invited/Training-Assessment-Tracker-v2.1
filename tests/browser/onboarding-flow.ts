@@ -13,7 +13,7 @@ export async function onboardingFlow(browser: Browser) {
     await expect(page).toHaveURL(/\/clients$/);
 
     await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
-    await page.getByRole('link', { name: 'Training records', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Quick links' }).getByRole('link', { name: /^Learning plans/ }).click();
     await page.getByRole('link', { name: 'Open onboarding', exact: true }).first().click();
     await expect(
       page.getByRole('heading', { name: 'Profile and role', exact: true }),

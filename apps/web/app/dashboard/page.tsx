@@ -7,6 +7,7 @@ import { PageHeader, Panel, Badge, Button, Feedback } from '../components/ui/con
 import { Pagination } from '../components/ui/directory';
 import { ClientAdminWorkspace } from './client-admin-workspace';
 import styles from './overview.module.css';
+import { CoordinatorOverview } from './coordinator-overview';
 import { BackgroundReceipts } from '../components/background-receipts';
 import { Icon } from '../components/workspace-icon';
 type Overview = {
@@ -28,7 +29,8 @@ export default function Dashboard() {
     client = context?.client?.id;
   const adminWorkspace = !!(client && context?.canAdmin && !context.user?.global_admin);
   const [openedClient, setOpenedClient] = useState<string>();
-  const showPlans = !adminWorkspace || openedClient === client;
+  const coordinatorWorkspace = !!context?.canCoordinate && !adminWorkspace;
+  const showPlans = !coordinatorWorkspace && (!adminWorkspace || openedClient === client);
   const [data, setData] = useState<Overview | null>(null),
     [failure, setFailure] = useState(''),
     [page, setPage] = useState(1),
@@ -56,6 +58,8 @@ export default function Dashboard() {
     <Guest>
       {!context?.user ? (
         <Pending error={error} retry={load} />
+      ) : coordinatorWorkspace && context.client ? (
+        <CoordinatorOverview key={context.user.id + context.client.id} client={context.client} />
       ) : (
         <div className={styles.page}>
           {adminWorkspace ? (
