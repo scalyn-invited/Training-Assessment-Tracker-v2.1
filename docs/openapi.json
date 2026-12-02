@@ -1961,6 +1961,81 @@
         }
       }
     },
+    "/clients/workspace-summary": {
+      "get": {
+        "summary": "Read dashboard counts for the selected client and environment",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client Admin workspace counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "members",
+                    "admins",
+                    "invitations",
+                    "coordinators",
+                    "plans",
+                    "reviews",
+                    "appeals"
+                  ],
+                  "properties": {
+                    "members": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "admins": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "invitations": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "coordinators": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "plans": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reviews": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "appeals": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Selected client administration permission required"
+          }
+        }
+      }
+    },
     "/clients/administration": {
       "get": {
         "summary": "List selected-client people, current roles and teams",
