@@ -200,31 +200,109 @@ export class Enrolments {
       return { id, version: 1, status: 'onboarding' };
     });
   }
-  async coordinatorOverview(token: string, client: string) {
-    return this.auth.db.transaction(async (sql) => {
-      const actor = await this.context(sql, token, client);
-      const member = await this.access.membership(sql, actor.id, client, actor.environment);
-      const role = await sql.query(
-        `SELECT id FROM role_assignments r WHERE user_id=$1
+  private async coordinatorScope(sql: Sql, token: string, client: string) {
+    const actor = await this.context(sql, token, client);
+    const member = await this.access.membership(sql, actor.id, client, actor.environment);
+    const role = await sql.query(
+      `SELECT id FROM role_assignments r WHERE user_id=$1
         AND organisation_id=$2 AND environment=$3 AND client_membership_id=$4 AND role='coordinator'
         AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now()) AND (scope_type='client'
         OR EXISTS(SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.active AND g.kind='team'
         AND g.organisation_id=r.organisation_id AND g.environment=r.environment))`,
-        [actor.id, client, actor.environment, member?.id ?? null],
-      );
-      requireCondition(
-        member && role.rowCount,
-        403,
-        'coordinator_required',
-        'Coordinator access is required.',
-      );
-      const allocations = await sql.query(
-        `SELECT DISTINCT m.id,m.user_id,u.is_synthetic FROM coordinator_allocations a
+      [actor.id, client, actor.environment, member?.id ?? null],
+    );
+    requireCondition(
+      member && role.rowCount,
+      403,
+      'coordinator_required',
+      'Coordinator access is required.',
+    );
+    const allocations = await sql.query(
+      `SELECT DISTINCT m.id,m.user_id,u.is_synthetic,u.name FROM coordinator_allocations a
         JOIN client_memberships m ON m.id=a.member_membership_id AND m.organisation_id=a.organisation_id
         AND m.environment=a.environment JOIN users u ON u.id=m.user_id AND u.environment=m.environment WHERE a.organisation_id=$1 AND a.environment=$2
         AND coordinator_membership_id=$3 AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())`,
-        [client, actor.environment, member.id],
-      );
+      [client, actor.environment, member.id],
+    );
+    return { actor, allocations };
+  }
+  async coordinatorLearners(
+    token: string,
+    client: string,
+    filters: { search?: string; stage?: string; team?: string; attention?: string; page?: number },
+    id?: string,
+  ) {
+    return this.auth.db.transaction(async (sql) => {
+      const { actor, allocations } = await this.coordinatorScope(sql, token, client);
+      const rows = [];
+      for (const m of allocations.rows) {
+        if (id && m.id !== id) continue;
+        if (!(await this.access.membership(sql, m.user_id, client, actor.environment))) continue;
+        const records = await sql.query<Enrolment & { team: string | null }>(
+          'SELECT e.*,g.name team FROM enrolments e LEFT JOIN groups g ON g.id=e.group_id AND g.organisation_id=e.organisation_id AND g.environment=e.environment WHERE e.member_membership_id=$1 AND e.organisation_id=$2 AND e.environment=$3 ORDER BY e.title,e.id',
+          [m.id, client, actor.environment],
+        );
+        const plans = [];
+        for (const plan of records.rows) {
+          const access = await this.permissions(sql, actor, plan);
+          if (!access.view) continue;
+          const task = access.details
+            ? (
+                await sql.query(
+                  'SELECT kind,due_at, due_at<now() overdue FROM coordinator_work_items WHERE organisation_id=$1 AND environment=$2 AND enrolment_id=$3 AND completed_at IS NULL ORDER BY due_at,id LIMIT 1',
+                  [client, actor.environment, plan.id],
+                )
+              ).rows[0]
+            : null;
+          plans.push({
+            id: plan.id,
+            title: plan.title,
+            status: plan.status,
+            team: access.details ? plan.team : null,
+            restricted: !access.details,
+            task: task ?? null,
+          });
+        }
+        rows.push({
+          id: m.id as string,
+          name: m.name as string,
+          plans,
+          overdue: plans.some((p) => p.task?.overdue),
+          example: actor.environment === 'test' && m.is_synthetic,
+        });
+      }
+      if (id)
+        requireCondition(rows.length === 1, 404, 'learner_unavailable', 'Learner unavailable.');
+      const teams = [
+        ...new Set(rows.flatMap((r) => r.plans.flatMap((p) => (p.team ? [p.team] : [])))),
+      ].sort();
+      const visible = rows
+        .filter(
+          (r) =>
+            r.name.toLowerCase().includes((filters.search ?? '').toLowerCase()) &&
+            (!filters.stage || r.plans.some((p) => p.status === filters.stage)) &&
+            (!filters.team || r.plans.some((p) => p.team === filters.team)) &&
+            (!filters.attention || r.overdue),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.overdue) - Number(a.overdue) ||
+            a.name.localeCompare(b.name) ||
+            a.id.localeCompare(b.id),
+        );
+      const start = ((filters.page ?? 1) - 1) * 20;
+      return {
+        rows: visible.slice(start, start + 20),
+        teams,
+        stages: [...new Set(rows.flatMap((r) => r.plans.map((p) => p.status)))].sort(),
+        example: rows.length > 0 && rows.every((r) => r.example),
+        total: visible.length,
+      };
+    });
+  }
+  async coordinatorOverview(token: string, client: string) {
+    return this.auth.db.transaction(async (sql) => {
+      const { actor, allocations } = await this.coordinatorScope(sql, token, client);
       const members: string[] = [];
       for (const m of allocations.rows) {
         if (await this.access.membership(sql, m.user_id, client, actor.environment))

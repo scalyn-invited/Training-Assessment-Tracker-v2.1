@@ -59,8 +59,12 @@ export function ApplicationShell({
   themePending = false,
 }: Props) {
   const decorated = !frame || frame === 'ready';
-  const coordinatorOverview =
-    pathname === '/dashboard' && context.canCoordinate && !!context.client;
+  const coordinatorShell =
+    (pathname === '/dashboard' ||
+      pathname === '/dashboard/learners' ||
+      pathname.startsWith('/dashboard/learners/')) &&
+    context.canCoordinate &&
+    !!context.client;
   const standalone = frame === 'standalone';
   const menu = useRef<HTMLDialogElement>(null);
   const workspaceName = platform ? 'Platform administration' : 'Learning workspace';
@@ -77,7 +81,10 @@ export function ApplicationShell({
       icon: 'book',
     },
     ...(context.canCoordinate
-      ? [{ href: '/learning-reviews', label: 'Review queue', icon: 'check' }]
+      ? [
+          { href: '/dashboard/learners', label: 'My Learners', icon: 'users' },
+          { href: '/learning-reviews', label: 'Review queue', icon: 'check' },
+        ]
       : []),
     { href: '/assessments', label: 'Assessments', icon: 'check' },
     { href: '/notifications', label: 'Updates', icon: 'bell' },
@@ -108,7 +115,9 @@ export function ApplicationShell({
               (
                 item.href === '/dashboard#learning-plans'
                   ? pathname === '/enrolments' || pathname.startsWith('/enrolments/')
-                  : pathname === item.href
+                  : pathname === item.href ||
+                    (item.href === '/dashboard/learners' &&
+                      pathname.startsWith('/dashboard/learners/'))
               )
                 ? 'page'
                 : undefined
@@ -235,8 +244,8 @@ export function ApplicationShell({
                     <OverviewIcon name="workspace" />
                   </span>
                   <span className={styles.workspaceCopy}>
-                    <small>{coordinatorOverview ? 'Client' : 'Workspace'}</small>
-                    <strong>{coordinatorOverview ? context.client?.name : workspaceName}</strong>
+                    <small>{coordinatorShell ? 'Client' : 'Workspace'}</small>
+                    <strong>{coordinatorShell ? context.client?.name : workspaceName}</strong>
                   </span>
                   <OverviewIcon name="switch" />
                 </>
@@ -248,7 +257,7 @@ export function ApplicationShell({
                 </Link>
               )}
               <Link href="/dashboard">Learning workspace</Link>
-              {coordinatorOverview && (
+              {coordinatorShell && (
                 <button
                   className={shared.coordinatorMenu}
                   onClick={(e) => {
@@ -278,7 +287,7 @@ export function ApplicationShell({
       >
         <header
           className={
-            coordinatorOverview ? styles.topbar + ' ' + shared.coordinatorTopbar : styles.topbar
+            coordinatorShell ? styles.topbar + ' ' + shared.coordinatorTopbar : styles.topbar
           }
           style={standalone ? { display: 'none' } : undefined}
         >
@@ -333,7 +342,7 @@ export function ApplicationShell({
             </>
           )}
         </header>
-        {decorated && !platform && !coordinatorOverview && (
+        {decorated && !platform && !coordinatorShell && (
           <div className={shared.clientBar}>
             <Button
               className={shared.menuToggle}
@@ -373,7 +382,7 @@ export function ApplicationShell({
             <Button onClick={() => menu.current?.close()}>Close navigation</Button>
           </div>
           {learningNavigation(true)}
-          {coordinatorOverview && (
+          {coordinatorShell && (
             <Button onClick={logout} disabled={navigationBusy}>
               Sign out
             </Button>

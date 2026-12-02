@@ -9,7 +9,7 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   async function post(path: string, data: Record<string, unknown>) {
     const context = await (await page.request.get('/api/auth/context')).json();
     const response = await page.request.post('/api' + path, {
-      headers: { Origin: 'http://127.0.0.1:3298' },
+      headers: { Origin: 'http://127.0.0.1:3598' },
       data: { ...data, csrf: context.csrf },
     });
     expect(response.ok(), await response.text()).toBe(true);
@@ -32,7 +32,7 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   const coordinator = choices.coordinators.find(
     (p: { name: string }) => p.name === 'Demo Coordinator 1.2',
   );
-  const db = new Database('postgresql://postgres:postgres@127.0.0.1:55488/postgres');
+  const db = new Database('postgresql://postgres:postgres@127.0.0.1:55458/postgres');
   try {
     for (const [index, member] of choices.members
       .filter((p: { name: string }) =>
@@ -88,6 +88,34 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
       ).toEqual([]);
     }
   }
+  await page.getByRole('link', { name: /My Learners Learners assigned/ }).click();
+  const stage = page.getByRole('combobox', { name: 'stage', exact: true });
+  await expect(stage.locator('option').nth(1)).toBeAttached();
+  await stage.selectOption({ index: 1 });
+  await expect(page).toHaveURL(/stage=/);
+  await stage.selectOption('');
+  await page.getByLabel('Search Learners').fill('Demo Member 1.3');
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const open = page.getByRole('link', { name: 'Open Demo Member 1.3' });
+    await expect(open).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Switch client', exact: true })).toBeHidden();
+    await page.screenshot({
+      path: 'output/playwright/learners/list-' + width + '.png',
+      fullPage: true,
+    });
+    await open.click();
+    await expect(page.getByRole('heading', { name: 'Plan foundation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Switch client', exact: true })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Progress and evidence' })).toBeVisible();
+    await page.screenshot({
+      path: 'output/playwright/learners/detail-' + width + '.png',
+      fullPage: true,
+    });
+    await page.getByRole('link', { name: 'Back to My Learners' }).click();
+    await expect(page.getByLabel('Search Learners')).toHaveValue('Demo Member 1.3');
+  }
+  await page.goto('/dashboard');
   await page.getByRole('link', { name: /Learning plans Plans for your Learners/ }).click();
   await expect(page).toHaveURL(/\/enrolments$/);
   await page.goto('/dashboard');

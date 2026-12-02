@@ -193,3 +193,22 @@ it('limits coordinator overview to the authenticated selected workspace', async 
   });
   await expect(enrolments.coordinatorOverview('', client)).rejects.toThrow();
 });
+
+it('scopes learner list, search and detail to current coordinator allocations', async () => {
+  const list = await enrolments.coordinatorLearners(coordinator.token, client, {});
+  expect(list.total).toBe(7);
+  const first = list.rows[0];
+  expect(
+    (await enrolments.coordinatorLearners(coordinator.token, client, {}, first.id)).rows,
+  ).toEqual([first]);
+  expect(
+    (await enrolments.coordinatorLearners(coordinator.token, client, { search: 'no such learner' }))
+      .total,
+  ).toBe(0);
+  await expect(enrolments.coordinatorLearners(member.token, client, {})).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(enrolments.coordinatorLearners(coordinator.token, other, {})).rejects.toMatchObject({
+    status: 403,
+  });
+});

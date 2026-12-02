@@ -1,0 +1,343 @@
+.page {
+  display: grid;
+  gap: 24px;
+  max-width: 1040px;
+  margin: auto;
+  width: 100%;
+  min-width: 0;
+}
+.page section {
+  padding: 20px;
+}
+.page p,
+.page dt {
+  color: var(--ui-muted);
+}
+.page nav,
+.page dl {
+  display: grid;
+  gap: 12px;
+}
+.page dd {
+  margin: 4px 0;
+}
+.page a {
+  color: var(--ui-link);
+}
+.title div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.title h1 {
+  margin: 0;
+  font-size: var(--ui-text-title-mobile);
+  line-height: 1.25;
+}
+.title small,
+.pill {
+  border-radius: 999px;
+  background: var(--ui-raised);
+  color: var(--ui-muted);
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.title p,
+.notice p {
+  margin: 6px 0 0;
+}
+.notice {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-surface));
+  border-radius: 10px;
+  font-size: 14px;
+}
+.notice img {
+  width: 20px;
+  height: 20px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.search,
+.filters select {
+  background: var(--ui-background);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  color: var(--ui-text);
+  min-height: 44px;
+}
+.search {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  color: var(--ui-muted);
+}
+/* Override the legacy form rule that gives every text input its own box. */
+.search input {
+  flex: 1;
+  width: 0 !important;
+  min-width: 0;
+  font: inherit;
+  background: transparent !important;
+  color: var(--ui-text);
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.filters select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 12px;
+  font: inherit;
+}
+.count {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.count small,
+.results footer,
+.row small,
+.plan {
+  color: var(--ui-muted);
+}
+.results {
+  display: grid;
+  gap: 16px;
+}
+.head {
+  display: none;
+}
+.row {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  background: var(--ui-surface);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.row small {
+  display: block;
+  margin-top: 4px;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.identity b {
+  background: color-mix(in srgb, var(--ui-accent) 18%, var(--ui-surface));
+  color: var(--ui-link);
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.pill {
+  width: fit-content;
+}
+.pill[data-tone='stage'] {
+  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-surface));
+  color: var(--ui-link);
+}
+.pill[data-tone='warning'] {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+}
+.pill[data-tone='success'] {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+}
+.open,
+.back {
+  text-decoration: none;
+  text-align: center;
+  padding: 12px;
+  background: var(--ui-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+}
+.results footer {
+  text-align: center;
+  font-size: 13px;
+}
+.page a:hover {
+  text-decoration: underline;
+}
+@media (min-width: 801px) {
+  .title div,
+  .count {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .title h1 {
+    font-size: var(--ui-text-title);
+  }
+  .search {
+    flex: 1;
+  }
+  .results {
+    display: block;
+    border: 1px solid var(--ui-border);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--ui-surface);
+  }
+  .head,
+  .row {
+    display: grid;
+    grid-template-columns:
+      minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 0.94fr) minmax(0, 1.14fr)
+      minmax(0, 1.2fr) 6.5rem;
+    gap: 12px;
+    padding: 16px 20px;
+  }
+  .head {
+    background: var(--ui-raised);
+    font-size: 12px;
+    color: var(--ui-muted);
+  }
+  .row {
+    border: 0;
+    border-radius: 0;
+    border-top: 1px solid var(--ui-border);
+    min-height: 72px;
+  }
+  .open,
+  .back {
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+  .back {
+    justify-self: start;
+    padding: 10px;
+  }
+  .results footer {
+    text-align: left;
+    padding: 16px 20px;
+    border-top: 1px solid var(--ui-border);
+  }
+  .page dl {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.detailGrid,
+.detailStack {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  align-items: start;
+}
+.page .details {
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  background: var(--ui-surface);
+  overflow: hidden;
+}
+.details h2,
+.destinations h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.details h2 {
+  padding: 16px 20px;
+}
+.details p {
+  padding: 0 16px;
+}
+.page .details dl {
+  display: block;
+  margin: 0;
+}
+.details dl > div {
+  display: grid;
+  gap: 4px;
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+  padding: 12px 16px;
+}
+.details dd {
+  margin: 0;
+  text-align: left;
+  min-width: 0;
+}
+.details dt,
+.destinations small {
+  font-size: 13px;
+  color: var(--ui-muted);
+}
+.destinations nav {
+  margin-top: 10px;
+  gap: 8px;
+}
+.destinations a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  color: var(--ui-text);
+  text-decoration: none;
+}
+.destinations small {
+  display: block;
+}
+.actionIcon {
+  background: color-mix(in srgb, var(--ui-accent) 17%, var(--ui-surface));
+  color: var(--ui-link);
+  border-radius: 9px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+}
+.page .detailBack,
+.page .detailHome {
+  text-decoration: none;
+  text-align: center;
+  color: var(--ui-muted);
+  padding: 10px;
+}
+.page .detailHome {
+  background: var(--ui-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+}
+@media (min-width: 801px) {
+  .detailGrid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+  .details dl > div {
+    grid-template-columns: 28% 1fr;
+    align-items: center;
+    padding: 12px 20px;
+  }
+  .detailBack {
+    justify-self: start;
+  }
+  .detailHome {
+    display: none;
+  }
+}

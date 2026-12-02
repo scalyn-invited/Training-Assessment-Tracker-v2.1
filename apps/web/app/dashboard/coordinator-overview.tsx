@@ -21,7 +21,7 @@ type Overview = Record<(typeof metrics)[number][0], number> & {
   activity: { id: string; name: string; date: string }[];
 };
 const links = [
-  ['My Learners', 'Learners assigned to you', '', 'Group1'],
+  ['My Learners', 'Learners assigned to you', '/dashboard/learners', 'Group1'],
   ['Learning plans', 'Plans for your Learners', '/enrolments', 'MenuBook1'],
   ['Assessments', 'Assessments in your scope', '/assessments', 'Checklist1'],
   ['Assessment builder', 'Create or edit assessments', '/assessments/definitions/new', 'Add'],
