@@ -200,7 +200,7 @@ export class Enrolments {
       return { id, version: 1, status: 'onboarding' };
     });
   }
-  private async coordinatorScope(sql: Sql, token: string, client: string) {
+  private async coordinatorActor(sql: Sql, token: string, client: string) {
     const actor = await this.context(sql, token, client);
     const member = await this.access.membership(sql, actor.id, client, actor.environment);
     const role = await sql.query(
@@ -217,6 +217,10 @@ export class Enrolments {
       'coordinator_required',
       'Coordinator access is required.',
     );
+    return { actor, member };
+  }
+  private async coordinatorScope(sql: Sql, token: string, client: string) {
+    const { actor, member } = await this.coordinatorActor(sql, token, client);
     const allocations = await sql.query(
       `SELECT DISTINCT m.id,m.user_id,u.is_synthetic,u.name FROM coordinator_allocations a
         JOIN client_memberships m ON m.id=a.member_membership_id AND m.organisation_id=a.organisation_id
@@ -233,44 +237,70 @@ export class Enrolments {
     id?: string,
   ) {
     return this.auth.db.transaction(async (sql) => {
-      const { actor, allocations } = await this.coordinatorScope(sql, token, client);
-      const rows = [];
-      for (const m of allocations.rows) {
-        if (id && m.id !== id) continue;
-        if (!(await this.access.membership(sql, m.user_id, client, actor.environment))) continue;
-        const records = await sql.query<Enrolment & { team: string | null }>(
-          'SELECT e.*,g.name team FROM enrolments e LEFT JOIN groups g ON g.id=e.group_id AND g.organisation_id=e.organisation_id AND g.environment=e.environment WHERE e.member_membership_id=$1 AND e.organisation_id=$2 AND e.environment=$3 ORDER BY e.title,e.id',
-          [m.id, client, actor.environment],
-        );
-        const plans = [];
-        for (const plan of records.rows) {
-          const access = await this.permissions(sql, actor, plan);
-          if (!access.view) continue;
-          const task = access.details
-            ? (
-                await sql.query(
-                  'SELECT kind,due_at, due_at<now() overdue FROM coordinator_work_items WHERE organisation_id=$1 AND environment=$2 AND enrolment_id=$3 AND completed_at IS NULL ORDER BY due_at,id LIMIT 1',
-                  [client, actor.environment, plan.id],
-                )
-              ).rows[0]
-            : null;
-          plans.push({
-            id: plan.id,
-            title: plan.title,
-            status: plan.status,
-            team: access.details ? plan.team : null,
-            restricted: !access.details,
-            task: task ?? null,
-          });
-        }
-        rows.push({
-          id: m.id as string,
-          name: m.name as string,
-          plans,
-          overdue: plans.some((p) => p.task?.overdue),
-          example: actor.environment === 'test' && m.is_synthetic,
-        });
-      }
+      const { actor, member } = await this.coordinatorActor(sql, token, client);
+      // Current allocations gate the roster; plan visibility also requires historical
+      // allocation (teamless) or uninterrupted team membership and coordinator role.
+      const result = await sql.query<{
+        id: string;
+        name: string;
+        is_synthetic: boolean;
+        plans: Array<{
+          id: string;
+          title: string;
+          status: string;
+          team: string | null;
+          restricted: boolean;
+          task: { kind: string; due_at: string; overdue: boolean } | null;
+        }>;
+      }>(
+        `
+        WITH roster AS MATERIALIZED (
+          SELECT m.id,u.name,u.is_synthetic,min(a.starts_at) allocated_since,
+            bool_or(EXISTS(SELECT 1 FROM client_sensitive_grants grant_row
+              WHERE grant_row.allocation_id=a.id AND grant_row.organisation_id=$1 AND grant_row.environment=$2
+              AND grant_row.starts_at<=now() AND (grant_row.ends_at IS NULL OR grant_row.ends_at>now()))) sensitive
+          FROM coordinator_allocations a JOIN client_memberships m ON m.id=a.member_membership_id
+            AND m.organisation_id=a.organisation_id AND m.environment=a.environment
+          JOIN users u ON u.id=m.user_id AND u.environment=m.environment
+          WHERE a.organisation_id=$1 AND a.environment=$2 AND a.coordinator_membership_id=$3
+            AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
+            AND m.status='active' AND m.joined_at<=now() AND m.ended_at IS NULL
+            AND u.active AND NOT (u.environment='production' AND u.is_synthetic)
+            AND (u.origin<>'primary_import' OR u.permissions_synced_at>=now()-interval '5 minutes')
+            AND EXISTS(SELECT 1 FROM identities i WHERE i.user_id=u.id AND i.active)
+            AND strpos(lower(u.name),lower($4))>0 AND ($5::uuid IS NULL OR m.id=$5)
+          GROUP BY m.id,u.name,u.is_synthetic
+        ), visible_plans AS (
+          SELECT e.member_membership_id,e.id,e.title,e.status,
+            CASE WHEN r.sensitive THEN g.name END team, NOT r.sensitive restricted,
+            (SELECT jsonb_build_object('kind',t.kind,'due_at',t.due_at,'overdue',t.due_at<now())
+             FROM coordinator_work_items t WHERE r.sensitive AND t.organisation_id=$1 AND t.environment=$2
+             AND t.enrolment_id=e.id AND t.completed_at IS NULL ORDER BY t.due_at,t.id LIMIT 1) task
+          FROM roster r JOIN enrolments e ON e.member_membership_id=r.id AND e.organisation_id=$1 AND e.environment=$2
+          LEFT JOIN groups g ON g.id=e.group_id AND g.organisation_id=$1 AND g.environment=$2
+          WHERE (e.group_id IS NULL AND r.allocated_since<=e.created_at) OR
+            (g.active AND g.kind='team' AND EXISTS (
+              SELECT 1 FROM client_team_memberships tm WHERE tm.client_membership_id=r.id
+              AND tm.organisation_id=$1 AND tm.environment=$2 AND tm.group_id=g.id
+              AND tm.starts_at<=e.created_at AND tm.starts_at<=now() AND (tm.ends_at IS NULL OR tm.ends_at>now()))
+            AND EXISTS (SELECT 1 FROM role_assignments ra WHERE ra.client_membership_id=$3
+              AND ra.user_id=$6 AND ra.organisation_id=$1 AND ra.environment=$2 AND ra.group_id=g.id
+              AND ra.role='coordinator' AND ra.scope_type='team' AND ra.starts_at<=e.created_at
+              AND ra.starts_at<=now() AND (ra.ends_at IS NULL OR ra.ends_at>now())))
+        )
+        SELECT r.id,r.name,r.is_synthetic,coalesce(jsonb_agg(to_jsonb(p)-'member_membership_id'
+          ORDER BY p.title,p.id) FILTER(WHERE p.id IS NOT NULL),'[]') plans
+        FROM roster r LEFT JOIN visible_plans p ON p.member_membership_id=r.id
+        GROUP BY r.id,r.name,r.is_synthetic`,
+        [client, actor.environment, member.id, filters.search ?? '', id ?? null, actor.id],
+      );
+      const rows = result.rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        plans: r.plans,
+        overdue: r.plans.some((p) => p.task?.overdue),
+        example: actor.environment === 'test' && r.is_synthetic,
+      }));
       if (id)
         requireCondition(rows.length === 1, 404, 'learner_unavailable', 'Learner unavailable.');
       const teams = [
@@ -279,9 +309,12 @@ export class Enrolments {
       const visible = rows
         .filter(
           (r) =>
-            r.name.toLowerCase().includes((filters.search ?? '').toLowerCase()) &&
-            (!filters.stage || r.plans.some((p) => p.status === filters.stage)) &&
-            (!filters.team || r.plans.some((p) => p.team === filters.team)) &&
+            ((!filters.team && !filters.stage) ||
+              r.plans.some(
+                (p) =>
+                  (!filters.team || p.team === filters.team) &&
+                  (!filters.stage || p.status === filters.stage),
+              )) &&
             (!filters.attention || r.overdue),
         )
         .sort(

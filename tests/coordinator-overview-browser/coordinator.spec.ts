@@ -94,7 +94,14 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await stage.selectOption({ index: 1 });
   await expect(page).toHaveURL(/stage=/);
   await stage.selectOption('');
-  await page.getByLabel('Search Learners').fill('Demo Member 1.3');
+  const searches: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/enrolments/coordinator-learners' && url.searchParams.has('search'))
+      searches.push(url.searchParams.get('search')!);
+  });
+  await page.getByLabel('Search Learners').pressSequentially('Demo Member 1.3', { delay: 10 });
+  await expect.poll(() => searches).toEqual(['Demo Member 1.3']);
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const open = page.getByRole('link', { name: 'Open Demo Member 1.3' });

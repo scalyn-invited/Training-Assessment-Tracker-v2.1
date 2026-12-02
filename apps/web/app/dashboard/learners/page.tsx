@@ -239,6 +239,19 @@ function Directory({ client, id }: { client: string; id?: string }) {
   const [params, set] = useState(
     () => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search),
   );
+  const [search, setSearch] = useState(params.get('search') ?? '');
+  useEffect(() => {
+    if (search === (params.get('search') ?? '')) return;
+    const timer = window.setTimeout(() => {
+      const next = new URLSearchParams(params);
+      next.delete('page');
+      if (search) next.set('search', search);
+      else next.delete('search');
+      history.replaceState(null, '', '/dashboard/learners?' + next);
+      set(next);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [params, search]);
   const query = params.toString();
   const base = '/dashboard/learners';
   const suffix = query ? '?' + query : '';
@@ -286,8 +299,8 @@ function Directory({ client, id }: { client: string; id?: string }) {
             placeholder="Search Learners"
             aria-label="Search Learners"
             maxLength={120}
-            value={params.get('search') ?? ''}
-            onChange={(e) => filter('search', e.target.value)}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
           />
         </label>
         {(['stage', 'attention', 'team'] as const).map((key) => (
