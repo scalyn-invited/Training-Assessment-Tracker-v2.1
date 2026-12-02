@@ -6,6 +6,7 @@ const root = path.resolve(
   new Date().toISOString().replace(/[:.]/g, '-'),
 );
 Object.assign(process.env, {
+  TRACKER_QA_WEB_SNAPSHOT: '1',
   NEXT_DIST_DIR: '.next-overview',
   DOTENV_CONFIG_PATH: path.join(root, 'unused.env'),
   TRACKER_EPHEMERAL_TEST_DB: '1',

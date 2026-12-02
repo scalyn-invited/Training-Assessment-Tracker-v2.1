@@ -3,7 +3,8 @@ const externalEnvironment = { ...process.env };
 loadEnvironment();
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
-import { cp, mkdtemp, mkdir, open, unlink, readFile, readdir } from 'node:fs/promises';
+import { cpSync, mkdtempSync } from 'node:fs';
+import { rm, mkdir, open, unlink, readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { InstallationState } from '../packages/domain/src/installation-state.js';
@@ -16,6 +17,8 @@ if (!process.env.DATABASE_URL && process.env.MIGRATION_DATABASE_URL)
   throw new Error(
     'Set DATABASE_URL alongside MIGRATION_DATABASE_URL; local and configured databases cannot be mixed.',
   );
+const appsRoot = path.resolve('apps');
+let qaWebRoot: string | undefined;
 const children: ChildProcess[] = [];
 let pglite: PGlite | undefined, server: PGLiteSocketServer | undefined;
 let lock: Awaited<ReturnType<typeof open>> | undefined,
@@ -31,14 +34,25 @@ async function stop(code = 0) {
       (child) =>
         new Promise<void>((resolve) => {
           if (child.exitCode !== null || child.signalCode !== null) return resolve();
-          child.once('exit', () => resolve());
+          child.once('close', () => resolve());
           setTimeout(() => {
             child.kill('SIGKILL');
-            resolve();
           }, 5000).unref();
         }),
     ),
   );
+  if (
+    qaWebRoot &&
+    path.dirname(qaWebRoot) === appsRoot &&
+    path.basename(qaWebRoot).startsWith('.qa-web-')
+  ) {
+    try {
+      await rm(qaWebRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (error) {
+      console.error('Could not remove QA web directory:', error);
+      code = 1;
+    }
+  }
   await server?.stop();
   await pglite?.close();
   await lock?.close();
@@ -156,9 +170,10 @@ try {
     });
   } else await runtime();
   let webRoot = path.resolve('apps/web');
-  if (process.env.NEXT_DIST_DIR) {
+  if (closing) throw new Error('Startup interrupted');
+  if (process.env.TRACKER_QA_WEB_SNAPSHOT === '1') {
     // Preserve relative imports while isolating Next-generated configuration for each QA run.
-    const snapshot = await mkdtemp(path.resolve('apps/.qa-web-'));
+    qaWebRoot = mkdtempSync(path.join(appsRoot, '.qa-web-'));
     for (const entry of [
       'app',
       'public',
@@ -167,9 +182,9 @@ try {
       'tsconfig.json',
       'next-env.d.ts',
     ]) {
-      await cp(path.join(webRoot, entry), path.join(snapshot, entry), { recursive: true });
+      cpSync(path.join(webRoot, entry), path.join(qaWebRoot, entry), { recursive: true });
     }
-    webRoot = snapshot;
+    webRoot = qaWebRoot;
   }
   run(
     [
