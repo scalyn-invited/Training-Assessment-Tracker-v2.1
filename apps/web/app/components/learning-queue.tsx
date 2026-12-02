@@ -232,6 +232,11 @@ function LearningAppealRouting({ client, csrf }: { client: string; csrf: string 
       active = false;
     };
   }, [client, retry]);
+  useEffect(() => {
+    if (data?.canRoute && window.location.hash === '#learning-appeal-routing') {
+      document.getElementById('learning-appeal-routing')?.scrollIntoView();
+    }
+  }, [data?.canRoute]);
   if (!data)
     return error ? (
       <Panel className={layout.panel}>
@@ -244,7 +249,7 @@ function LearningAppealRouting({ client, csrf }: { client: string; csrf: string 
   if (!data.canRoute) return null;
   return (
     <Panel className={`${layout.panel} ${styles.panel}`}>
-      <h2>Assign learning appeal reviewers</h2>
+      <h2 id="learning-appeal-routing">Assign learning appeal reviewers</h2>
       <Feedback error={error} />
       {error && (
         <Button onClick={() => setRetry((n) => n + 1)}>Retry learning appeal routing</Button>

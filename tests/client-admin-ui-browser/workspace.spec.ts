@@ -68,7 +68,8 @@ test('client administration dashboard is scoped, responsive and recoverable', as
   await expect(workspace.locator('dt')).toHaveCount(6);
   await expect(workspace.locator('dd')).toHaveText(['10', '2', '0', '0', '0', '0']);
   const quick = workspace.getByRole('navigation', { name: 'Quick links' });
-  await expect(quick.getByRole('link')).toHaveCount(8);
+  await expect(quick.getByRole('link', { name: /^Assessment appeals/ })).toHaveAttribute('href', '/assessments#appeal-routing');
+  await expect(quick.getByRole('link', { name: /^Learning appeals/ })).toHaveAttribute('href', '/learning-reviews#learning-appeal-routing');
   expect(
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
       .violations,
@@ -109,6 +110,9 @@ test('client administration dashboard is scoped, responsive and recoverable', as
       fullPage: true,
     });
   }
+  await quick.getByRole('link', { name: /^Learning appeals/ }).click();
+  await expect(page.getByRole('heading', { name: 'Assign learning appeal reviewers' })).toBeInViewport();
+  await page.goto('/dashboard');
   await quick.getByRole('link', { name: /Learning plans/ }).click();
   await expect(page.getByRole('heading', { name: 'Training plans in your scope' })).toBeVisible();
   await page.route('**/api/clients/workspace-summary?*', (route) =>
