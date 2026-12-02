@@ -1,3 +1,4 @@
+import { openClientChooser } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -166,7 +167,7 @@ test('shared onboarding preserves autosave, guards, roles, confirmations and cur
   };
   page.on('request', count);
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   await page.getByRole('link', { name: '← Training records', exact: true }).click();
   expect(dialogs).toBe(3);
   expect(contextMutations).toBe(0);
@@ -360,7 +361,7 @@ test('shared onboarding preserves autosave, guards, roles, confirmations and cur
   await step(1);
   await expect(draftReason).toHaveValue('Retained curriculum creation reason');
   page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   await expect(draftReason).toHaveValue('Retained curriculum creation reason');
   await page.route(`**/api/enrolments/${id}/plan/create`, (r) =>
     r.fulfill({

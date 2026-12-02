@@ -16,7 +16,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
 
   await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
   await expect(
-    page.getByRole('combobox', { name: 'Active client', exact: true }).locator('option:checked'),
+    page.getByRole('complementary').locator('button strong'),
   ).toHaveText('Demo Client 1');
   await page.goto('http://127.0.0.1:3110/assessments');
   await page.getByRole('link', { name: 'Build an assessment', exact: true }).click();

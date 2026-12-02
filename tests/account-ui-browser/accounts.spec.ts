@@ -1,3 +1,4 @@
+import { openClientChooser } from '../client-navigation.js';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import * as OTPAuth from 'otpauth';
@@ -142,7 +143,9 @@ test('shared shell and account pages preserve guarded access, private links and 
   await narrowLayouts();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: `${screenshots}/accounts-desktop.png`, fullPage: true });
-  // Exercise the new shell's pre-mutation boundary with a synthetic dirty page.
+  // Exercise both context mutations from the dedicated client chooser.
+  await openClientChooser(page);
+  await page.waitForURL('**/clients');
   const mutations: string[] = [];
   page.on('request', (req) => {
     if (req.method() === 'POST' && /\/api\/(clients\/select|auth\/logout)$/.test(req.url()))
@@ -153,16 +156,13 @@ test('shared shell and account pages preserve guarded access, private links and 
       (event as CustomEvent).detail.dirty = true;
     });
   });
-  await page
-    .getByRole('combobox', { name: 'Active client', exact: true })
-    .selectOption({ label: 'Demo Client 1' });
   page.once('dialog', (dialog) => dialog.dismiss());
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
   page.once('dialog', (dialog) => dialog.dismiss());
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   expect(mutations).toEqual([]);
-  await expect(page).toHaveURL(/\/accounts$/);
-  await page.reload();
+  await expect(page).toHaveURL(/\/clients$/);
+  await page.goto('/accounts');
   await page
     .getByRole('combobox', { name: 'Client', exact: true })
     .selectOption({ label: 'Demo Client 1' });
@@ -299,6 +299,7 @@ test('shared shell and account pages preserve guarded access, private links and 
       const p = await isolated.newPage();
       await login(p, email);
       await p.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
+      await expect(p).toHaveURL(/\/dashboard$/);
       await p.goto(origin + '/account/security');
       await expect(p.locator('[data-application-shell]')).toBeVisible();
       await p.getByRole('button', { name: 'Open navigation' }).click();

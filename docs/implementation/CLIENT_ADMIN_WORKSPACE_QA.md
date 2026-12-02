@@ -19,3 +19,11 @@ The isolated assessment and learning workflow tests cover submission, approval, 
 [Updated desktop](screenshots/client-admin-workspace/desktop-counts.png) and [updated mobile](screenshots/client-admin-workspace/mobile-counts.png).
 
 Original evidence: [Desktop](screenshots/client-admin-workspace/desktop.png) · [Mobile](screenshots/client-admin-workspace/mobile.png)
+
+## Client sidebar follow-up
+
+Fetched dev at c235a6a. The shared learning shell now shows the selected client under Client in the sidebar or mobile header. Its Choose your client link opens the existing authorised list. The chooser reloads the dashboard after successful selection. The shell still resolves a sole client automatically on routes requiring client context.
+
+The isolated desktop/mobile shell journey exercised switching between two clients, including the selected client's People directory, role-scoped navigation and single-client sign-in. The Client Admin browser scenario checked the sidebar, absence of the old header form, keyboard and automated accessibility checks, and dashboard recovery. The account-access and MFA journey passed for mobile Client Admin, Coordinator and member navigation. Eight workflow guard scenarios passed. TypeScript and production build passed. Windows browser test servers were stopped manually during teardown. These are focused checks rather than a full CI run.
+
+[Desktop](screenshots/client-admin-workspace/desktop-sidebar.png) and [mobile](screenshots/client-admin-workspace/mobile-sidebar.png).

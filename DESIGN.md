@@ -276,3 +276,5 @@ On the assessment assignment detail page, authorised Coordinators see the submit
 ## Client Admin learning workspace
 
 The selected-client dashboard uses three columns of counts on desktop and two on mobile. Mobile reading order is the privacy notice, counts, attention items, quick links, then activity. Unavailable counts show a dash. The activity list uses the signed-in recipient’s authorised notices. Scoped training plans and receipts open on demand.
+
+Client-scoped routes show the active client in the shared navigation under Client. The control opens a menu with Choose your client, which leads to the authorised client list. On small screens the client control sits beside Menu. Platform administration keeps its workspace label.

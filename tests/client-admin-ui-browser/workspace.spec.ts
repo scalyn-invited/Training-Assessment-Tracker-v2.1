@@ -61,6 +61,8 @@ test('client administration dashboard is scoped, responsive and recoverable', as
   await expect(quick.getByRole('link').nth(1)).toBeFocused();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('form', { name: 'Active client' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Client ' + client.name, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

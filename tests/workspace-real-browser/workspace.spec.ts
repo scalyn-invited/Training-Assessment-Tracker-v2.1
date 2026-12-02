@@ -121,7 +121,7 @@ test('QA real client all themes survive reload, default reset, desktop and mobil
   ]) {
     await page
       .getByRole('complementary')
-      .getByRole('button', { name: /^Workspace / })
+      .getByRole('button', { name: /^(Workspace|Client) / })
       .click();
     await page
       .getByRole('navigation', { name: 'Choose workspace' })
@@ -139,7 +139,7 @@ test('QA real client all themes survive reload, default reset, desktop and mobil
   ]) {
     await page.setViewportSize(size);
     const sidebar = page.getByRole('complementary');
-    const button = sidebar.getByRole('button', { name: /^Workspace / });
+    const button = sidebar.getByRole('button', { name: /^(Workspace|Client) / });
     await button.scrollIntoViewIfNeeded();
     const before = await sidebar.evaluate((el) => ({
       height: el.scrollHeight,
@@ -165,7 +165,7 @@ test('QA real client all themes survive reload, default reset, desktop and mobil
   await page.getByRole('radio', { name: 'In-app updates only', exact: true }).check();
   await page
     .getByRole('complementary')
-    .getByRole('button', { name: /^Workspace / })
+    .getByRole('button', { name: /^(Workspace|Client) / })
     .click();
   let guarded = false;
   page.once('dialog', async (d) => {

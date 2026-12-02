@@ -25,7 +25,7 @@ test('complete CLI catalogue survives startup and supports ordinary client and e
     await page.getByRole('button', { name: 'Sign in as ' + name, exact: true }).click();
     await expect(page).toHaveURL(/dashboard/);
     await expect(
-      page.getByRole('combobox', { name: 'Active client', exact: true }).locator('option:checked'),
+      page.getByRole('complementary').locator('button strong'),
     ).toHaveText('Harbor Voice Support (fictional)');
     await page.goto('/enrolments');
     await expect(

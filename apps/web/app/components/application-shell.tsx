@@ -20,7 +20,6 @@ type Props = {
   context: Context;
   pathname: string;
   platform: boolean;
-  clientSwitcher?: ReactNode;
   themeClientId?: string;
   navigationBusy: boolean;
   activePage?: 'overview' | 'clients' | 'people' | 'audit' | 'settings';
@@ -42,7 +41,6 @@ export function ApplicationShell({
   context,
   pathname,
   platform,
-  clientSwitcher,
   themeClientId,
   navigationBusy,
   activePage,
@@ -62,6 +60,8 @@ export function ApplicationShell({
   const standalone = frame === 'standalone';
   const menu = useRef<HTMLDialogElement>(null);
   const workspaceName = platform ? 'Platform administration' : 'Learning workspace';
+  const switchLabel = platform ? 'Workspace' : 'Client';
+  const switchName = platform ? workspaceName : context.client?.name ?? 'Choose your client';
   const home = platform ? '/platform' : '/dashboard';
   const canManageAccounts = Boolean(context.user?.global_admin || context.canAdmin);
   const learningLinks = [
@@ -223,14 +223,15 @@ export function ApplicationShell({
             </Link>
             {brand?.mode === 'co-branded' && <p className={shared.coBrand}>Part of Cerebru</p>}
             <WorkspacePopover
+              label={switchLabel + ' ' + switchName}
               triggerContent={
                 <>
                   <span className={styles.workspaceIcon}>
-                    <OverviewIcon name="workspace" />
+                    <OverviewIcon name={platform ? 'workspace' : 'clients'} />
                   </span>
                   <span className={styles.workspaceCopy}>
-                    <small>Workspace</small>
-                    <strong>{workspaceName}</strong>
+                    <small>{switchLabel}</small>
+                    <strong>{switchName}</strong>
                   </span>
                   <OverviewIcon name="switch" />
                 </>
@@ -248,6 +249,16 @@ export function ApplicationShell({
                 <a href="https://opsbrain-eosin.vercel.app/home">Back to Cerebru</a>
               )}
             </WorkspacePopover>
+              {!platform && (
+                <Button
+                  className={shared.menuToggle}
+                  aria-label="Open navigation"
+                  aria-haspopup="dialog"
+                  onClick={() => menu.current?.showModal()}
+                >
+                  <Icon name="menu" /> Menu
+                </Button>
+              )}
             <p className={styles.navLabel}>{workspaceName}</p>
             {platform ? navigation() : learningNavigation()}
             <div className={styles.desktopTheme}>{themePicker()}</div>
@@ -305,20 +316,6 @@ export function ApplicationShell({
             </>
           )}
         </header>
-        {decorated && !platform && (
-          <div className={shared.clientBar}>
-            <Button
-              className={shared.menuToggle}
-              aria-label="Open navigation"
-              aria-haspopup="dialog"
-              onClick={() => menu.current?.showModal()}
-            >
-              <Icon name="menu" />
-              Menu
-            </Button>
-            {clientSwitcher}
-          </div>
-        )}
         <div data-route-slot className={loading.routeSlot}>
           {frame ? (
             children

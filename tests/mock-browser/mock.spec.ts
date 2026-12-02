@@ -60,7 +60,7 @@ test('mock identity selection, recovery states and identity-bound session', asyn
   await signIn.click();
   await expect(page.getByRole('heading', { name: 'Welcome back, Demo Member 1.3.' })).toBeVisible();
   await expect(
-    page.getByRole('combobox', { name: 'Active client', exact: true }).locator('option:checked'),
+    page.getByRole('complementary').locator('button strong'),
   ).toHaveText('Demo Client 1');
   await page.goto('/account/security');
   await expect(

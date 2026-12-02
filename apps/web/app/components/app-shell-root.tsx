@@ -22,8 +22,7 @@ import { sharedAppearance } from './appearance-state';
 import { ApplicationShell } from './application-shell';
 import { GuestShell } from './guest-shell';
 import { LoadingState } from './loading-state';
-import { Button, Select, Feedback } from './ui/controls';
-import sharedStyles from './ui/application-shell.module.css';
+import { Button, Feedback } from './ui/controls';
 import styles from '../platform/overview.module.css';
 import loadingStyles from './ui/loading-state.module.css';
 import { confirmWorkLeave, leaveAfterConfirmedMutation } from './work-guard';
@@ -206,32 +205,27 @@ export function AppShellRoot({ children }: { children: React.ReactNode }) {
     );
     return () => document.documentElement.removeAttribute('data-shell-neutral');
   }, [guestRoute, recovery, decorated, context, brand]);
-  const [clients, setClients] = useState<Client[] | null>(null),
-    [selected, setSelected] = useState(''),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState<'client' | 'logout' | null>(null),
+  const [error, setError] = useState(''),
+    [busy, setBusy] = useState<'logout' | null>(null),
     [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!participating || recovery || !context?.user || guestRoute) return;
     let current = true;
     setError('');
-    setClients(null);
-    setSelected(context.client?.id ?? '');
+    if (!clientRequired || context.client) return;
     api<Client[]>('/clients')
       .then(async (rows) => {
         if (!current) return;
-        setClients(rows);
-        if (clientRequired && !context.client) {
-          if (rows.length === 1) {
-            const selection = api('/clients/select', { csrf: context.csrf, clientId: rows[0].id });
-            const selectionEpoch = contextGeneration();
-            await selection;
-            // Our own invalidation intentionally clears context and cleans up this effect.
-            // Complete only this confirmed mutation, never a newer scope or route.
-            if (contextGeneration() === selectionEpoch && window.location.pathname === pathname)
-              window.location.replace(pathname);
-          } else router.replace('/clients');
-        }
+
+        if (rows.length === 1) {
+          const selection = api('/clients/select', { csrf: context.csrf, clientId: rows[0].id });
+          const selectionEpoch = contextGeneration();
+          await selection;
+          // Our own invalidation intentionally clears context and cleans up this effect.
+          // Complete only this confirmed mutation, never a newer scope or route.
+          if (contextGeneration() === selectionEpoch && window.location.pathname === pathname)
+            window.location.replace(pathname);
+        } else router.replace('/clients');
       })
       .catch((error) => {
         if (current) setError(error.message);
@@ -250,19 +244,6 @@ export function AppShellRoot({ children }: { children: React.ReactNode }) {
     retry,
     router,
   ]);
-  async function switchClient(event: React.FormEvent) {
-    event.preventDefault();
-    if (!context || busy || !selected || !confirmWorkLeave()) return;
-    setBusy('client');
-    setError('');
-    try {
-      await api('/clients/select', { csrf: context.csrf, clientId: selected });
-      leaveAfterConfirmedMutation('/dashboard');
-    } catch (error) {
-      setError((error as Error).message);
-      setBusy(null);
-    }
-  }
   async function logout() {
     if (!context || busy || !confirmWorkLeave()) return;
     setBusy('logout');
@@ -302,34 +283,6 @@ export function AppShellRoot({ children }: { children: React.ReactNode }) {
         platform={platform && Boolean(context?.user?.global_admin)}
         themeClientId={!shared ? context?.client?.id : undefined}
         navigationBusy={Boolean(busy)}
-        clientSwitcher={
-          <form
-            className={sharedStyles.clientSwitcher}
-            aria-label="Active client"
-            onSubmit={switchClient}
-          >
-            <label htmlFor="active-client">Active client</label>
-            <div>
-              <Select
-                id="active-client"
-                value={selected}
-                onChange={(event) => setSelected(event.target.value)}
-                required
-                disabled={Boolean(busy) || !clients}
-              >
-                <option value="">{clients ? 'Choose client' : 'Loading clients...'}</option>
-                {clients?.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.name}
-                  </option>
-                ))}
-              </Select>
-              <Button type="submit" disabled={Boolean(busy) || !selected}>
-                {busy === 'client' ? 'Opening client...' : 'Switch client'}
-              </Button>
-            </div>
-          </form>
-        }
         activePage={
           pathname === '/platform/appearance' || pathname.startsWith('/platform/settings')
             ? 'settings'

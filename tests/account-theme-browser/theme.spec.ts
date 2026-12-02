@@ -88,9 +88,7 @@ test('Learning account routes retain the selected workspace appearance', async (
         .click();
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
       await expect(page.locator('[data-application-shell="learning"]')).toBeVisible();
-      await expect(page.getByRole('combobox', { name: 'Active client', exact: true })).toHaveValue(
-        client.id,
-      );
+      await expect(page.getByRole('button', { name: 'Client ' + client.name, exact: true })).toBeVisible();
       const slug = route.replaceAll('/', '-');
       await page.screenshot({ path: `${evidence}/${theme}${slug}-desktop.png`, fullPage: true });
       await expect.soft(page.locator('html')).toHaveAttribute('data-theme', theme);

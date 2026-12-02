@@ -1,3 +1,4 @@
+import { openClientChooser } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { Database } from '../../packages/database/src/database.js';
@@ -111,7 +112,7 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: /^Workspace / }).click();
+    await page.getByRole('button', { name: /^(Workspace|Client) / }).click();
     await page.getByRole('link', { name: 'Choose your client', exact: true }).click();
     await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
     await expect(page).toHaveURL(/dashboard/);
@@ -122,15 +123,25 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
       .getByRole('link', { name: 'People', exact: true })
       .click();
     await expect(page.getByRole('heading', { name: 'People in this client' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Demo Member 1.3', exact: true })).toBeVisible();
-    await page
-      .getByRole('combobox', { name: 'Active client', exact: true })
-      .selectOption({ label: 'Demo Client 2' });
-    await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+    await expect(page.getByRole('cell', { name: /Demo Member 1\.3$/ })).toBeVisible();
+    await openClientChooser(page);
+    await page.getByRole('button', { name: 'Demo Client 2', exact: true }).click();
     await expect(page).toHaveURL(/dashboard/);
-    await expect(page.getByRole('combobox', { name: 'Active client', exact: true })).toHaveValue(
-      clients.find((row: { name: string }) => row.name === 'Demo Client 2').id,
-    );
+    await expect(
+      page.getByRole('button', { name: 'Client Demo Client 2', exact: true }),
+    ).toBeVisible();
+    await page.goto('/people');
+    await expect(page.getByRole('cell', { name: 'Demo Member 2.3', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Demo Member 1.3', exact: true })).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openClientChooser(page);
+    await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Client Demo Client 1', exact: true }),
+    ).toBeVisible();
+    await page.goto('/people');
+    await expect(page.getByRole('cell', { name: /Demo Member 1\.3$/ })).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page).toHaveURL(/login/);
     await login(page, 'demo.1.3@example.invalid', demo);
@@ -165,7 +176,7 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
     await expect(plans.getByRole('heading')).toHaveText('Plan 12');
     await page.getByRole('button', { name: 'Previous plans' }).click();
     await expect(plans).toHaveCount(12);
-    await page.getByRole('combobox', { name: 'Active client', exact: true }).focus();
+    await page.getByRole('button', { name: 'Client Demo Client 1', exact: true }).focus();
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({
       path: 'output/playwright/workspace-shell-desktop.png',
@@ -179,7 +190,7 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
       (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
         .violations,
     ).toEqual([]);
-    await page.getByRole('combobox', { name: 'Active client', exact: true }).focus();
+    await page.getByRole('button', { name: 'Client Demo Client 1', exact: true }).focus();
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: 'output/playwright/workspace-shell-mobile.png', fullPage: true });
     await page.getByRole('button', { name: 'Open navigation' }).click();
