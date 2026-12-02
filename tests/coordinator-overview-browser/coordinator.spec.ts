@@ -183,6 +183,36 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await page.goto('/dashboard');
   await page.getByRole('link', { name: /Learning plans Plans for your Learners/ }).click();
   await expect(page).toHaveURL(/\/enrolments$/);
+  const planSearch = page.getByLabel('Search plans');
+  await expect(page.getByRole('heading', { name: 'Learning plans', exact: true })).toBeVisible();
+  const stageFilter = page.getByRole('combobox', { name: 'Stage', exact: true });
+  await stageFilter.selectOption('onboarding');
+  await planSearch.fill('no matching plan');
+  await expect(page.getByText('No plans match these filters.')).toBeVisible();
+  await expect(stageFilter).toHaveValue('onboarding');
+  await stageFilter.selectOption('');
+  await planSearch.fill('');
+  const openPlan = page.getByRole('link', { name: 'Open Demo learning plan 1', exact: true });
+  await expect(openPlan).toBeVisible();
+  for (const invalidPage of ['1.5', '100001']) {
+    await page.goto('/enrolments?page=' + invalidPage);
+    await expect(openPlan).toBeVisible();
+  }
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    if (width !== 320)
+      await page.screenshot({
+        path: 'output/playwright/learning-plans/' + width + '.png',
+        fullPage: true,
+      });
+  }
+  await openPlan.click();
+  await expect(page).toHaveURL(/\/enrolments\/[a-f0-9-]+$/);
+  await page.goBack();
+  await expect(openPlan).toBeVisible();
   await page.goto('/dashboard');
   const endpoint = '**/api/enrolments/coordinator-overview?*';
   let release!: () => void;
@@ -201,5 +231,29 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await page.unroute(endpoint);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
+  const roles = new Database('postgresql://postgres:postgres@127.0.0.1:55458/postgres');
+  try {
+    await roles.pool.query(
+      "INSERT INTO role_assignments(id,user_id,role,organisation_id,environment,client_membership_id,scope_type,scope_key,granted_by,reason) SELECT gen_random_uuid(),user_id,'admin',organisation_id,environment,id,'client','client:'||organisation_id::text,user_id,'Dual role browser fixture' FROM client_memberships WHERE id=$1",
+      [coordinator.id],
+    );
+  } finally {
+    await roles.close();
+  }
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Client Admin workspace' })).toBeVisible();
+  await expect(page.locator('a[href="/dashboard#learning-plans"]').first()).toBeAttached();
+  const listing = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/enrolments');
+  await page.goto('/enrolments');
+  expect(new URL((await listing).url()).searchParams.has('view')).toBe(false);
+  const record = page.getByRole('article').filter({ hasText: 'Demo learning plan 1' });
+  for (const [label, suffix] of [
+    ['Open onboarding', '/onboarding'],
+    ['Open learning plan', '/delivery'],
+  ]) {
+    await record.getByRole('link', { name: label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(suffix));
+    await page.goBack();
+  }
   expect(errors).toEqual([]);
 });

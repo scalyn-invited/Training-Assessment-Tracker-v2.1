@@ -14,7 +14,8 @@ export async function onboardingFlow(browser: Browser) {
 
     await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
     await page.getByRole('navigation', { name: 'Quick links' }).getByRole('link', { name: /^Learning plans/ }).click();
-    await page.getByRole('link', { name: 'Open onboarding', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Open Browser training record', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Onboarding and plan setup', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: 'Profile and role', exact: true }),
     ).toBeVisible();

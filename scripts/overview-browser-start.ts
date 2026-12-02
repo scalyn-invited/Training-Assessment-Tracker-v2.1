@@ -6,6 +6,7 @@ const root = path.resolve(
   new Date().toISOString().replace(/[:.]/g, '-'),
 );
 Object.assign(process.env, {
+  TRACKER_QA_WEB_SNAPSHOT: '1',
   NEXT_DIST_DIR: process.env.OVERVIEW_QA_WEB_PORT
     ? '.next-overview-' + process.env.OVERVIEW_QA_WEB_PORT
     : '.next-overview',

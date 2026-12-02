@@ -1,6 +1,8 @@
 'use client';
+import { learningWorkspace } from '../components/learning-workspace';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { CoordinatorPlans } from './coordinator-plans';
 import { useRouter } from 'next/navigation';
 import { api, useContext, Guest, Pending } from '../components/auth-ui';
 import { Button, Input, Panel, PageHeader, Feedback } from '../components/ui/controls';
@@ -22,11 +24,12 @@ export default function Enrolments() {
     [page, setPage] = useState(1),
     [retry, setRetry] = useState(0);
   const client = context?.client?.id;
+  const coordinator = learningWorkspace(context) === 'coordinator';
   useEffect(() => {
     if (context && !context.user) router.replace('/login');
   }, [context, router]);
   useEffect(() => {
-    if (!client) return;
+    if (!client || coordinator) return;
     let current = true;
     setFailure('');
     api<Records>(
@@ -42,7 +45,7 @@ export default function Enrolments() {
     return () => {
       current = false;
     };
-  }, [client, filter, page, retry]);
+  }, [client, coordinator, filter, page, retry]);
   return (
     <Guest>
       {!context?.user ? (
@@ -52,6 +55,12 @@ export default function Enrolments() {
           <PageHeader title="Choose a client" />
           <Link href="/clients">Choose your client</Link>
         </>
+      ) : coordinator ? (
+        <CoordinatorPlans
+          key={context.user.id + client}
+          client={client}
+          name={context.client!.name}
+        />
       ) : (
         <div className={layout.page}>
           <p className="eyebrow">{context.client?.name}</p>

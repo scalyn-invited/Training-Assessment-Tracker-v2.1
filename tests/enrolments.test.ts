@@ -123,6 +123,11 @@ it('combines sensitive grants with primary and historical team authority for man
     attention: [],
     upcoming: [],
   });
+  expect(
+    (await enrolments.coordinatorPlans(coordinator.token, client, '', '', 1)).records.find(
+      (r) => r.id === record,
+    ),
+  ).toMatchObject({ private: true, coordinator: null });
   const beforeGrant = await enrolments.coordinatorLearners(coordinator.token, client, {}, memberId);
   expect(beforeGrant.rows[0].plans.find((p) => p.id === record)).toMatchObject({
     restricted: true,
@@ -159,6 +164,11 @@ it('combines sensitive grants with primary and historical team authority for man
     (
       await enrolments.coordinatorLearners(coordinator.token, client, {}, memberId)
     ).rows[0].plans.map((p) => p.id),
+  ).not.toContain(record);
+  expect(
+    (await enrolments.coordinatorPlans(coordinator.token, client, '', '', 1)).records.map(
+      (r) => r.id,
+    ),
   ).not.toContain(record);
   expect((await enrolments.list(member.token, client)).total).toBe(1);
 });
@@ -285,7 +295,46 @@ it('requires team and stage on one visible plan and batches the roster read', as
     expect(all.total).toBeGreaterThan(one.total);
     expect(statements).toBe(singleCount);
     expect(statements).toBeLessThanOrEqual(12);
+    statements = 0;
+    const active = await enrolments.coordinatorPlans(coordinator.token, client, '', 'active', 1);
+    expect(active.records.some((r) => r.status === 'active' && r.coordinator)).toBe(true);
+    const filteredCount = statements;
+    statements = 0;
+    const plans = await enrolments.coordinatorPlans(coordinator.token, client, '', '', 1);
+    expect(plans.total).toBeGreaterThan(active.total);
+    expect(statements).toBe(filteredCount);
+    expect(statements).toBeLessThanOrEqual(12);
   } finally {
     instrumentation.mockRestore();
   }
+});
+
+it('includes personal plans for a dual-role coordinator and paginates after stage filtering', async () => {
+  const db = instance.db;
+  await db.pool.query(
+    `INSERT INTO role_assignments(id,user_id,role,organisation_id,environment,client_membership_id,scope_type,scope_key,granted_by,reason)
+ SELECT gen_random_uuid(),user_id,'coordinator',organisation_id,environment,id,'client','client:'||organisation_id::text,user_id,'Dual role fixture' FROM client_memberships WHERE id=$1`,
+    [memberId],
+  );
+  await db.pool.query(
+    `INSERT INTO enrolments(id,organisation_id,environment,member_id,member_membership_id,coordinator_id,title,status)
+ SELECT gen_random_uuid(),organisation_id,environment,member_id,member_membership_id,coordinator_id,'Page fixture '||n,'active'
+ FROM enrolments CROSS JOIN generate_series(1,21) AS n WHERE id=$1`,
+    [record],
+  );
+  const page = await enrolments.coordinatorPlans(member.token, client, 'Page fixture', 'active', 2);
+  expect(page.total).toBe(21);
+  expect(page.records).toHaveLength(1);
+  expect(page.records[0].private).toBe(false);
+  const beyond = await enrolments.coordinatorPlans(
+    member.token,
+    client,
+    'Page fixture',
+    'active',
+    3,
+  );
+  expect(beyond).toMatchObject({ total: 21, records: [], stages: ['active'] });
+  await expect(enrolments.coordinatorPlans(member.token, other, '', '', 1)).rejects.toMatchObject({
+    status: 403,
+  });
 });

@@ -391,6 +391,73 @@ export class Enrolments {
       };
     });
   }
+  async coordinatorPlans(
+    token: string,
+    client: string,
+    search: string,
+    stage: string,
+    page: number,
+  ) {
+    return this.auth.db.transaction(async (sql) => {
+      const { actor, member } = await this.coordinatorActor(sql, token, client);
+      // Mirror membership freshness, historical viewTraining and allocation-sensitive grants in sets.
+      const { rows } = await sql.query<{
+        total: number;
+        stages: string[];
+        example: boolean;
+        records: {
+          id: string;
+          title: string;
+          status: string;
+          memberName: string;
+          coordinator: string | null;
+          private: boolean;
+          synthetic: boolean;
+        }[];
+      }>(
+        `
+        WITH members AS (
+          SELECT m.id,m.user_id,u.name,u.is_synthetic FROM client_memberships m JOIN users u ON u.id=m.user_id AND u.environment=m.environment
+          WHERE m.organisation_id=$1 AND m.environment=$2 AND m.status='active' AND m.ended_at IS NULL AND m.joined_at<=now()
+          AND u.active AND NOT(u.environment='production' AND u.is_synthetic)
+          AND (u.origin<>'primary_import' OR u.permissions_synced_at>=now()-interval '5 minutes')
+          AND EXISTS(SELECT 1 FROM identities i WHERE i.user_id=u.id AND i.active)
+        ), roles AS (
+          SELECT r.* FROM role_assignments r WHERE r.organisation_id=$1 AND r.environment=$2 AND r.starts_at<=now() AND (r.ends_at IS NULL OR r.ends_at>now())
+        ), allocations AS (
+          SELECT a.* FROM coordinator_allocations a WHERE a.organisation_id=$1 AND a.environment=$2 AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
+        ), visible AS (
+          SELECT e.*,m.name,m.is_synthetic,(m.id=$3 OR EXISTS(SELECT 1 FROM allocations a JOIN client_sensitive_grants sg ON sg.allocation_id=a.id
+            WHERE a.member_membership_id=m.id AND a.coordinator_membership_id=$3 AND sg.organisation_id=$1 AND sg.environment=$2 AND sg.starts_at<=now() AND (sg.ends_at IS NULL OR sg.ends_at>now()))) details
+          FROM enrolments e JOIN members m ON m.id=e.member_membership_id LEFT JOIN groups g ON g.id=e.group_id AND g.organisation_id=$1 AND g.environment=$2
+          WHERE e.organisation_id=$1 AND e.environment=$2 AND (strpos(lower(e.title),lower($4))>0 OR strpos(lower(m.name),lower($4))>0)
+          AND CASE WHEN m.id=$3 AND EXISTS(SELECT 1 FROM roles WHERE client_membership_id=$3 AND role='member' AND scope_type='client')
+            THEN e.group_id IS NULL OR g.kind='team'
+            WHEN e.group_id IS NULL THEN EXISTS(SELECT 1 FROM allocations a WHERE a.member_membership_id=m.id AND a.coordinator_membership_id=$3 AND a.starts_at<=e.created_at)
+            ELSE g.active AND g.kind='team' AND EXISTS(SELECT 1 FROM roles WHERE client_membership_id=$3 AND role='coordinator' AND scope_type='team' AND group_id=g.id AND starts_at<=e.created_at)
+            AND EXISTS(SELECT 1 FROM client_team_memberships tm WHERE tm.client_membership_id=m.id AND tm.group_id=g.id AND tm.organisation_id=$1 AND tm.environment=$2 AND tm.starts_at<=least(now(),e.created_at) AND (tm.ends_at IS NULL OR tm.ends_at>now())) END
+        ), page_rows AS MATERIALIZED (
+          SELECT * FROM visible WHERE $5='' OR status=$5
+          ORDER BY created_at DESC,id LIMIT 20 OFFSET $6
+        ), summaries AS (
+        SELECT v.created_at,v.id,v.title,v.status,v.name "memberName",v.is_synthetic synthetic,NOT v.details private,
+        CASE WHEN v.details THEN (SELECT c.name FROM allocations a JOIN members c ON c.id=a.coordinator_membership_id
+          WHERE a.member_membership_id=v.member_membership_id AND a.kind='primary' AND EXISTS(SELECT 1 FROM roles r WHERE r.client_membership_id=c.id AND r.role='coordinator'
+            AND (r.scope_type='client' OR EXISTS(SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.organisation_id=$1 AND g.environment=$2 AND g.active AND g.kind='team')))
+          ORDER BY a.starts_at DESC,a.id LIMIT 1) END coordinator
+        FROM page_rows v
+        )
+        SELECT count(*) FILTER (WHERE $5='' OR status=$5)::int total,
+          COALESCE(array_agg(DISTINCT status ORDER BY status), '{}') stages,
+          COALESCE(bool_and(is_synthetic),false) example,
+          COALESCE((SELECT jsonb_agg(to_jsonb(s)-'created_at' ORDER BY created_at DESC,id) FROM summaries s),'[]') records
+        FROM visible`,
+        [client, actor.environment, member.id, search, stage, (page - 1) * 20],
+      );
+      const result = rows[0];
+      return { ...result, page, example: actor.environment === 'test' && result.example };
+    });
+  }
   async list(token: string, client: string, search = '', page = 1, overview = false) {
     requireCondition(
       search.length <= 120 && Number.isInteger(page) && page > 0 && page <= 100000,

@@ -6,7 +6,7 @@ test('training directory preserves scoped search, repeat search, paging and priv
   browser,
 }) => {
   test.setTimeout(180000);
-  const origin = 'http://127.0.0.1:3110',
+  const origin = test.info().project.use.baseURL!,
     password = 'Isolated training directory administrator',
     demo = 'Isolated training directory demonstration';
   const errors: string[] = [];
@@ -112,11 +112,17 @@ test('training directory preserves scoped search, repeat search, paging and priv
       .getByRole('link', { name: 'Learning plans' }),
   ).toHaveAttribute('aria-current', 'page');
   await a11y();
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await a11y();
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await a11y();
@@ -136,7 +142,10 @@ test('training directory preserves scoped search, repeat search, paging and priv
   await submit.click();
   await expect(records).toHaveCount(1);
   await expect(page.getByText('Page 1 · 1 records', { exact: true })).toBeVisible();
-  await submit.click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/enrolments?') && r.ok()),
+    submit.click(),
+  ]);
   await expect(records).toHaveCount(1);
   const open = records.first().getByRole('link', { name: 'Open training record', exact: true });
   const href = await open.getAttribute('href');
@@ -146,8 +155,8 @@ test('training directory preserves scoped search, repeat search, paging and priv
   await expect(
     records.first().getByRole('link', { name: 'Open learning plan', exact: true }),
   ).toHaveAttribute('href', href + '/delivery');
-  await open.focus();
-  await page.keyboard.press('Enter');
+  await expect(open).toBeVisible();
+  await open.press('Enter');
   await expect(page).toHaveURL(new RegExp(href + '$'));
   await expect(page.getByRole('heading', { name: 'Record 20', exact: true })).toBeVisible();
   await page.goBack();
@@ -209,7 +218,7 @@ test('training directory preserves scoped search, repeat search, paging and priv
   await expect(records).toHaveCount(20);
   await page.getByRole('button', { name: 'Personal settings', exact: true }).click();
   const personal = page.getByRole('dialog', { name: 'Personal settings', exact: true });
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme/ }).click();
   await personal.getByRole('button', { name: 'Use client default', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -253,12 +262,10 @@ test('training directory preserves scoped search, repeat search, paging and priv
       if (summaryOnly) {
         expect(projection.records.every((r: { canDetails: boolean }) => !r.canDetails)).toBe(true);
         await expect(p.getByRole('link', { name: 'Open onboarding', exact: true })).toHaveCount(0);
-        await expect(
-          p.getByText('Private inputs require separate sensitive access.', { exact: true }),
-        ).toHaveCount(20);
+        await expect(p.getByText('Restricted', { exact: true })).toHaveCount(20);
         expect(
           (await p
-            .getByRole('link', { name: 'Open training record', exact: true })
+            .getByRole('link', { name: /^Open / })
             .first()
             .boundingBox())!.height,
         ).toBeGreaterThanOrEqual(44);

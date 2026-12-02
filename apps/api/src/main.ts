@@ -1823,6 +1823,14 @@ class EnrolmentsController {
         page: z.coerce.number().int().min(1).max(100000).default(1),
       })
       .parse(req.query);
+    if (req.query.view === 'coordinator')
+      return enrolments.coordinatorPlans(
+        token(req),
+        d.clientId,
+        d.search,
+        z.string().max(80).default('').parse(req.query.stage),
+        d.page,
+      );
     return enrolments.list(token(req), d.clientId, d.search, d.page, req.query.view === 'overview');
   }
   @Get('choices') choices(@Req() req: Request) {
