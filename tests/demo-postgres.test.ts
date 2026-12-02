@@ -1,3 +1,4 @@
+import { seedCoordinatorTasks } from '../packages/domain/src/demo-coordinator-tasks.js';
 import { it, expect, vi } from 'vitest';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
@@ -54,6 +55,8 @@ it.skipIf(!url)(
         if (progress.next % 5 === 0)
           console.log('PostgreSQL fixture stages saved: ' + progress.next + '/25');
       }
+      expect(await seedCoordinatorTasks(db)).toBeGreaterThan(0);
+      expect(await seedCoordinatorTasks(db)).toBe(0);
       expect(progress.scenarios).toHaveLength(21);
       expect(Object.keys(progress.files)).toHaveLength(42);
       expect(

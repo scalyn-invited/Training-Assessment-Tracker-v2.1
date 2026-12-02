@@ -729,3 +729,7 @@ Bernie authorized reconciliation with dev, branch push and an unmerged PR target
 ## Assessment submission review and appeal explanations (30 November 2026)
 
 The assessment assignment detail route uses the shared review layout. All three appeal closure actions require a learner-facing explanation. Migration 0036 leaves historical appeals without an explanation intact. Local verification and screenshots are recorded in [Assessment submission review QA](ASSESSMENT_SUBMISSION_REVIEW_QA.md).
+
+## Coordinator workspace Overview — 2 December 2026
+
+Implemented the Coordinator view of /dashboard on baseline c235a6a with scoped metrics, tasks, quick links and recent activity. My Learners and Progress and evidence are labelled unavailable. Nine enrolment and workspace domain tests passed. The isolated Coordinator browser scenario passed sign-in, navigation, loading, error and retry, overflow across nine widths and axe WCAG A/AA checks at 390 and 1440 px. Local screenshots are in output/playwright/coordinator-overview. Human review remains deferred.

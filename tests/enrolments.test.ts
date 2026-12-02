@@ -20,7 +20,7 @@ let client: string,
   record: string;
 const reason = 'Create a scoped training record';
 beforeAll(async () => {
-  instance = await testDatabase();
+  instance = await testDatabase({ port: 55489 });
   auth = new Auth(instance.db, randomBytes(32));
   tenancy = new Tenancy(auth);
   enrolments = new Enrolments(auth);
@@ -110,11 +110,31 @@ it('combines sensitive grants with primary and historical team authority for man
       [memberId],
     )
   ).rows[0].id;
+  await instance.db.pool.query(
+    `INSERT INTO coordinator_work_items (id,organisation_id,environment,enrolment_id,kind,due_at)
+     VALUES ($1,$2,'test',$3,'assign_assessment',now()-interval '1 day'),
+            ($4,$2,'test',$3,'check_evidence',now()+interval '1 day')`,
+    [randomUUID(), client, record, randomUUID()],
+  );
+  expect(await enrolments.coordinatorOverview(coordinator.token, client)).toMatchObject({
+    waiting: 0,
+    needing: 0,
+    due: 0,
+    attention: [],
+    upcoming: [],
+  });
   const actor = (await auth.context(admin.token)).user!;
   await instance.db.pool.query(
     "INSERT INTO client_sensitive_grants(id,organisation_id,environment,allocation_id,granted_by,reason) VALUES($1,$2,'test',$3,$4,$5)",
     [randomUUID(), client, allocation, actor.id, reason],
   );
+  expect(await enrolments.coordinatorOverview(coordinator.token, client)).toMatchObject({
+    waiting: 1,
+    needing: 1,
+    due: 1,
+    attention: [{ enrolment: record }],
+    upcoming: [{ enrolment: record }],
+  });
   expect((await enrolments.list(coordinator.token, client)).records[0]).toMatchObject({
     canDetails: true,
     canManage: true,
@@ -157,4 +177,19 @@ it('does not restore historical teamless records through a replacement allocatio
   expect(
     (await enrolments.list(member.token, client)).records.some((r) => r.id === created.id),
   ).toBe(true);
+});
+it('limits coordinator overview to the authenticated selected workspace', async () => {
+  expect(await enrolments.coordinatorOverview(coordinator.token, client)).toMatchObject({
+    learners: 7,
+    active: 0,
+    assigned: 0,
+    due: 0,
+  });
+  await expect(enrolments.coordinatorOverview(member.token, client)).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(enrolments.coordinatorOverview(coordinator.token, other)).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(enrolments.coordinatorOverview('', client)).rejects.toThrow();
 });

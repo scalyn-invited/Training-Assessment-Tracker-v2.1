@@ -200,6 +200,86 @@ export class Enrolments {
       return { id, version: 1, status: 'onboarding' };
     });
   }
+  async coordinatorOverview(token: string, client: string) {
+    return this.auth.db.transaction(async (sql) => {
+      const actor = await this.context(sql, token, client);
+      const member = await this.access.membership(sql, actor.id, client, actor.environment);
+      const role = await sql.query(
+        `SELECT id FROM role_assignments r WHERE user_id=$1
+        AND organisation_id=$2 AND environment=$3 AND client_membership_id=$4 AND role='coordinator'
+        AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now()) AND (scope_type='client'
+        OR EXISTS(SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.active AND g.kind='team'
+        AND g.organisation_id=r.organisation_id AND g.environment=r.environment))`,
+        [actor.id, client, actor.environment, member?.id ?? null],
+      );
+      requireCondition(
+        member && role.rowCount,
+        403,
+        'coordinator_required',
+        'Coordinator access is required.',
+      );
+      const allocations = await sql.query(
+        `SELECT DISTINCT m.id,m.user_id,u.is_synthetic FROM coordinator_allocations a
+        JOIN client_memberships m ON m.id=a.member_membership_id AND m.organisation_id=a.organisation_id
+        AND m.environment=a.environment JOIN users u ON u.id=m.user_id AND u.environment=m.environment WHERE a.organisation_id=$1 AND a.environment=$2
+        AND coordinator_membership_id=$3 AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())`,
+        [client, actor.environment, member.id],
+      );
+      const members: string[] = [];
+      for (const m of allocations.rows) {
+        if (await this.access.membership(sql, m.user_id, client, actor.environment))
+          members.push(m.id);
+      }
+      const plans = await sql.query<Enrolment>(
+        `SELECT * FROM enrolments WHERE organisation_id=$1 AND environment=$2
+        AND member_membership_id=ANY($3::uuid[])`,
+        [client, actor.environment, members],
+      );
+      const detailIds: string[] = [];
+      let active = 0;
+      for (const plan of plans.rows) {
+        const permission = await this.permissions(sql, actor, plan);
+        if (permission.view && plan.status === 'active') active++;
+        if (permission.details) detailIds.push(plan.id);
+      }
+      const args = [client, actor.environment, detailIds];
+      const tasks = (
+        await sql.query(
+          `SELECT t.id,t.kind,t.due_at,u.name,e.id enrolment,e.member_membership_id,
+        t.due_at<now() overdue,t.due_at>=now() AND t.due_at<now()+interval '7 days' soon
+        FROM coordinator_work_items t JOIN enrolments e ON e.id=t.enrolment_id JOIN users u ON u.id=e.member_id
+        WHERE t.organisation_id=$1 AND t.environment=$2 AND t.enrolment_id=ANY($3::uuid[])
+        AND t.completed_at IS NULL ORDER BY t.due_at,t.id`,
+          args,
+        )
+      ).rows;
+      const assignments = (
+        await sql.query(
+          `SELECT a.id,u.name,a.created_at date,count(*) OVER() total
+        FROM assessment_assignments a JOIN enrolments e ON e.id=a.enrolment_id JOIN users u ON u.id=e.member_id
+        WHERE a.organisation_id=$1 AND a.environment=$2 AND a.enrolment_id=ANY($3::uuid[])
+        ORDER BY a.created_at DESC,a.id LIMIT 4`,
+          args,
+        )
+      ).rows;
+      const attention = tasks.filter((t) => t.overdue);
+      return {
+        exampleData:
+          actor.environment === 'test' &&
+          allocations.rows.length > 0 &&
+          allocations.rows.every((row) => row.is_synthetic),
+        learners: members.length,
+        active,
+        waiting: tasks.filter((t) => t.kind === 'assign_assessment').length,
+        assigned: Number(assignments[0]?.total ?? 0),
+        needing: new Set(attention.map((t) => t.member_membership_id)).size,
+        due: tasks.filter((t) => t.soon).length,
+        attention: attention.slice(0, 4),
+        upcoming: tasks.filter((t) => !t.overdue).slice(0, 4),
+        activity: assignments.map(({ id, name, date }) => ({ id, name, date })),
+      };
+    });
+  }
   async list(token: string, client: string, search = '', page = 1, overview = false) {
     requireCondition(
       search.length <= 120 && Number.isInteger(page) && page > 0 && page <= 100000,

@@ -59,6 +59,8 @@ export function ApplicationShell({
   themePending = false,
 }: Props) {
   const decorated = !frame || frame === 'ready';
+  const coordinatorOverview =
+    pathname === '/dashboard' && context.canCoordinate && !!context.client;
   const standalone = frame === 'standalone';
   const menu = useRef<HTMLDialogElement>(null);
   const workspaceName = platform ? 'Platform administration' : 'Learning workspace';
@@ -69,7 +71,11 @@ export function ApplicationShell({
       ? [{ href: '/platform', label: 'Platform administration', icon: 'grid' }]
       : []),
     { href: '/dashboard', label: 'Overview', icon: 'home' },
-    { href: '/dashboard#learning-plans', label: 'Learning plans', icon: 'book' },
+    {
+      href: context.canCoordinate ? '/enrolments' : '/dashboard#learning-plans',
+      label: 'Learning plans',
+      icon: 'book',
+    },
     ...(context.canCoordinate
       ? [{ href: '/learning-reviews', label: 'Review queue', icon: 'check' }]
       : []),
@@ -229,8 +235,8 @@ export function ApplicationShell({
                     <OverviewIcon name="workspace" />
                   </span>
                   <span className={styles.workspaceCopy}>
-                    <small>Workspace</small>
-                    <strong>{workspaceName}</strong>
+                    <small>{coordinatorOverview ? 'Client' : 'Workspace'}</small>
+                    <strong>{coordinatorOverview ? context.client?.name : workspaceName}</strong>
                   </span>
                   <OverviewIcon name="switch" />
                 </>
@@ -242,6 +248,17 @@ export function ApplicationShell({
                 </Link>
               )}
               <Link href="/dashboard">Learning workspace</Link>
+              {coordinatorOverview && (
+                <button
+                  className={shared.coordinatorMenu}
+                  onClick={(e) => {
+                    e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+                    menu.current?.showModal();
+                  }}
+                >
+                  Workspace menu
+                </button>
+              )}
               <Link href="/clients">Choose your client</Link>
               {canManageAccounts && <Link href="/accounts">Manage account access</Link>}
               {brand && brand.mode !== 'white-label' && (
@@ -259,7 +276,12 @@ export function ApplicationShell({
           standalone ? undefined : styles.main + (!platform ? ' ' + shared.learningMain : '')
         }
       >
-        <header className={styles.topbar} style={standalone ? { display: 'none' } : undefined}>
+        <header
+          className={
+            coordinatorOverview ? styles.topbar + ' ' + shared.coordinatorTopbar : styles.topbar
+          }
+          style={standalone ? { display: 'none' } : undefined}
+        >
           {decorated && (
             <>
               {environment === 'test' ? (
@@ -289,7 +311,13 @@ export function ApplicationShell({
                 </button>
                 <span className={styles.profileCopy}>
                   <strong title={name}>{name}</strong>
-                  <small>{platform ? 'Global administration' : 'Current client access'}</small>
+                  <small>
+                    {platform
+                      ? 'Global administration'
+                      : context.canCoordinate
+                        ? 'Coordinator'
+                        : 'Current client access'}
+                  </small>
                 </span>
                 <button
                   type="button"
@@ -305,7 +333,7 @@ export function ApplicationShell({
             </>
           )}
         </header>
-        {decorated && !platform && (
+        {decorated && !platform && !coordinatorOverview && (
           <div className={shared.clientBar}>
             <Button
               className={shared.menuToggle}
@@ -316,7 +344,7 @@ export function ApplicationShell({
               <Icon name="menu" />
               Menu
             </Button>
-            {clientSwitcher}
+            {clientSwitcher}{' '}
           </div>
         )}
         <div data-route-slot className={loading.routeSlot}>
@@ -345,6 +373,11 @@ export function ApplicationShell({
             <Button onClick={() => menu.current?.close()}>Close navigation</Button>
           </div>
           {learningNavigation(true)}
+          {coordinatorOverview && (
+            <Button onClick={logout} disabled={navigationBusy}>
+              Sign out
+            </Button>
+          )}
         </Dialog>
       )}
       {decorated && (

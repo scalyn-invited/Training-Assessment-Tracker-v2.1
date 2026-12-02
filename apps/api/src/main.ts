@@ -1084,6 +1084,10 @@ class NotificationsController {
 }
 @Controller('enrolments')
 class EnrolmentsController {
+  @Get('coordinator-overview') coordinatorOverview(@Req() req: Request) {
+    return enrolments.coordinatorOverview(token(req), uuid.parse(req.query.clientId));
+  }
+
   @Get('learning-reviews') learningQueue(@Req() req: Request) {
     return learningGrading.queue(
       token(req),
