@@ -1,3 +1,4 @@
+import { tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -304,9 +305,9 @@ test('shared review queue preserves scoped work and independent appeal routing',
   await page.getByText('Withdraw this attempt', { exact: true }).click();
   const withdrawReason = page.getByLabel('Withdraw attempt reason', { exact: true });
   await withdrawReason.fill('Replace the incomplete quiz with reviewed answers');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(withdrawReason).toHaveValue('Replace the incomplete quiz with reviewed answers');
   }
   const withdraw = page.getByRole('button', { name: 'Withdraw attempt', exact: true });
@@ -508,9 +509,9 @@ test('shared review queue preserves scoped work and independent appeal routing',
   await reviewer.selectOption(alternate.id);
   await expect(reviewer.locator('option')).toHaveCount(appeal.reviewers.length + 1);
   await reason.fill('Assign an independent coordinator to this learning appeal');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(reason).toHaveValue('Assign an independent coordinator to this learning appeal');
   }
   page.once('dialog', (d) => d.dismiss());
@@ -660,9 +661,9 @@ test('shared review queue preserves scoped work and independent appeal routing',
   await page
     .getByLabel('Decision rationale', { exact: true })
     .fill('Record an evidence-supported human assessment');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(page.getByLabel('Score for criterion 1', { exact: true })).toHaveValue('90');
   }
   page.once('dialog', (d) => d.dismiss());

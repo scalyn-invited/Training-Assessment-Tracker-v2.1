@@ -40,7 +40,7 @@ export function AppealRouting({ client, csrf }: { client: string; csrf: string }
   if (!data.canRoute || !data.appeals.length) return null;
   return (
     <Panel className={`${layout.panel} ${styles.panel}`}>
-      <h2>Assign alternate reviewers</h2>
+      <h2 id="appeal-routing">Assign alternate reviewers</h2>
       <Feedback error={error} />
       {error && <Button onClick={() => setRetry((n) => n + 1)}>Retry appeal routing</Button>}
       <p>

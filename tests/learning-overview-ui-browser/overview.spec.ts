@@ -250,7 +250,7 @@ test('learning Overview retains scoped plans, receipts, navigation and responsiv
   await expect(page.getByRole('button', { name: 'Open navigation', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Personal settings', exact: true }).click();
   const personal = page.getByRole('dialog', { name: 'Personal settings', exact: true });
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme(?: |$)/ }).click();
   await personal.getByRole('button', { name: 'Use client default', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -299,6 +299,7 @@ test('learning Overview retains scoped plans, receipts, navigation and responsiv
         'aria-current',
         'page',
       );
+      if (admin) await p.getByRole('navigation', {name:'Quick links'}).getByRole('link', {name:/Learning plans/}).click();
       const visible = await (
         await p.request.get('/api/enrolments?clientId=' + client + '&view=overview')
       ).json();

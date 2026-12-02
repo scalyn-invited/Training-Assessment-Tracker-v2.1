@@ -267,6 +267,10 @@ const uuid = z.uuid(),
   version = z.number().int().nonnegative();
 @Controller('clients')
 class ClientsController {
+  @Get('workspace-summary') workspaceSummary(@Req() req: Request) {
+    return tenancy.workspaceSummary(token(req), uuid.parse(req.query.clientId));
+  }
+
   @Get('people') async people(@Req() req: Request) {
     const d = z
       .object({ clientId: uuid, page: z.coerce.number().int().min(1).max(100000).default(1) })

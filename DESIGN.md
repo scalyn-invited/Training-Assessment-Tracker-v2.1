@@ -272,3 +272,9 @@ Under 640px: single-column forms, 16px inputs, controls at least 44px for coarse
 ## Assessment submission review
 
 On the assessment assignment detail page, authorised Coordinators see the submitted attempt alongside rubric weights and grading status. On small screens the panels stack in reading order. The scoring link precedes submission history and leads to human review. Only the latest attempt opens by default for reviewers. While its decision is current, learners see the resolved outcome and its learner-facing message under **Explanation from your Coordinator**. The reviewer enters the private decision rationale in a separate field.
+
+## Client Admin learning workspace
+
+The selected-client dashboard uses three columns of counts on desktop and two on mobile. Mobile reading order is the privacy notice, counts, attention items, quick links, then activity. Unavailable counts show a dash. The activity list uses the signed-in recipient’s authorised notices. Scoped training plans and receipts open on demand.
+
+Client-scoped routes show the active client in the shared navigation under Client. The control opens a menu with Choose your client, which leads to the authorised client list. On small screens the client control sits beside Menu. Platform administration keeps its workspace label.

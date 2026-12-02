@@ -730,11 +730,17 @@ Bernie authorized reconciliation with dev, branch push and an unmerged PR target
 
 The assessment assignment detail route uses the shared review layout. All three appeal closure actions require a learner-facing explanation. Migration 0036 leaves historical appeals without an explanation intact. Local verification and screenshots are recorded in [Assessment submission review QA](ASSESSMENT_SUBMISSION_REVIEW_QA.md).
 
-## Coordinator workspace Overview — 2 December 2026
+## Client Admin workspace overview (2 December 2026)
+
+The Client Admin variant of /dashboard uses page 05 desktop and mobile workspace frames. Active membership and outstanding invitation counts are live. The four remaining counts now follow the confirmed client and environment rules, including both appeal types. Evidence and scope are recorded in [Client Admin workspace QA](CLIENT_ADMIN_WORKSPACE_QA.md).
+
+The shared navigation now shows the active client and uses the client chooser across learning workspace routes. See the sidebar follow-up in CLIENT_ADMIN_WORKSPACE_QA.md.
+
+## Coordinator workspace Overview ï¿½ 2 December 2026
 
 Implemented the Coordinator view of /dashboard on baseline c235a6a with scoped metrics, tasks, quick links and recent activity. My Learners and Progress and evidence are labelled unavailable. Nine enrolment and workspace domain tests passed. The isolated Coordinator browser scenario passed sign-in, navigation, loading, error and retry, overflow across nine widths and axe WCAG A/AA checks at 390 and 1440 px. Local screenshots are in output/playwright/coordinator-overview. Human review remains deferred.
 
-## Coordinator My Learners and Learner Detail — local implementation
+## Coordinator My Learners and Learner Detail ï¿½ local implementation
 Allocated learner list and detail routes use the authenticated client and allocation scope. Search, attention/team filters and page are in the URL. Sensitive plan foundation and task details depend on the existing permissions. Seven enrolment domain tests passed. The isolated signed-in browser scenario exercised Overview, search, learner detail and return navigation at 390 and 1440 px; screenshots are in output/playwright/learners. Local port 3100 returned the expected unauthenticated 401 on the new endpoint after restart. Signed-in operator review on 3100 and visual acceptance are pending.
 
 Learner Detail now uses the mobile stacked layout and desktop summary/action columns. Signed-in directory/detail navigation passed at 390 and 1440 px and both detail screenshots were inspected. TypeScript and seven enrolment domain tests passed. Additional browser checks covered 320 px overflow and simulated no-plan, restricted foundation, retry and multiple-plan selection states.

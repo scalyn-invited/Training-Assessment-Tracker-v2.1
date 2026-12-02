@@ -1,3 +1,4 @@
+import { openClientChooser, tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import { Database } from '../../packages/database/src/database.js';
 import AxeBuilder from '@axe-core/playwright';
@@ -257,9 +258,9 @@ test('shared lesson preserves quiz publication, drafts, scans, immutable submiss
   await page
     .getByLabel('Review and publication reason', { exact: true })
     .fill('Reviewed objective questions for isolated practice');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(page.getByLabel('Question 1', { exact: true })).toHaveValue(
       'Which practice is supported by evidence 1?',
     );
@@ -371,9 +372,9 @@ test('shared lesson preserves quiz publication, drafts, scans, immutable submiss
   await expect(
     page.getByRole('button', { name: 'Submit saved work for review', exact: true }),
   ).toBeDisabled();
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(response).toHaveValue('Retained draft when connection fails.');
   }
   page.once('dialog', (d) => d.dismiss());
@@ -430,7 +431,7 @@ test('shared lesson preserves quiz publication, drafts, scans, immutable submiss
     buffer: Buffer.from('Synthetic observed practice evidence.'),
   });
   page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   expect(await upload.evaluate((e: HTMLInputElement) => e.files?.length)).toBe(1);
   const filesApi = `**/api/enrolments/${id}/files`;
   await page.route(filesApi, (r) =>

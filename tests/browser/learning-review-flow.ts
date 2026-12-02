@@ -77,6 +77,10 @@ export async function learningReviewFlow(coordinator: Page, member: Page) {
     await expect(page).toHaveURL(/\/clients$/);
 
     await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
+    await expect(
+      page.getByRole('complementary').locator('button strong'),
+    ).toHaveText('Demo Client 1');
+
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect
       .poll(

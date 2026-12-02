@@ -77,7 +77,7 @@ async function request<T>(route: string, data?: Record<string, unknown>): Promis
   if (!response.ok)
     throw Object.assign(
       new Error(result.message ?? 'The request could not be completed. Try again.'),
-      { code: result.code },
+      { code: result.code, status: response.status },
     );
   return result;
 }

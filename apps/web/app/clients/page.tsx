@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { confirmWorkLeave, leaveAfterConfirmedMutation } from '../components/work-guard';
 import { api, useContext, Guest, Pending } from '../components/auth-ui';
 import { Button, Panel, PageHeader, Feedback } from '../components/ui/controls';
 import styles from '../components/ui/form-layout.module.css';
@@ -23,12 +24,12 @@ export default function Clients() {
     else if (context?.user) loadClients();
   }, [context, router]);
   async function choose(client: Client) {
-    if (!context || busy) return;
+    if (!context || busy || !confirmWorkLeave()) return;
     setBusy(client.id);
     setFailure('');
     try {
       await api('/clients/select', { csrf: context.csrf, clientId: client.id });
-      router.push('/dashboard');
+      leaveAfterConfirmedMutation('/dashboard');
     } catch (e) {
       setFailure((e as Error).message);
       setBusy(null);

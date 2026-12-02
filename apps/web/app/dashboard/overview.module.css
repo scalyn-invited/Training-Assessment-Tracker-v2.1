@@ -199,3 +199,8 @@
     display: none;
   }
 }
+
+.planDisclosure > summary {
+  cursor: pointer;
+  padding-block: 12px;
+}

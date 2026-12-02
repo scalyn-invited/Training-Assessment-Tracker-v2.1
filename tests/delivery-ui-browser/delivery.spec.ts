@@ -1,3 +1,4 @@
+import { openClientChooser, tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -244,9 +245,9 @@ test('shared learning delivery preserves activation, locked history, lifecycle a
   await page
     .getByLabel('Activate programme reason', { exact: true })
     .fill('Activate approved learning after review');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(page.getByLabel('Activate programme reason', { exact: true })).toHaveValue(
       'Activate approved learning after review',
     );
@@ -326,7 +327,7 @@ test('shared learning delivery preserves activation, locked history, lifecycle a
   await expect(page.getByText('paused', { exact: true })).toBeVisible();
   await page.getByLabel('Move unstarted blocks by weeks', { exact: true }).fill('2');
   page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   await expect(page.getByLabel('Move unstarted blocks by weeks', { exact: true })).toHaveValue('2');
   await page
     .getByLabel('Resumption reason', { exact: true })

@@ -158,21 +158,21 @@ export class LearningNotices {
         )
       ).rows;
       const permitted: Notice[] = [];
-      const access = new Map<string, boolean>();
+      const labels = new Map<string, string | null>();
       for (const n of candidates) {
-        if (!access.has(n.enrolment_id)) {
+        if (!labels.has(n.enrolment_id)) {
           const e = (
             await sql.query<Enrolment>(
               'SELECT * FROM enrolments WHERE id=$1 AND organisation_id=$2 AND environment=$3',
               [n.enrolment_id, client, actor.environment],
             )
           ).rows[0];
-          access.set(
+          labels.set(
             n.enrolment_id,
-            !!e && (await this.enrolments.permissions(sql, actor, e)).view,
+            e && (await this.enrolments.permissions(sql, actor, e)).view ? e.title : null,
           );
         }
-        if (access.get(n.enrolment_id)) permitted.push(n);
+        if (labels.get(n.enrolment_id) != null) permitted.push(n);
       }
       return {
         trainingEmail: user.training_email,
@@ -181,6 +181,7 @@ export class LearningNotices {
         notices: permitted.slice((page - 1) * 20, page * 20).map((n) => ({
           id: n.id,
           kind: n.kind,
+          recordLabel: labels.get(n.enrolment_id),
           status: n.status,
           createdAt: n.created_at,
           href: n.kind.startsWith('assessment_')

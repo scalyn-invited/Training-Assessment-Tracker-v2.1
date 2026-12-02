@@ -1,3 +1,4 @@
+import { openClientChooser, tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -304,9 +305,9 @@ test('shared updates preserve scoped notices, preference saves and navigation gu
     ),
   ).toBeVisible();
   await quiet.check();
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(quiet).toBeChecked();
   }
   page.once('dialog', (d) => d.dismiss());
@@ -342,12 +343,12 @@ test('shared updates preserve scoped notices, preference saves and navigation gu
     page.getByRole('button', { name: 'Saving preference...', exact: true }),
   ).toBeDisabled();
   await expect(enabled).toBeDisabled();
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => {
       expect(d.type()).toBe('alert');
       return d.accept();
     });
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
   }
   releaseSave();
   await expect(
@@ -544,8 +545,8 @@ test('shared updates preserve scoped notices, preference saves and navigation gu
   await expect(
     page.getByText('Email preference saved. In-app updates remain available.', { exact: true }),
   ).toBeVisible();
-  await page.getByRole('combobox', { name: 'Active client', exact: true }).selectOption(other);
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
+  await page.getByRole('button', { name: 'Demo Client 2', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto('/notifications');
   await expect(quiet).toBeChecked();

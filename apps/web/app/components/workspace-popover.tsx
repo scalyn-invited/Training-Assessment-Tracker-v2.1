@@ -4,9 +4,11 @@ import styles from '../platform/overview.module.css';
 
 /** Non-modal navigation: native links keep their normal Tab and guarded-click behaviour. */
 export function WorkspacePopover({
+  label,
   triggerContent,
   children,
 }: {
+  label: string;
   triggerContent: ReactNode;
   children: ReactNode;
 }) {
@@ -61,6 +63,7 @@ export function WorkspacePopover({
       <button
         type="button"
         ref={trigger}
+        aria-label={label}
         aria-expanded={open}
         aria-controls={id}
         onPointerDown={() => {

@@ -1,3 +1,4 @@
+import { openClientChooser } from '../client-navigation.js';
 import { test, expect, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -580,7 +581,7 @@ for (const action of ['switch', 'logout'])
     const events: string[] = [];
     const errors = await boot(page, async (route) => {
       const u = new URL(route.request().url());
-      if (['/dashboard', '/login'].includes(u.pathname)) {
+      if (['/clients', '/login'].includes(u.pathname)) {
         await route.fulfill({ contentType: 'text/html', body: '<h1>Synthetic destination</h1>' });
         return true;
       }
@@ -633,8 +634,7 @@ for (const action of ['switch', 'logout'])
     });
     await page.locator('#builder').evaluate((e) => e.remove());
     await page.addScriptTag({ content: shell });
-    await expect(page.locator('#active-client')).toHaveValue('synthetic-client');
-    await expect(page.getByRole('button', { name: 'Switch client', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Client Synthetic A', exact: true })).toBeEnabled();
     await page.addScriptTag({ content: builder });
     await page.locator('#assessment-title').fill('Dirty synthetic context draft');
     page.on('dialog', async (d) => {
@@ -642,12 +642,11 @@ for (const action of ['switch', 'logout'])
       await d.dismiss();
     });
     if (action === 'switch') {
-      await page.locator('#active-client').selectOption('synthetic-b');
-      await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+      await openClientChooser(page);
     } else await page.getByRole('button', { name: /sign out/i }).click();
     await expect.poll(() => events.length).toBe(1);
     expect(events).toEqual(['confirm']);
-    await expect(page.getByRole('button', { name: 'Switch client', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Client Synthetic A', exact: true })).toBeEnabled();
     await expect(page.getByRole('button', { name: /sign out/i })).toBeEnabled();
     await expect(page.locator('#assessment-title')).toHaveValue('Dirty synthetic context draft');
     await screenshot(page, 'D01-' + action + '-canceled-before-post');
@@ -658,12 +657,9 @@ for (const action of ['switch', 'logout'])
       await d.accept();
     });
     if (action === 'switch')
-      await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+      await openClientChooser(page);
     else await page.getByRole('button', { name: /sign out/i }).click();
     await expect(page.getByRole('heading', { name: 'Synthetic destination' })).toBeVisible();
-    expect(events).toEqual([
-      'confirm',
-      'POST ' + (action === 'switch' ? '/api/clients/select' : '/api/auth/logout'),
-    ]);
+    expect(events).toEqual(action === 'switch' ? ['confirm'] : ['confirm', 'POST /api/auth/logout']);
     expect(errors).toEqual([]);
   });

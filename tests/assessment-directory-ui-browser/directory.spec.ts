@@ -1,3 +1,4 @@
+import { tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -264,9 +265,9 @@ test('shared assessment directory preserves author permissions and independent a
   await expect(reviewer).toBeFocused();
   await reviewer.selectOption(alternate.id);
   await reason.fill('Assign a different eligible coordinator for independent review');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(reason).toHaveValue(
       'Assign a different eligible coordinator for independent review',
     );

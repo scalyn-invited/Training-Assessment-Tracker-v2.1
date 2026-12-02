@@ -52,7 +52,7 @@ for (const size of [{width:1280,height:600},{width:1280,height:300},{width:320,h
  test(`independent combined geometry ${size.width}x${size.height}`,async({page},info)=>{
  await page.setViewportSize(size);await mount(page);
  const sidebar=page.getByRole('complementary');
- const workspace=sidebar.getByRole('button',{name:/^Workspace /});
+ const workspace=sidebar.getByRole('button',{name:/^(Workspace|Client) /});
  const geom=()=>sidebar.evaluate(el=>({h:el.scrollHeight,w:el.scrollWidth,nav:Array.from(document.querySelectorAll('nav')).filter(e=>e.getAttribute('aria-label')!=='Choose workspace').map(e=>{const r=e.getBoundingClientRect();return {label:e.getAttribute('aria-label'),x:r.x,y:r.y,w:r.width,h:r.height}})}));
  await workspace.scrollIntoViewIfNeeded();const before=await geom();await workspace.click();
  const wp=page.getByRole('navigation',{name:'Choose workspace'});await expect(wp).toBeVisible();expect(await wp.evaluate(el=>el.matches(':popover-open'))).toBe(true);expect(await geom()).toEqual(before);

@@ -1,3 +1,4 @@
+import { openClientChooser, tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -327,9 +328,9 @@ test('shared progress preserves KPI evidence, future definitions and approved su
   await value.fill('80');
   await evidence.fill('Verified observation in the isolated practice log.');
   await reason.fill('Independently checked workplace observation');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(value).toHaveValue('80');
   }
   page.once('dialog', (d) => d.dismiss());
@@ -415,7 +416,7 @@ test('shared progress preserves KPI evidence, future definitions and approved su
     expect(d.type()).toBe('alert');
     return d.accept();
   });
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   snapshotDone();
   await expect(
     observedMetric.getByText('Evidence snapshot recorded. Earlier snapshots remain in history.', {
@@ -432,7 +433,7 @@ test('shared progress preserves KPI evidence, future definitions and approved su
     .getByLabel('Revision reason', { exact: true })
     .fill('Future band target with separate evidence history');
   page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   await expect(observedMetric.getByLabel('Upper target', { exact: true })).toHaveValue('80');
   const revise = observedMetric.getByRole('button', {
     name: 'Save future definition',
@@ -533,7 +534,7 @@ test('shared progress preserves KPI evidence, future definitions and approved su
   const evidenceBlock = support.getByLabel('Evidence block number', { exact: true });
   await evidenceBlock.fill('2');
   page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   await expect(evidenceBlock).toHaveValue('2');
   await support
     .getByLabel('Request adaptation reason', { exact: true })

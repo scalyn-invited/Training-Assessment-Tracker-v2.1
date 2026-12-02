@@ -1,3 +1,4 @@
+import { tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 
 import AxeBuilder from '@axe-core/playwright';
@@ -157,9 +158,9 @@ test('shared assignment form preserves pinned recipients, team rules and recover
   await target.selectOption(id);
   await submit.click();
   await expect(confirm).toBeFocused();
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(target).toHaveValue(id);
   }
   page.once('dialog', (d) => d.dismiss());
