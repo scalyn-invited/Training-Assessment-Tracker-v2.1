@@ -200,6 +200,197 @@ export class Enrolments {
       return { id, version: 1, status: 'onboarding' };
     });
   }
+  private async coordinatorActor(sql: Sql, token: string, client: string) {
+    const actor = await this.context(sql, token, client);
+    const member = await this.access.membership(sql, actor.id, client, actor.environment);
+    const role = await sql.query(
+      `SELECT id FROM role_assignments r WHERE user_id=$1
+        AND organisation_id=$2 AND environment=$3 AND client_membership_id=$4 AND role='coordinator'
+        AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now()) AND (scope_type='client'
+        OR EXISTS(SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.active AND g.kind='team'
+        AND g.organisation_id=r.organisation_id AND g.environment=r.environment))`,
+      [actor.id, client, actor.environment, member?.id ?? null],
+    );
+    requireCondition(
+      member && role.rowCount,
+      403,
+      'coordinator_required',
+      'Coordinator access is required.',
+    );
+    return { actor, member };
+  }
+  private async coordinatorScope(sql: Sql, token: string, client: string) {
+    const { actor, member } = await this.coordinatorActor(sql, token, client);
+    const allocations = await sql.query(
+      `SELECT DISTINCT m.id,m.user_id,u.is_synthetic,u.name FROM coordinator_allocations a
+        JOIN client_memberships m ON m.id=a.member_membership_id AND m.organisation_id=a.organisation_id
+        AND m.environment=a.environment JOIN users u ON u.id=m.user_id AND u.environment=m.environment WHERE a.organisation_id=$1 AND a.environment=$2
+        AND coordinator_membership_id=$3 AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())`,
+      [client, actor.environment, member.id],
+    );
+    return { actor, allocations };
+  }
+  async coordinatorLearners(
+    token: string,
+    client: string,
+    filters: { search?: string; stage?: string; team?: string; attention?: string; page?: number },
+    id?: string,
+  ) {
+    return this.auth.db.transaction(async (sql) => {
+      const { actor, member } = await this.coordinatorActor(sql, token, client);
+      // Current allocations gate the roster; plan visibility also requires historical
+      // allocation (teamless) or uninterrupted team membership and coordinator role.
+      const result = await sql.query<{
+        id: string;
+        name: string;
+        is_synthetic: boolean;
+        plans: Array<{
+          id: string;
+          title: string;
+          status: string;
+          team: string | null;
+          restricted: boolean;
+          task: { kind: string; due_at: string; overdue: boolean } | null;
+        }>;
+      }>(
+        `
+        WITH roster AS MATERIALIZED (
+          SELECT m.id,u.name,u.is_synthetic,min(a.starts_at) allocated_since,
+            bool_or(EXISTS(SELECT 1 FROM client_sensitive_grants grant_row
+              WHERE grant_row.allocation_id=a.id AND grant_row.organisation_id=$1 AND grant_row.environment=$2
+              AND grant_row.starts_at<=now() AND (grant_row.ends_at IS NULL OR grant_row.ends_at>now()))) sensitive
+          FROM coordinator_allocations a JOIN client_memberships m ON m.id=a.member_membership_id
+            AND m.organisation_id=a.organisation_id AND m.environment=a.environment
+          JOIN users u ON u.id=m.user_id AND u.environment=m.environment
+          WHERE a.organisation_id=$1 AND a.environment=$2 AND a.coordinator_membership_id=$3
+            AND a.starts_at<=now() AND (a.ends_at IS NULL OR a.ends_at>now())
+            AND m.status='active' AND m.joined_at<=now() AND m.ended_at IS NULL
+            AND u.active AND NOT (u.environment='production' AND u.is_synthetic)
+            AND (u.origin<>'primary_import' OR u.permissions_synced_at>=now()-interval '5 minutes')
+            AND EXISTS(SELECT 1 FROM identities i WHERE i.user_id=u.id AND i.active)
+            AND strpos(lower(u.name),lower($4))>0 AND ($5::uuid IS NULL OR m.id=$5)
+          GROUP BY m.id,u.name,u.is_synthetic
+        ), visible_plans AS (
+          SELECT e.member_membership_id,e.id,e.title,e.status,
+            CASE WHEN r.sensitive THEN g.name END team, NOT r.sensitive restricted,
+            (SELECT jsonb_build_object('kind',t.kind,'due_at',t.due_at,'overdue',t.due_at<now())
+             FROM coordinator_work_items t WHERE r.sensitive AND t.organisation_id=$1 AND t.environment=$2
+             AND t.enrolment_id=e.id AND t.completed_at IS NULL ORDER BY t.due_at,t.id LIMIT 1) task
+          FROM roster r JOIN enrolments e ON e.member_membership_id=r.id AND e.organisation_id=$1 AND e.environment=$2
+          LEFT JOIN groups g ON g.id=e.group_id AND g.organisation_id=$1 AND g.environment=$2
+          WHERE (e.group_id IS NULL AND r.allocated_since<=e.created_at) OR
+            (g.active AND g.kind='team' AND EXISTS (
+              SELECT 1 FROM client_team_memberships tm WHERE tm.client_membership_id=r.id
+              AND tm.organisation_id=$1 AND tm.environment=$2 AND tm.group_id=g.id
+              AND tm.starts_at<=e.created_at AND tm.starts_at<=now() AND (tm.ends_at IS NULL OR tm.ends_at>now()))
+            AND EXISTS (SELECT 1 FROM role_assignments ra WHERE ra.client_membership_id=$3
+              AND ra.user_id=$6 AND ra.organisation_id=$1 AND ra.environment=$2 AND ra.group_id=g.id
+              AND ra.role='coordinator' AND ra.scope_type='team' AND ra.starts_at<=e.created_at
+              AND ra.starts_at<=now() AND (ra.ends_at IS NULL OR ra.ends_at>now())))
+        )
+        SELECT r.id,r.name,r.is_synthetic,coalesce(jsonb_agg(to_jsonb(p)-'member_membership_id'
+          ORDER BY p.title,p.id) FILTER(WHERE p.id IS NOT NULL),'[]') plans
+        FROM roster r LEFT JOIN visible_plans p ON p.member_membership_id=r.id
+        GROUP BY r.id,r.name,r.is_synthetic`,
+        [client, actor.environment, member.id, filters.search ?? '', id ?? null, actor.id],
+      );
+      const rows = result.rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        plans: r.plans,
+        overdue: r.plans.some((p) => p.task?.overdue),
+        example: actor.environment === 'test' && r.is_synthetic,
+      }));
+      if (id)
+        requireCondition(rows.length === 1, 404, 'learner_unavailable', 'Learner unavailable.');
+      const teams = [
+        ...new Set(rows.flatMap((r) => r.plans.flatMap((p) => (p.team ? [p.team] : [])))),
+      ].sort();
+      const visible = rows
+        .filter(
+          (r) =>
+            ((!filters.team && !filters.stage) ||
+              r.plans.some(
+                (p) =>
+                  (!filters.team || p.team === filters.team) &&
+                  (!filters.stage || p.status === filters.stage),
+              )) &&
+            (!filters.attention || r.overdue),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.overdue) - Number(a.overdue) ||
+            a.name.localeCompare(b.name) ||
+            a.id.localeCompare(b.id),
+        );
+      const start = ((filters.page ?? 1) - 1) * 20;
+      return {
+        rows: visible.slice(start, start + 20),
+        teams,
+        stages: [...new Set(rows.flatMap((r) => r.plans.map((p) => p.status)))].sort(),
+        example: rows.length > 0 && rows.every((r) => r.example),
+        total: visible.length,
+      };
+    });
+  }
+  async coordinatorOverview(token: string, client: string) {
+    return this.auth.db.transaction(async (sql) => {
+      const { actor, allocations } = await this.coordinatorScope(sql, token, client);
+      const members: string[] = [];
+      for (const m of allocations.rows) {
+        if (await this.access.membership(sql, m.user_id, client, actor.environment))
+          members.push(m.id);
+      }
+      const plans = await sql.query<Enrolment>(
+        `SELECT * FROM enrolments WHERE organisation_id=$1 AND environment=$2
+        AND member_membership_id=ANY($3::uuid[])`,
+        [client, actor.environment, members],
+      );
+      const detailIds: string[] = [];
+      let active = 0;
+      for (const plan of plans.rows) {
+        const permission = await this.permissions(sql, actor, plan);
+        if (permission.view && plan.status === 'active') active++;
+        if (permission.details) detailIds.push(plan.id);
+      }
+      const args = [client, actor.environment, detailIds];
+      const tasks = (
+        await sql.query(
+          `SELECT t.id,t.kind,t.due_at,u.name,e.id enrolment,e.member_membership_id,
+        t.due_at<now() overdue,t.due_at>=now() AND t.due_at<now()+interval '7 days' soon
+        FROM coordinator_work_items t JOIN enrolments e ON e.id=t.enrolment_id JOIN users u ON u.id=e.member_id
+        WHERE t.organisation_id=$1 AND t.environment=$2 AND t.enrolment_id=ANY($3::uuid[])
+        AND t.completed_at IS NULL ORDER BY t.due_at,t.id`,
+          args,
+        )
+      ).rows;
+      const assignments = (
+        await sql.query(
+          `SELECT a.id,u.name,a.created_at date,count(*) OVER() total
+        FROM assessment_assignments a JOIN enrolments e ON e.id=a.enrolment_id JOIN users u ON u.id=e.member_id
+        WHERE a.organisation_id=$1 AND a.environment=$2 AND a.enrolment_id=ANY($3::uuid[])
+        ORDER BY a.created_at DESC,a.id LIMIT 4`,
+          args,
+        )
+      ).rows;
+      const attention = tasks.filter((t) => t.overdue);
+      return {
+        exampleData:
+          actor.environment === 'test' &&
+          allocations.rows.length > 0 &&
+          allocations.rows.every((row) => row.is_synthetic),
+        learners: members.length,
+        active,
+        waiting: tasks.filter((t) => t.kind === 'assign_assessment').length,
+        assigned: Number(assignments[0]?.total ?? 0),
+        needing: new Set(attention.map((t) => t.member_membership_id)).size,
+        due: tasks.filter((t) => t.soon).length,
+        attention: attention.slice(0, 4),
+        upcoming: tasks.filter((t) => !t.overdue).slice(0, 4),
+        activity: assignments.map(({ id, name, date }) => ({ id, name, date })),
+      };
+    });
+  }
   async list(token: string, client: string, search = '', page = 1, overview = false) {
     requireCondition(
       search.length <= 120 && Number.isInteger(page) && page > 0 && page <= 100000,

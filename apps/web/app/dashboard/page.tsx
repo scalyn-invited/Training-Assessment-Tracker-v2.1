@@ -6,6 +6,7 @@ import { api, useContext, Guest, Pending } from '../components/auth-ui';
 import { PageHeader, Panel, Badge, Button, Feedback } from '../components/ui/controls';
 import { Pagination } from '../components/ui/directory';
 import styles from './overview.module.css';
+import { CoordinatorOverview } from './coordinator-overview';
 import { BackgroundReceipts } from '../components/background-receipts';
 import { Icon } from '../components/workspace-icon';
 type Overview = {
@@ -33,7 +34,7 @@ export default function Dashboard() {
     if (context && !context.user) router.replace('/login');
   }, [context, router]);
   useEffect(() => {
-    if (!client) return;
+    if (!client || context?.canCoordinate) return;
     let current = true;
     setData(null);
     setFailure('');
@@ -47,11 +48,13 @@ export default function Dashboard() {
     return () => {
       current = false;
     };
-  }, [client, page, retry]);
+  }, [client, context?.canCoordinate, page, retry]);
   return (
     <Guest>
       {!context?.user ? (
         <Pending error={error} retry={load} />
+      ) : context.canCoordinate && context.client ? (
+        <CoordinatorOverview key={context.user.id + context.client.id} client={context.client} />
       ) : (
         <div className={styles.page}>
           <div className={styles.welcome}>
