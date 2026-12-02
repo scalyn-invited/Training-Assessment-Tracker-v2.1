@@ -92,7 +92,11 @@ export async function learningReviewFlow(coordinator: Page, member: Page) {
   }
   try {
     await login(admin, 'demo.1.0@example.invalid');
-    await admin.goto('http://127.0.0.1:3110/learning-reviews');
+    const pendingAppeals = admin.getByText('Appeals awaiting reviewer assignment', { exact: true }).locator('..').locator('dd');
+    await expect(pendingAppeals).toHaveText('1');
+    await admin.getByRole('link', { name: /^Learning appeals/ }).click();
+    await expect(admin).toHaveURL(/\/learning-reviews#learning-appeal-routing$/);
+    await expect(admin.getByRole('heading', { name: 'Assign learning appeal reviewers' })).toBeVisible();
     await admin.getByText(/^Learning case /).click();
     await admin
       .getByRole('combobox', { name: /^Alternate reviewer for / })
@@ -110,6 +114,8 @@ export async function learningReviewFlow(coordinator: Page, member: Page) {
     await expect(
       admin.getByText('Observed safe practice and recorded evidence.', { exact: true }),
     ).toHaveCount(0);
+    await admin.goto('http://127.0.0.1:3110/dashboard');
+    await expect(pendingAppeals).toHaveText('0');
     await login(alternate, 'demo.1.1@example.invalid');
     await alternate.goto('http://127.0.0.1:3110/learning-reviews');
     await alternate

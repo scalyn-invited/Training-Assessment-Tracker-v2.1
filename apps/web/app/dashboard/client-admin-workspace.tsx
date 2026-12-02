@@ -30,10 +30,16 @@ const links = [
   ['Assessments', 'Work in your scope', 'Checklist2', '/assessments'],
   ['Learning plans', 'Plans in your scope', 'MenuBook2', '#learning-plans'],
   [
-    'Appeal routing',
+    'Assessment appeals',
     'Assign reviewers to assessment appeals',
     'FactCheck1',
     '/assessments#appeal-routing',
+  ],
+  [
+    'Learning appeals',
+    'Assign reviewers to learning appeals',
+    'FactCheck1',
+    '/learning-reviews#learning-appeal-routing',
   ],
   ['Client settings', 'Client appearance', 'Settings1', '/settings/appearance'],
 ] as const;

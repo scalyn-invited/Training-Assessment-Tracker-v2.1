@@ -31,3 +31,7 @@ The isolated desktop/mobile shell journey exercised switching between two client
 ## PR #17 integration with the Coordinator workspace
 
 The isolated Client Admin workspace test switches between two authorised clients at 1440 and 390 px as both a Client Admin and a Coordinator. It verifies the active client in the shell and authenticated session and checks the role dashboard after each switch. This scenario and the PR #16 Coordinator Overview and My Learners browser suite passed locally. The platform UI workflow now runs both suites.
+
+## Learning appeal routing
+
+From the Client Admin overview, Assessment appeals and Learning appeals open their respective reviewer-assignment sections. In the isolated browser journey, the only unassigned appeal was a learning appeal. The dashboard showed 1, the admin opened the case using Learning appeals and assigned an eligible alternate reviewer, and the dashboard then showed 0. The Client Admin workspace suite checked both destinations and verified that the learning routing heading came into view on mobile. Both browser suites, TypeScript and the production build passed locally.
