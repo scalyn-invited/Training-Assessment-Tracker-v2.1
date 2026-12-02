@@ -1,5 +1,17 @@
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
+// Windows Playwright teardown can terminate the server before its signal handler runs.
+// Workers inherit the identifier; only the runner that created it owns this exit hook.
+if (!process.env.TRACKER_QA_SNAPSHOT_ID) {
+  const id = randomUUID();
+  process.env.TRACKER_QA_SNAPSHOT_ID = id;
+  const snapshot = path.resolve('apps', '.qa-web-' + id);
+  process.once('exit', () => {
+    rmSync(snapshot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+}
 process.env.PLAYWRIGHT_BROWSERS_PATH = path.resolve('.runtime/browsers');
 export default defineConfig({
   expect: { timeout: 15000 },

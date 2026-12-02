@@ -3,7 +3,7 @@ const externalEnvironment = { ...process.env };
 loadEnvironment();
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
-import { cpSync, mkdtempSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { rm, mkdir, open, unlink, readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
@@ -173,7 +173,16 @@ try {
   if (closing) throw new Error('Startup interrupted');
   if (process.env.TRACKER_QA_WEB_SNAPSHOT === '1') {
     // Preserve relative imports while isolating Next-generated configuration for each QA run.
-    qaWebRoot = mkdtempSync(path.join(appsRoot, '.qa-web-'));
+    const id = process.env.TRACKER_QA_SNAPSHOT_ID;
+    if (id) {
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
+        throw new Error('Invalid QA snapshot identifier');
+      const directory = path.join(appsRoot, '.qa-web-' + id);
+      mkdirSync(directory);
+      qaWebRoot = directory;
+    } else {
+      qaWebRoot = mkdtempSync(path.join(appsRoot, '.qa-web-'));
+    }
     for (const entry of [
       'app',
       'public',
