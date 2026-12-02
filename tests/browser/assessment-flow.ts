@@ -15,9 +15,14 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await expect(page).toHaveURL(/\/clients$/);
 
   await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
-  await expect(
-    page.getByRole('combobox', { name: 'Active client', exact: true }).locator('option:checked'),
-  ).toHaveText('Demo Client 1');
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get('http://127.0.0.1:3110/api/auth/context')).json()).client
+          ?.name,
+    )
+    .toBe('Demo Client 1');
   await page.goto('http://127.0.0.1:3110/assessments');
   await page.getByRole('link', { name: 'Build an assessment', exact: true }).click();
   await page.getByLabel('Assessment title', { exact: true }).fill('Browser matrix assessment');
@@ -601,9 +606,12 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await expect(
     page.getByRole('spinbutton', { name: 'Score for Evidence', exact: true }),
   ).toHaveValue('70');
-  const reviewHeader = page.getByRole('main').locator('header').filter({
-    has: page.getByRole('heading', { name: 'Submission review', exact: true }),
-  });
+  const reviewHeader = page
+    .getByRole('main')
+    .locator('header')
+    .filter({
+      has: page.getByRole('heading', { name: 'Submission review', exact: true }),
+    });
   await expect(reviewHeader.getByText(/^Demo Member 1\.3 · /)).toBeVisible();
   await expect(reviewHeader.getByText('review pending', { exact: true })).toBeVisible();
   const privateResult = await (

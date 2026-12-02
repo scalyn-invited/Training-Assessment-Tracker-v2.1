@@ -77,9 +77,14 @@ export async function learningReviewFlow(coordinator: Page, member: Page) {
     await expect(page).toHaveURL(/\/clients$/);
 
     await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
-    await expect(
-      page.getByRole('combobox', { name: 'Active client', exact: true }).locator('option:checked'),
-    ).toHaveText('Demo Client 1');
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect
+      .poll(
+        async () =>
+          (await (await page.request.get('http://127.0.0.1:3110/api/auth/context')).json()).client
+            ?.name,
+      )
+      .toBe('Demo Client 1');
   }
   try {
     await login(admin, 'demo.1.0@example.invalid');
