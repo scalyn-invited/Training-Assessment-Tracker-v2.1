@@ -40,8 +40,9 @@ export function CoordinatorPlans({ client, name }: { client: string; name: strin
   const [search, setSearch] = useState(params.get('search') ?? '');
   const [attempt, retry] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: Result; error?: string }>();
-  const stage = params.get('stage') ?? '',
-    page = Math.max(1, Number(params.get('page')) || 1);
+  const stage = params.get('stage') ?? '';
+  const value = Number(params.get('page'));
+  const page = Number.isInteger(value) && value >= 1 && value <= 100000 ? value : 1;
   function update(key: string, value: string) {
     const q = new URLSearchParams(params);
     if (key !== 'page') q.delete('page');

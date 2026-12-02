@@ -16,3 +16,6 @@ test-results/
 
 *.tsbuildinfo
 output/
+
+/apps/.qa-web-*/
+/apps/web/.next-*/

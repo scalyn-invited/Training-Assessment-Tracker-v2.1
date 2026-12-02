@@ -194,6 +194,10 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await planSearch.fill('');
   const openPlan = page.getByRole('link', { name: 'Open Demo learning plan 1', exact: true });
   await expect(openPlan).toBeVisible();
+  for (const invalidPage of ['1.5', '100001']) {
+    await page.goto('/enrolments?page=' + invalidPage);
+    await expect(openPlan).toBeVisible();
+  }
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

@@ -3,7 +3,7 @@ const externalEnvironment = { ...process.env };
 loadEnvironment();
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
-import { mkdir, open, unlink, readFile, readdir } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, open, unlink, readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { InstallationState } from '../packages/domain/src/installation-state.js';
@@ -155,6 +155,22 @@ try {
       APP_ORIGIN: installation!.origin,
     });
   } else await runtime();
+  let webRoot = path.resolve('apps/web');
+  if (process.env.NEXT_DIST_DIR) {
+    // Preserve relative imports while isolating Next-generated configuration for each QA run.
+    const snapshot = await mkdtemp(path.resolve('apps/.qa-web-'));
+    for (const entry of [
+      'app',
+      'public',
+      'proxy.ts',
+      'next.config.ts',
+      'tsconfig.json',
+      'next-env.d.ts',
+    ]) {
+      await cp(path.join(webRoot, entry), path.join(snapshot, entry), { recursive: true });
+    }
+    webRoot = snapshot;
+  }
   run(
     [
       path.resolve('node_modules/next/dist/bin/next'),
@@ -164,7 +180,7 @@ try {
       '--port',
       String(port('WEB_PORT', 3100)),
     ],
-    path.resolve('apps/web'),
+    webRoot,
   );
   console.log(
     'V2.1: ' +

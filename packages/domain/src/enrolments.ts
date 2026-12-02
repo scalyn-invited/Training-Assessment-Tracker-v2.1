@@ -402,13 +402,18 @@ export class Enrolments {
       const { actor, member } = await this.coordinatorActor(sql, token, client);
       // Mirror membership freshness, historical viewTraining and allocation-sensitive grants in sets.
       const { rows } = await sql.query<{
-        id: string;
-        title: string;
-        status: string;
-        memberName: string;
-        coordinator: string | null;
-        private: boolean;
-        synthetic: boolean;
+        total: number;
+        stages: string[];
+        example: boolean;
+        records: {
+          id: string;
+          title: string;
+          status: string;
+          memberName: string;
+          coordinator: string | null;
+          private: boolean;
+          synthetic: boolean;
+        }[];
       }>(
         `
         WITH members AS (
@@ -431,23 +436,26 @@ export class Enrolments {
             WHEN e.group_id IS NULL THEN EXISTS(SELECT 1 FROM allocations a WHERE a.member_membership_id=m.id AND a.coordinator_membership_id=$3 AND a.starts_at<=e.created_at)
             ELSE g.active AND g.kind='team' AND EXISTS(SELECT 1 FROM roles WHERE client_membership_id=$3 AND role='coordinator' AND scope_type='team' AND group_id=g.id AND starts_at<=e.created_at)
             AND EXISTS(SELECT 1 FROM client_team_memberships tm WHERE tm.client_membership_id=m.id AND tm.group_id=g.id AND tm.organisation_id=$1 AND tm.environment=$2 AND tm.starts_at<=least(now(),e.created_at) AND (tm.ends_at IS NULL OR tm.ends_at>now())) END
-        )
-        SELECT v.id,v.title,v.status,v.name "memberName",v.is_synthetic synthetic,NOT v.details private,
+        ), page_rows AS MATERIALIZED (
+          SELECT * FROM visible WHERE $5='' OR status=$5
+          ORDER BY created_at DESC,id LIMIT 20 OFFSET $6
+        ), summaries AS (
+        SELECT v.created_at,v.id,v.title,v.status,v.name "memberName",v.is_synthetic synthetic,NOT v.details private,
         CASE WHEN v.details THEN (SELECT c.name FROM allocations a JOIN members c ON c.id=a.coordinator_membership_id
           WHERE a.member_membership_id=v.member_membership_id AND a.kind='primary' AND EXISTS(SELECT 1 FROM roles r WHERE r.client_membership_id=c.id AND r.role='coordinator'
             AND (r.scope_type='client' OR EXISTS(SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.organisation_id=$1 AND g.environment=$2 AND g.active AND g.kind='team')))
           ORDER BY a.starts_at DESC,a.id LIMIT 1) END coordinator
-        FROM visible v ORDER BY v.created_at DESC,v.id`,
-        [client, actor.environment, member.id, search],
+        FROM page_rows v
+        )
+        SELECT count(*) FILTER (WHERE $5='' OR status=$5)::int total,
+          COALESCE(array_agg(DISTINCT status ORDER BY status), '{}') stages,
+          COALESCE(bool_and(is_synthetic),false) example,
+          COALESCE((SELECT jsonb_agg(to_jsonb(s)-'created_at' ORDER BY created_at DESC,id) FROM summaries s),'[]') records
+        FROM visible`,
+        [client, actor.environment, member.id, search, stage, (page - 1) * 20],
       );
-      const filtered = stage ? rows.filter((r) => r.status === stage) : rows;
-      return {
-        records: filtered.slice((page - 1) * 20, page * 20),
-        total: filtered.length,
-        page,
-        stages: [...new Set(rows.map((r) => r.status))].sort(),
-        example: actor.environment === 'test' && rows.length > 0 && rows.every((r) => r.synthetic),
-      };
+      const result = rows[0];
+      return { ...result, page, example: actor.environment === 'test' && result.example };
     });
   }
   async list(token: string, client: string, search = '', page = 1, overview = false) {

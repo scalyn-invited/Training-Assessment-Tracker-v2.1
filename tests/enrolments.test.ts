@@ -326,6 +326,14 @@ it('includes personal plans for a dual-role coordinator and paginates after stag
   expect(page.total).toBe(21);
   expect(page.records).toHaveLength(1);
   expect(page.records[0].private).toBe(false);
+  const beyond = await enrolments.coordinatorPlans(
+    member.token,
+    client,
+    'Page fixture',
+    'active',
+    3,
+  );
+  expect(beyond).toMatchObject({ total: 21, records: [], stages: ['active'] });
   await expect(enrolments.coordinatorPlans(member.token, other, '', '', 1)).rejects.toMatchObject({
     status: 403,
   });
