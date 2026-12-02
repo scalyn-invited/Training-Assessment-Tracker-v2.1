@@ -235,6 +235,9 @@ function stageLabel(value: string) {
   const label = value.replace(/_/g, ' ');
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
+function withSelected(options: string[] = [], selected: string | null) {
+  return selected && !options.includes(selected) ? [...options, selected] : options;
+}
 function Directory({ client, id }: { client: string; id?: string }) {
   const [params, set] = useState(
     () => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search),
@@ -314,9 +317,9 @@ function Directory({ client, id }: { client: string; id?: string }) {
               {{ stage: 'All stages', attention: 'Any attention', team: 'All teams' }[key]}
             </option>
             {(key === 'stage'
-              ? list.data?.stages
+              ? withSelected(list.data?.stages, params.get('stage'))
               : key === 'team'
-                ? list.data?.teams
+                ? withSelected(list.data?.teams, params.get('team'))
                 : ['overdue']
             )?.map((v) => (
               <option key={v} value={v}>

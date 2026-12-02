@@ -89,6 +89,63 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
     }
   }
   await page.getByRole('link', { name: /My Learners Learners assigned/ }).click();
+  // Model the API returning options only from the name-matched roster.
+  const directory = '**/api/enrolments/coordinator-learners?*';
+  const fixture = [
+    { id: 'a', name: 'Learner Alpha', team: 'Team A', stage: 'active' },
+    { id: 'b', name: 'Learner Beta', team: 'Team B', stage: 'onboarding' },
+  ];
+  await page.route(directory, (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    const matches = fixture.filter((r) => r.name.includes(q.get('search') ?? ''));
+    const visible = matches.filter(
+      (r) =>
+        (!q.get('team') || r.team === q.get('team')) &&
+        (!q.get('stage') || r.stage === q.get('stage')),
+    );
+    return route.fulfill({
+      json: {
+        teams: matches.map((r) => r.team),
+        stages: matches.map((r) => r.stage),
+        total: visible.length,
+        example: true,
+        rows: visible.map((r) => ({
+          id: r.id,
+          name: r.name,
+          overdue: false,
+          plans: [
+            {
+              id: r.id,
+              title: 'Learning plan',
+              status: r.stage,
+              team: r.team,
+              restricted: false,
+              task: null,
+            },
+          ],
+        })),
+      },
+    });
+  });
+  await page.reload();
+  for (const [key, value, label] of [
+    ['team', 'Team A', 'Team A'],
+    ['stage', 'active', 'Active'],
+  ]) {
+    const select = page.getByRole('combobox', { name: key, exact: true });
+    await select.selectOption(value);
+    await expect(page.getByRole('link', { name: 'Open Learner Alpha' })).toBeVisible();
+    await page.getByLabel('Search Learners').fill('Beta');
+    await expect(page.getByText('No learners to show.')).toBeVisible();
+    await expect(select).toHaveValue(value);
+    await expect(select.locator('option:checked')).toHaveText(label);
+    await select.selectOption('');
+    await expect(page.getByRole('link', { name: 'Open Learner Beta' })).toBeVisible();
+    await page.getByLabel('Search Learners').fill('');
+    await expect(page.getByRole('link', { name: 'Open Learner Alpha' })).toBeVisible();
+  }
+  await page.unroute(directory);
+  await page.reload();
   const stage = page.getByRole('combobox', { name: 'stage', exact: true });
   await expect(stage.locator('option').nth(1)).toBeAttached();
   await stage.selectOption({ index: 1 });
