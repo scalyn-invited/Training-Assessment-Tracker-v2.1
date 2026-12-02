@@ -4,15 +4,23 @@ import { api } from '../components/auth-ui';
 import { Badge, Button, Feedback, PageHeader, Panel } from '../components/ui/controls';
 import css from './client-admin-workspace.module.css';
 
-type Summary = { members: number; admins: number; invitations: number };
-type Notice = { id: string; kind: string; href: string; createdAt: string };
+type Summary = {
+  members: number;
+  admins: number;
+  invitations: number;
+  coordinators: number;
+  plans: number;
+  reviews: number;
+  appeals: number;
+};
+type Notice = { id: string; kind: string; recordLabel?: string; href: string; createdAt: string };
 const metrics = [
   ['Total members', 'Group1', 'members'],
-  ['Active coordinators', 'ShieldPerson'],
-  ['Active learning plans', 'MenuBook1'],
-  ['Assessments waiting for action', 'Checklist1'],
+  ['Active coordinators', 'ShieldPerson', 'coordinators'],
+  ['Active learning plans', 'MenuBook1', 'plans'],
+  ['Assessments awaiting Coordinator review', 'Checklist1', 'reviews'],
   ['Pending account invitations', 'Mail', 'invitations'],
-  ['Appeals waiting to be assigned', 'FactCheck'],
+  ['Appeals awaiting reviewer assignment', 'FactCheck', 'appeals'],
 ] as const;
 const links = [
   ['People', 'Everyone in this client', 'Group2', '/people'],
@@ -125,11 +133,7 @@ export function ClientAdminWorkspace({ client, name }: { client: string; name: s
               </span>
             </dt>
             <dd>
-              {key && data ? (
-                data[key]
-              ) : (
-                <span aria-label={key ? 'Unavailable' : 'Count not yet available'}>—</span>
-              )}
+              {data && data[key] != null ? data[key] : <span aria-label="Unavailable">—</span>}
             </dd>
           </div>
         ))}
@@ -195,8 +199,11 @@ export function ClientAdminWorkspace({ client, name }: { client: string; name: s
           ) : notices?.length ? (
             notices.map((n) => (
               <a href={n.href} key={n.id} className={css.item}>
-                <span>{n.kind.replaceAll('_', ' ')}</span>
-                <time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleDateString()}</time>
+                <span>
+                  <strong>{n.kind.replaceAll('_', ' ')}</strong>
+                  <small>{n.recordLabel}</small>
+                </span>
+                <time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>
               </a>
             ))
           ) : (

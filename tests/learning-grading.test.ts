@@ -448,6 +448,9 @@ it('requires an independent role-bound alternate during an appeal and closes cas
   const id = submissions[0],
     version = (await grading().read(member.token, client, id)).submission.version,
     r = await result(id);
+  const summary = () => tenancy.workspaceSummary(clientAdmin.token, client);
+  const before = await summary();
+  expect(before.plans).toBeGreaterThan(0);
   const appeal = await grading().appeal(
     member.token,
     member.csrf,
@@ -481,6 +484,7 @@ it('requires an independent role-bound alternate during an appeal and closes cas
       reason,
     ),
   ).rejects.toMatchObject({ status: 422 });
+  expect((await summary()).appeals).toBe(before.appeals + 1);
   await expect(grading().read(alternate.token, client, id)).rejects.toMatchObject({ status: 404 });
   await grading().route(
     clientAdmin.token,
@@ -490,6 +494,7 @@ it('requires an independent role-bound alternate during an appeal and closes cas
     alternateUser,
     reason,
   );
+  expect((await summary()).appeals).toBe(before.appeals);
   expect((await grading().read(alternate.token, client, id)).canReview).toBe(true);
   expect((await grading().read(alternate.token, client, id)).grades).toHaveLength(0);
   expect(

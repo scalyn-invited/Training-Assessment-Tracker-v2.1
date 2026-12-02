@@ -732,4 +732,4 @@ The assessment assignment detail route uses the shared review layout. All three 
 
 ## Client Admin workspace overview (2 December 2026)
 
-The Client Admin variant of /dashboard uses page 05 desktop and mobile workspace frames. Active membership and outstanding invitation counts are live. Four count definitions await confirmation. Evidence and scope are recorded in [Client Admin workspace QA](CLIENT_ADMIN_WORKSPACE_QA.md).
+The Client Admin variant of /dashboard uses page 05 desktop and mobile workspace frames. Active membership and outstanding invitation counts are live. The four remaining counts now follow the confirmed client and environment rules, including both appeal types. Evidence and scope are recorded in [Client Admin workspace QA](CLIENT_ADMIN_WORKSPACE_QA.md).

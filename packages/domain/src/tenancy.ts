@@ -45,7 +45,7 @@ export class Tenancy {
       const { user, session } = await this.auth.verified(sql, token);
       requireCondition(session.organisation_id === client && await this.access.administer(sql, user!, client),
         403, 'client_admin_required', 'Select a client you administer to see its workspace.');
-      const result = await sql.query<{members: number; admins: number; invitations: number}>(`
+      const result = await sql.query<{members: number; admins: number; invitations: number; coordinators: number; plans: number; reviews: number; appeals: number}>(`
         SELECT count(*)::int AS members,
           count(*) FILTER (WHERE NOT (u.environment='production' AND u.is_synthetic)
             AND (u.origin<>'primary_import' OR u.permissions_synced_at>=now()-interval '5 minutes')
@@ -54,6 +54,27 @@ export class Tenancy {
             WHERE r.client_membership_id=cm.id AND r.organisation_id=$1 AND r.environment=$2
             AND r.role='admin' AND r.scope_type='client' AND r.starts_at<=now()
             AND (r.ends_at IS NULL OR r.ends_at>now())))::int AS admins,
+          count(DISTINCT u.id) FILTER (WHERE NOT (u.environment='production' AND u.is_synthetic)
+            AND (u.origin<>'primary_import' OR u.permissions_synced_at>=now()-interval '5 minutes')
+            AND EXISTS (SELECT 1 FROM identities i WHERE i.user_id=u.id AND i.active)
+            AND EXISTS (SELECT 1 FROM role_assignments r WHERE r.client_membership_id=cm.id
+              AND r.user_id=u.id AND r.organisation_id=$1 AND r.environment=$2 AND r.role='coordinator'
+              AND r.starts_at<=now() AND (r.ends_at IS NULL OR r.ends_at>now())
+              AND (r.scope_type='client' OR (r.scope_type='team' AND EXISTS (
+                SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.organisation_id=$1 AND g.environment=$2
+                  AND g.active AND g.kind='team')))))::int AS coordinators,
+          (SELECT count(*)::int FROM enrolments WHERE organisation_id=$1 AND environment=$2 AND status='active') AS plans,
+          (SELECT count(*)::int FROM assessment_assignments a
+            JOIN LATERAL (SELECT id FROM assessment_attempts t WHERE t.assignment_id=a.id
+              AND t.organisation_id=$1 AND t.environment=$2 ORDER BY t.number DESC LIMIT 1) latest ON true
+            WHERE a.organisation_id=$1 AND a.environment=$2 AND a.approved_review_id IS NULL
+              AND a.status IN ('submitted','review_pending','technical_failure')
+              AND NOT EXISTS (SELECT 1 FROM assessment_reviews r WHERE r.attempt_id=latest.id
+                AND r.organisation_id=$1 AND r.environment=$2 AND r.status='queued')) AS reviews,
+          ((SELECT count(*) FROM learning_appeals WHERE organisation_id=$1 AND environment=$2
+              AND status='open' AND reviewer_id IS NULL)
+            + (SELECT count(*) FROM assessment_appeals WHERE organisation_id=$1 AND environment=$2
+              AND status='open' AND reviewer_id IS NULL))::int AS appeals,
           (SELECT count(*)::int FROM local_account_links l WHERE l.organisation_id=$1 AND l.environment=$2
             AND l.purpose='invite' AND l.consumed_at IS NULL AND l.revoked_at IS NULL AND l.expires_at>now()) AS invitations
         FROM client_memberships cm JOIN users u ON u.id=cm.user_id AND u.environment=cm.environment

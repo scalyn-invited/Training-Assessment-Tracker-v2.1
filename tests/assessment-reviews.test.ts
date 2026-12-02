@@ -578,16 +578,21 @@ it.each(['approved', 'rejected', 'upheld'] as const)(
   },
 );
 it('binds appeal access to the exact role grant without revival', async () => {
-  const a = await submitted(),
-    decision = await decide(a),
-    appeal = await reviews.appeal(
-      member.token,
-      member.csrf,
-      client,
-      a.id,
-      decision.version,
-      'Request independent reconsideration',
-    );
+  const summary = () => tenancy.workspaceSummary(clientAdmin.token, client);
+  const before = await summary();
+  const a = await submitted();
+  expect((await summary()).reviews).toBe(before.reviews + 1);
+  const decision = await decide(a);
+  expect((await summary()).reviews).toBe(before.reviews);
+  const appeal = await reviews.appeal(
+    member.token,
+    member.csrf,
+    client,
+    a.id,
+    decision.version,
+    'Request independent reconsideration',
+  );
+  expect((await summary()).appeals).toBe(before.appeals + 1);
   await reviews.route(
     clientAdmin.token,
     clientAdmin.csrf,
@@ -596,6 +601,7 @@ it('binds appeal access to the exact role grant without revival', async () => {
     alternateUser,
     'Assign alternate reviewer',
   );
+  expect((await summary()).appeals).toBe(before.appeals);
   const role = (
     await instance.db.pool.query('SELECT role_assignment_id FROM assessment_appeals WHERE id=$1', [
       appeal.appeal,
@@ -678,17 +684,25 @@ it('keeps routing metadata separate from sensitive assessment details', async ()
   });
 });
 it('blocks decisions during queued analysis and rejects a provisional source from another attempt', async () => {
+  const summary = () => tenancy.workspaceSummary(clientAdmin.token, client);
+  const before = await summary();
   const a = await submitted(),
     queued = randomUUID();
   await instance.db.pool.query(
     "INSERT INTO assessment_reviews(id,organisation_id,environment,assignment_id,attempt_id,actor_id,sequence,kind,status,reason) VALUES($1,$2,'test',$3,$4,$5,1,'analysis','queued','Synthetic queued fixture')",
     [queued, client, a.id, a.attempt, coordinatorUser],
   );
+  expect((await summary()).reviews).toBe(before.reviews);
   await expect(decide(a)).rejects.toMatchObject({ status: 409 });
+  await instance.db.pool.query(
+    "UPDATE assessment_assignments SET status='technical_failure' WHERE id=$1",
+    [a.id],
+  );
   await instance.db.pool.query(
     "UPDATE assessment_reviews SET status='technical_failure' WHERE id=$1",
     [queued],
   );
+  expect((await summary()).reviews).toBe(before.reviews + 1);
   await expect(
     reviews.decide(
       coordinator.token,

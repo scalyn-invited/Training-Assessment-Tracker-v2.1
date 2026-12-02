@@ -160,6 +160,7 @@ it('deduplicates dispatch, uses the test sink and preserves in-app updates witho
   const view = await service.read(member.token, client);
   expect(view.trainingEmail).toBe(false);
   expect(view.total).toBe(2);
+  expect(view.notices[0].recordLabel).toBe('Calendar onboarding');
   expect(view.notices[0]).not.toHaveProperty('recipient_id');
   expect((await service.read(coordinator.token, client)).total).toBe(0);
   await service.preference(member.token, member.csrf, true);

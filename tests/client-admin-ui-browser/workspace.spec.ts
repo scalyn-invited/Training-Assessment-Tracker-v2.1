@@ -25,6 +25,10 @@ test('client administration dashboard is scoped, responsive and recoverable', as
     members: 10,
     admins: 1,
     invitations: 0,
+    coordinators: 2,
+    plans: 0,
+    reviews: 0,
+    appeals: 0,
   });
   expect(
     (
@@ -37,6 +41,7 @@ test('client administration dashboard is scoped, responsive and recoverable', as
   const workspace = page.getByRole('region', { name: 'Client Admin workspace' });
   await expect(workspace.getByText('Only one Client Admin')).toBeVisible();
   await expect(workspace.locator('dt')).toHaveCount(6);
+  await expect(workspace.locator('dd')).toHaveText(['10', '2', '0', '0', '0', '0']);
   const quick = workspace.getByRole('navigation', { name: 'Quick links' });
   await expect(quick.getByRole('link')).toHaveCount(8);
   expect(
@@ -85,6 +90,7 @@ test('client administration dashboard is scoped, responsive and recoverable', as
   await page.goto('/dashboard');
   await expect(workspace.getByRole('alert')).toBeVisible();
   await expect(quick.getByRole('link', { name: /Account access/ })).toBeVisible();
+  await expect(workspace.locator('dd [aria-label="Unavailable"]')).toHaveCount(6);
   await page.unroute('**/api/clients/workspace-summary?*');
   await workspace.getByRole('button', { name: 'Try again' }).click();
   await expect(workspace.getByText('Only one Client Admin')).toBeVisible();
