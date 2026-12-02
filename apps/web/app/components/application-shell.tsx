@@ -60,7 +60,8 @@ export function ApplicationShell({
 }: Props) {
   const decorated = !frame || frame === 'ready';
   const coordinatorShell =
-    (pathname === '/dashboard' ||
+    (pathname === '/enrolments' ||
+      pathname === '/dashboard' ||
       pathname === '/dashboard/learners' ||
       pathname.startsWith('/dashboard/learners/')) &&
     context.canCoordinate &&

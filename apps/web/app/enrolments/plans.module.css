@@ -1,0 +1,48 @@
+.programme {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.programme img {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 8px;
+  background: var(--ui-raised);
+}
+.page .columns b {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+.columns small {
+  color: var(--ui-muted);
+}
+.page footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.page p {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 801px) {
+  .page .columns {
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr) 4rem;
+  }
+  .page .columns small {
+    display: none;
+  }
+  .page article.columns {
+    min-height: 60px;
+  }
+  .page .columns a {
+    text-align: right;
+  }
+}
+
+/* Client palettes can use a muted accent; use the surface text on tinted badges. */
+:global(html[data-theme^='client-']) .page .columns b,
+:global(html[data-theme^='client-']) .page .columns [data-tone='stage'] {
+  color: var(--ui-text);
+}

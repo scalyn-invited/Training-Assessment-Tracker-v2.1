@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { CoordinatorPlans } from './coordinator-plans';
 import { useRouter } from 'next/navigation';
 import { api, useContext, Guest, Pending } from '../components/auth-ui';
 import { Button, Input, Panel, PageHeader, Feedback } from '../components/ui/controls';
@@ -26,7 +27,7 @@ export default function Enrolments() {
     if (context && !context.user) router.replace('/login');
   }, [context, router]);
   useEffect(() => {
-    if (!client) return;
+    if (!client || context?.canCoordinate) return;
     let current = true;
     setFailure('');
     api<Records>(
@@ -42,7 +43,7 @@ export default function Enrolments() {
     return () => {
       current = false;
     };
-  }, [client, filter, page, retry]);
+  }, [client, context?.canCoordinate, filter, page, retry]);
   return (
     <Guest>
       {!context?.user ? (
@@ -52,6 +53,12 @@ export default function Enrolments() {
           <PageHeader title="Choose a client" />
           <Link href="/clients">Choose your client</Link>
         </>
+      ) : context.canCoordinate ? (
+        <CoordinatorPlans
+          key={context.user.id + client}
+          client={client}
+          name={context.client!.name}
+        />
       ) : (
         <div className={layout.page}>
           <p className="eyebrow">{context.client?.name}</p>

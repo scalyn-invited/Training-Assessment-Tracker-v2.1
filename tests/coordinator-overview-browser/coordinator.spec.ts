@@ -183,6 +183,32 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await page.goto('/dashboard');
   await page.getByRole('link', { name: /Learning plans Plans for your Learners/ }).click();
   await expect(page).toHaveURL(/\/enrolments$/);
+  const planSearch = page.getByLabel('Search plans');
+  await expect(page.getByRole('heading', { name: 'Learning plans', exact: true })).toBeVisible();
+  const stageFilter = page.getByRole('combobox', { name: 'Stage', exact: true });
+  await stageFilter.selectOption('onboarding');
+  await planSearch.fill('no matching plan');
+  await expect(page.getByText('No plans match these filters.')).toBeVisible();
+  await expect(stageFilter).toHaveValue('onboarding');
+  await stageFilter.selectOption('');
+  await planSearch.fill('');
+  const openPlan = page.getByRole('link', { name: 'Open Demo learning plan 1', exact: true });
+  await expect(openPlan).toBeVisible();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    if (width !== 320)
+      await page.screenshot({
+        path: 'output/playwright/learning-plans/' + width + '.png',
+        fullPage: true,
+      });
+  }
+  await openPlan.click();
+  await expect(page).toHaveURL(/\/enrolments\/[a-f0-9-]+$/);
+  await page.goBack();
+  await expect(openPlan).toBeVisible();
   await page.goto('/dashboard');
   const endpoint = '**/api/enrolments/coordinator-overview?*';
   let release!: () => void;

@@ -5672,6 +5672,7 @@
           }
         },
         "parameters": [
+          { "name": "stage", "in": "query", "description": "Recorded plan status for view=coordinator. Coordinator results include authorized coordinator names, available stages and a synthetic-data indicator.", "schema": { "type": "string" } },
           {
             "name": "clientId",
             "in": "query",
@@ -5704,7 +5705,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "overview"
+                "overview",
+                "coordinator"
               ]
             },
             "description": "Overview uses 12 title-ordered cards; ordinary listing uses 20 recent records. Current view permissions apply before pagination."
