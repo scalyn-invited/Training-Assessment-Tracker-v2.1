@@ -83,7 +83,7 @@ test('real API scoped navigation never renders target content in the previous sc
   await page.getByRole('button', { name: /^Theme(?: |$)/ }).click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('button', { name: /^(Workspace|Client) / }).click();
+  await page.getByRole('complementary').getByRole('button', { name: /^(Workspace|Client) / }).click();
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   let requested!: () => void;
