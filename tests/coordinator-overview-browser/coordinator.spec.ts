@@ -88,7 +88,7 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
       ).toEqual([]);
     }
   }
-  await page.getByRole('link', { name: /My Learners Learners assigned/ }).click();
+
   // Model the API returning options only from the name-matched roster.
   const directory = '**/api/enrolments/coordinator-learners?*';
   const fixture = [
@@ -127,7 +127,8 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
       },
     });
   });
-  await page.reload();
+  await page.getByRole('link', { name: /My Learners Learners assigned/ }).click();
+  await expect(page).toHaveURL(/\/dashboard\/learners$/);
   for (const [key, value, label] of [
     ['team', 'Team A', 'Team A'],
     ['stage', 'active', 'Active'],
