@@ -1,4 +1,5 @@
 'use client';
+import { learningWorkspace } from '../components/learning-workspace';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CoordinatorPlans } from './coordinator-plans';
@@ -23,11 +24,12 @@ export default function Enrolments() {
     [page, setPage] = useState(1),
     [retry, setRetry] = useState(0);
   const client = context?.client?.id;
+  const coordinator = learningWorkspace(context) === 'coordinator';
   useEffect(() => {
     if (context && !context.user) router.replace('/login');
   }, [context, router]);
   useEffect(() => {
-    if (!client || context?.canCoordinate) return;
+    if (!client || coordinator) return;
     let current = true;
     setFailure('');
     api<Records>(
@@ -43,7 +45,7 @@ export default function Enrolments() {
     return () => {
       current = false;
     };
-  }, [client, context?.canCoordinate, filter, page, retry]);
+  }, [client, coordinator, filter, page, retry]);
   return (
     <Guest>
       {!context?.user ? (
@@ -53,7 +55,7 @@ export default function Enrolments() {
           <PageHeader title="Choose a client" />
           <Link href="/clients">Choose your client</Link>
         </>
-      ) : context.canCoordinate ? (
+      ) : coordinator ? (
         <CoordinatorPlans
           key={context.user.id + client}
           client={client}

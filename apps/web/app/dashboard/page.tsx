@@ -1,4 +1,5 @@
 'use client';
+import { learningWorkspace } from '../components/learning-workspace';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -27,9 +28,9 @@ export default function Dashboard() {
   const { context, error, load } = useContext(),
     router = useRouter(),
     client = context?.client?.id;
-  const adminWorkspace = !!(client && context?.canAdmin && !context.user?.global_admin);
+  const adminWorkspace = learningWorkspace(context) === 'admin';
   const [openedClient, setOpenedClient] = useState<string>();
-  const coordinatorWorkspace = !!context?.canCoordinate && !adminWorkspace;
+  const coordinatorWorkspace = learningWorkspace(context) === 'coordinator';
   const showPlans = !coordinatorWorkspace && (!adminWorkspace || openedClient === client);
   const [data, setData] = useState<Overview | null>(null),
     [failure, setFailure] = useState(''),

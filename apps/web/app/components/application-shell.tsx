@@ -1,4 +1,5 @@
 'use client';
+import { learningWorkspace } from './learning-workspace';
 import { useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ThemePicker, type Brand } from './brand-header';
@@ -62,9 +63,7 @@ export function ApplicationShell({
       pathname === '/dashboard' ||
       pathname === '/dashboard/learners' ||
       pathname.startsWith('/dashboard/learners/')) &&
-    context.canCoordinate &&
-    !(context.canAdmin && !context.user?.global_admin) &&
-    !!context.client;
+    learningWorkspace(context) === 'coordinator';
   const standalone = frame === 'standalone';
   const menu = useRef<HTMLDialogElement>(null);
   const workspaceName = platform ? 'Platform administration' : 'Learning workspace';
@@ -78,7 +77,7 @@ export function ApplicationShell({
       : []),
     { href: '/dashboard', label: 'Overview', icon: 'home' },
     {
-      href: context.canCoordinate ? '/enrolments' : '/dashboard#learning-plans',
+      href: learningWorkspace(context) === 'coordinator' ? '/enrolments' : '/dashboard#learning-plans',
       label: 'Learning plans',
       icon: 'book',
     },
@@ -336,7 +335,7 @@ export function ApplicationShell({
                   <small>
                     {platform
                       ? 'Global administration'
-                      : context.canCoordinate
+                      : learningWorkspace(context) === 'coordinator'
                         ? 'Coordinator'
                         : 'Current client access'}
                   </small>

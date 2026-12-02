@@ -231,5 +231,29 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await page.unroute(endpoint);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
+  const roles = new Database('postgresql://postgres:postgres@127.0.0.1:55458/postgres');
+  try {
+    await roles.pool.query(
+      "INSERT INTO role_assignments(id,user_id,role,organisation_id,environment,client_membership_id,scope_type,scope_key,granted_by,reason) SELECT gen_random_uuid(),user_id,'admin',organisation_id,environment,id,'client','client:'||organisation_id::text,user_id,'Dual role browser fixture' FROM client_memberships WHERE id=$1",
+      [coordinator.id],
+    );
+  } finally {
+    await roles.close();
+  }
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Client Admin workspace' })).toBeVisible();
+  await expect(page.locator('a[href="/dashboard#learning-plans"]').first()).toBeAttached();
+  const listing = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/enrolments');
+  await page.goto('/enrolments');
+  expect(new URL((await listing).url()).searchParams.has('view')).toBe(false);
+  const record = page.getByRole('article').filter({ hasText: 'Demo learning plan 1' });
+  for (const [label, suffix] of [
+    ['Open onboarding', '/onboarding'],
+    ['Open learning plan', '/delivery'],
+  ]) {
+    await record.getByRole('link', { name: label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(suffix));
+    await page.goBack();
+  }
   expect(errors).toEqual([]);
 });
