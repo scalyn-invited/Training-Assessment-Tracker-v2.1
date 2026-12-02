@@ -130,6 +130,7 @@
   color: var(--ov-tertiary);
 }
 .workspaceCopy strong {
+  overflow-wrap: anywhere;
   font-weight: 600;
   line-height: 17px;
   color: var(--ink);

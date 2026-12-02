@@ -1,3 +1,4 @@
+import { openClientChooser } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import sharp from 'sharp';
@@ -233,10 +234,8 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
   await page.getByRole('button', { name: 'Reload appearance', exact: true }).click();
   await expect(name).toHaveValue('Recovered client');
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page
-    .getByRole('combobox', { name: 'Active client', exact: true })
-    .selectOption(otherClient);
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
+  await page.getByRole('button', { name: 'Demo Client 2', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto('/settings/appearance');
   await expect(name).toHaveValue('Scalyn');

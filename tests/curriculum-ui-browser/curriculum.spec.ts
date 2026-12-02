@@ -1,3 +1,4 @@
+import { openClientChooser } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -243,7 +244,7 @@ test('shared curriculum preserves versioned edits, complete review, approval and
         'Apply safe practice for block 1',
       );
       page.once('dialog', (d) => d.dismiss());
-      await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+      await openClientChooser(page);
       await page.route(`**/api/enrolments/${id}/plan/edit`, (r) =>
         r.fulfill({ status: 409, json: { message: 'Synthetic version conflict.' } }),
       );

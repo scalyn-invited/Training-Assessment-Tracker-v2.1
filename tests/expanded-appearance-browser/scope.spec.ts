@@ -1,3 +1,4 @@
+import { openClientChooser } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import { writeFile, mkdir } from 'node:fs/promises';
 const dir = process.env.QA_EVIDENCE_DIR || 'evidence/expanded';
@@ -82,7 +83,7 @@ test('real API scoped navigation never renders target content in the previous sc
   await page.getByRole('button', { name: /^Theme(?: |$)/ }).click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.getByRole('button', { name: /^Workspace / }).click();
+  await page.getByRole('complementary').getByRole('button', { name: /^(Workspace|Client) / }).click();
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   let requested!: () => void;
@@ -337,8 +338,8 @@ test('real API scoped navigation never renders target content in the previous sc
   ).toEqual([]);
   await page.unroute(pattern);
   // Full document client switches: verify selected authority and pre-hydration frame themes.
-  await page.getByRole('combobox', { name: 'Active client', exact: true }).selectOption(b.id);
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
+  await page.getByRole('button', { name: 'Demo Client 2', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'client-light');
   await expect(
     page.getByRole('heading', { name: 'Welcome back, Scope QA owner.', exact: true }),

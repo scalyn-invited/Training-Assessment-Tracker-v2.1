@@ -1,3 +1,4 @@
+import { openClientChooser } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import { build } from 'esbuild';
 import { serveShellAsset } from './shell-assets.js';
@@ -118,8 +119,7 @@ test('D01 learner shares pre-context guard and blocks unknown autosave outcome',
     dialogs.push(d.type());
     await d.dismiss();
   });
-  await page.locator('#active-client').selectOption('client-b');
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   expect(contextPosts).toBe(0);
   expect(dialogs).toEqual(['confirm']);
   await expect(page.getByLabel('Additional context (optional)')).toHaveValue(
@@ -127,7 +127,7 @@ test('D01 learner shares pre-context guard and blocks unknown autosave outcome',
   );
   await expect.poll(() => savePosts).toBe(1);
   dialogs.length = 0;
-  await page.getByRole('button', { name: 'Switch client', exact: true }).click();
+  await openClientChooser(page);
   expect(contextPosts).toBe(0);
   expect(dialogs).toEqual(['alert']);
 });

@@ -1,3 +1,4 @@
+import { tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { Database } from '../../packages/database/src/database.js';
@@ -203,9 +204,9 @@ test('shared document review preserves quarantine, findings, confirmation, recov
     await page.getByLabel('Evidence type', { exact: true }).selectOption('observed evidence');
   }
   await fill('Reviewed observed safe practice');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(page.getByLabel('Findings to confirm', { exact: true })).toHaveValue(
       'Reviewed observed safe practice',
     );

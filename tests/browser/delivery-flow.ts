@@ -68,8 +68,7 @@ export async function deliveryFlow(page: Page) {
     await member.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
     await expect(
       member
-        .getByRole('combobox', { name: 'Active client', exact: true })
-        .locator('option:checked'),
+        .getByRole('complementary').locator('button strong'),
     ).toHaveText('Demo Client 1');
     await member.goto(lesson);
     await expect(member.getByText(/Preview only/)).toBeVisible();

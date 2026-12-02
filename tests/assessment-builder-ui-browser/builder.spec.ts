@@ -1,3 +1,4 @@
+import { tryShellAction } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import sharp from 'sharp';
 import AxeBuilder from '@axe-core/playwright';
@@ -118,9 +119,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   ).toBeVisible();
   const step = async (name: string) => page.locator('[data-section=' + name + ']').click();
   await page.getByLabel('Assessment title', { exact: true }).fill('Shared authoring verification');
-  for (const name of ['Switch client', 'Sign out']) {
+  for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
-    await page.getByRole('button', { name, exact: true }).click();
+    await tryShellAction(page, name);
     await expect(page.getByLabel('Assessment title', { exact: true })).toHaveValue(
       'Shared authoring verification',
     );
