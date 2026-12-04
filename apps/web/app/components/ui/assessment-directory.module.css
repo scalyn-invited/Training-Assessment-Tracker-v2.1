@@ -1,18 +1,238 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-6);
+}
+.build.build {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding-block: 6px;
+}
 .panel {
   overflow-wrap: anywhere;
+  overflow: hidden;
 }
-.table td {
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-4) var(--ui-space-5);
+  border-bottom: 1px solid var(--ui-border);
+}
+.cardHeader h2 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.table.table td {
+  padding-block: var(--ui-space-4);
   overflow-wrap: anywhere;
 }
-.table td a {
-  display: inline-block;
+.table td:first-child {
+  font-weight: 500;
 }
-.panel summary {
-  overflow-wrap: anywhere;
+.definitions th:nth-child(2) {
+  width: 106px;
+}
+.definitions th:nth-child(3) {
+  width: 136px;
+}
+.definitions th:nth-child(4) {
+  width: 320px;
+}
+.assignments th:nth-child(2) {
+  width: 200px;
+}
+.assignments th:nth-child(3) {
+  width: 156px;
+}
+.assignments th:nth-child(4) {
+  width: 160px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-4);
+}
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: var(--ui-space-2);
+  color: var(--ui-link);
+  font-size: var(--ui-text-label);
+  line-height: 18px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.open:hover {
+  text-decoration: underline;
+}
+.open:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+  border-radius: var(--ui-radius-control);
+}
+.arrow {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url('/images/assessments/arrow.svg') center / contain no-repeat;
+}
+.badge.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  font-weight: 500;
+}
+.infoDot,
+.successDot {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  mask: url('/images/assessments/dot-info.svg') center / contain no-repeat;
+}
+.infoBadge.infoBadge {
+  color: var(--ui-link);
+  background: var(--ui-active);
+}
+.pagination[hidden] {
+  display: none;
+}
+.successDot {
+  mask-image: url('/images/assessments/dot-success.svg');
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+.search,
+.filter {
+  position: relative;
+  min-width: 0;
+}
+.search {
+  flex: 1;
+}
+.toolbar input,
+.toolbar select {
+  margin: 0 !important;
+  padding-left: 38px !important;
+}
+.filter {
+  width: 190px;
+}
+.searchIcon,
+.filterIcon {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  left: 12px;
+  top: 11px;
+  width: 18px;
+  height: 18px;
+  background: var(--ui-muted);
+  mask: url('/images/assessments/search.svg') center / contain no-repeat;
+}
+.filterIcon {
+  mask-image: url('/images/assessments/filter.svg');
+}
+.table.table .emptyCell {
+  padding: 0;
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 44px var(--ui-space-6);
+  text-align: center;
+}
+.empty h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.empty p {
+  max-width: 440px;
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: var(--ui-text-label);
+  line-height: 19px;
+  font-weight: 400;
+}
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--ui-raised);
+}
+.emptyIcon span {
+  width: 24px;
+  height: 24px;
+  background: var(--ui-muted);
+  mask: url('/images/assessments/checklist.svg') center / contain no-repeat;
+}
+.pagination.pagination {
+  justify-content: space-between;
+  padding: var(--ui-space-3) var(--ui-space-5);
+}
+.workspace {
+  align-self: flex-start;
+  color: var(--ui-link);
+}
+@media (max-width: 1270px) {
+  .table.table td {
+    padding-block: 0;
+  }
+  .actions {
+    min-width: 0;
+    gap: var(--ui-space-2);
+  }
+  .table td[data-label] {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 640px) {
+  .header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--ui-space-4);
+  }
+  .build.build {
+    align-self: flex-start;
+  }
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .filter {
+    width: 100%;
+  }
+  .table.table,
+  .open,
+  .empty p,
+  .badge.badge {
+    font-size: 14px;
+  }
+  .pagination.pagination {
+    gap: var(--ui-space-2);
+    padding-inline: var(--ui-space-4);
+  }
 }
 @media (pointer: coarse) {
-  .table td a,
-  .panel summary {
+  .open,
+  .build.build {
     min-height: 44px;
   }
 }

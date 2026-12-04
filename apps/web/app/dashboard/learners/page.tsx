@@ -4,6 +4,10 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Guest, useContext, api, Pending } from '../../components/auth-ui';
 import { Icon } from '../../components/workspace-icon';
+import {
+  formatTaskDueDate,
+  type TaskDeadline,
+} from '../../../../../packages/contracts/src/task-deadline';
 import styles from './learners.module.css';
 type Plan = {
   id: string;
@@ -11,7 +15,7 @@ type Plan = {
   status: string;
   team: string | null;
   restricted: boolean;
-  task: { kind: string; due_at: string; overdue: boolean } | null;
+  task: (TaskDeadline & { kind: string; overdue: boolean }) | null;
 };
 type Learner = { id: string; name: string; example: boolean; plans: Plan[]; overdue: boolean };
 type List = { rows: Learner[]; teams: string[]; stages: string[]; example: boolean; total: number };
@@ -54,7 +58,9 @@ function taskName(p?: Plan) {
   return p?.task
     ? p.task.kind === 'assign_assessment'
       ? 'Assign assessment'
-      : 'Check evidence'
+      : p.task.kind === 'review_requirement'
+        ? 'Review requirement'
+        : 'Check evidence'
     : p?.restricted
       ? 'Restricted'
       : 'No recorded task';
@@ -113,14 +119,7 @@ function Detail({ learner, client, back }: { learner: Learner; client: string; b
       </span>,
     ],
     ['Next task', restricted ? 'Restricted' : taskName(p)],
-    [
-      'Due',
-      restricted
-        ? 'Restricted'
-        : p?.task
-          ? new Date(p.task.due_at).toLocaleDateString()
-          : 'No due date set',
-    ],
+    ['Due', restricted ? 'Restricted' : p?.task ? formatTaskDueDate(p.task) : 'No due date set'],
     ['Team', restricted ? 'Restricted' : (p?.team ?? 'Not recorded')],
     ['Primary coordinator', restricted ? 'Restricted' : (f?.coordinatorName ?? 'Not recorded')],
   ] as const;
@@ -386,7 +385,7 @@ function Directory({ client, id }: { client: string; id?: string }) {
                     {taskName(task ?? p)}
                     <small>
                       {task?.task
-                        ? new Date(task.task.due_at).toLocaleDateString()
+                        ? formatTaskDueDate(task.task)
                         : p?.restricted
                           ? ''
                           : 'No due date set'}

@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { outstandingCoordinatorTask } from './assessment-task-context.js';
+import { coordinatorTaskDeadline } from './coordinator-task-deadline.js';
 import { z } from 'zod';
 import { Auth, type AuthUser } from './auth.js';
 import { Access } from './access.js';
 import { Tenancy, invalidate } from './tenancy.js';
 import { requireCondition } from './errors.js';
 import type { Sql } from '../../database/src/database.js';
+const taskDeadline = coordinatorTaskDeadline();
 export type Enrolment = {
   id: string;
   organisation_id: string;
@@ -250,7 +253,13 @@ export class Enrolments {
           status: string;
           team: string | null;
           restricted: boolean;
-          task: { kind: string; due_at: string; overdue: boolean } | null;
+          task: {
+            kind: string;
+            due_at: string;
+            due_date: string | null;
+            timezone: string;
+            overdue: boolean;
+          } | null;
         }>;
       }>(
         `
@@ -273,9 +282,9 @@ export class Enrolments {
         ), visible_plans AS (
           SELECT e.member_membership_id,e.id,e.title,e.status,
             CASE WHEN r.sensitive THEN g.name END team, NOT r.sensitive restricted,
-            (SELECT jsonb_build_object('kind',t.kind,'due_at',t.due_at,'overdue',t.due_at<now())
+            (SELECT jsonb_build_object('kind',CASE WHEN t.kind='assign_assessment' AND t.definition_id IS NULL THEN 'review_requirement' ELSE t.kind END,'due_at',${taskDeadline.deadline},'due_date',t.due_date::text,'timezone',e.timezone,'overdue',${taskDeadline.overdue})
              FROM coordinator_work_items t WHERE r.sensitive AND t.organisation_id=$1 AND t.environment=$2
-             AND t.enrolment_id=e.id AND t.completed_at IS NULL ORDER BY t.due_at,t.id LIMIT 1) task
+             AND t.enrolment_id=e.id AND ${outstandingCoordinatorTask} ORDER BY ${taskDeadline.deadline},t.id LIMIT 1) task
           FROM roster r JOIN enrolments e ON e.member_membership_id=r.id AND e.organisation_id=$1 AND e.environment=$2
           LEFT JOIN groups g ON g.id=e.group_id AND g.organisation_id=$1 AND g.environment=$2
           WHERE (e.group_id IS NULL AND r.allocated_since<=e.created_at) OR
@@ -356,11 +365,16 @@ export class Enrolments {
       const args = [client, actor.environment, detailIds];
       const tasks = (
         await sql.query(
-          `SELECT t.id,t.kind,t.due_at,u.name,e.id enrolment,e.member_membership_id,
-        t.due_at<now() overdue,t.due_at>=now() AND t.due_at<now()+interval '7 days' soon
+          `SELECT t.id,CASE WHEN t.kind='assign_assessment' AND t.definition_id IS NULL THEN 'review_requirement' ELSE t.kind END kind,${taskDeadline.deadline} due_at,t.due_date::text,e.timezone,u.name,e.id enrolment,e.member_membership_id,
+        t.definition_id,d.title assessment_title,d.revision,e.title plan_title,
+        CASE WHEN t.kind='check_evidence' THEN 'Evidence review is still open.'
+             WHEN t.definition_id IS NULL THEN 'Assessment not specified; existing results cannot be matched to this requirement.'
+             ELSE 'No assignment exists for this required assessment revision on this member record.' END reason,
+        ${taskDeadline.overdue} overdue,${taskDeadline.soon} soon
         FROM coordinator_work_items t JOIN enrolments e ON e.id=t.enrolment_id JOIN users u ON u.id=e.member_id
+        LEFT JOIN assessment_definitions d ON d.id=t.definition_id AND d.organisation_id=t.organisation_id AND d.environment=t.environment
         WHERE t.organisation_id=$1 AND t.environment=$2 AND t.enrolment_id=ANY($3::uuid[])
-        AND t.completed_at IS NULL ORDER BY t.due_at,t.id`,
+        AND ${outstandingCoordinatorTask} ORDER BY ${taskDeadline.deadline},t.id`,
           args,
         )
       ).rows;
@@ -382,11 +396,12 @@ export class Enrolments {
         learners: members.length,
         active,
         waiting: tasks.filter((t) => t.kind === 'assign_assessment').length,
+        unresolved: tasks.filter((t) => t.kind === 'review_requirement').length,
         assigned: Number(assignments[0]?.total ?? 0),
         needing: new Set(attention.map((t) => t.member_membership_id)).size,
         due: tasks.filter((t) => t.soon).length,
-        attention: attention.slice(0, 4),
-        upcoming: tasks.filter((t) => !t.overdue).slice(0, 4),
+        attention,
+        upcoming: tasks.filter((t) => !t.overdue),
         activity: assignments.map(({ id, name, date }) => ({ id, name, date })),
       };
     });

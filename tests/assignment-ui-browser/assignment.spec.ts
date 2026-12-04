@@ -277,7 +277,7 @@ test('shared assignment form preserves pinned recipients, team rules and recover
   await screenshot('member-light-desktop');
   await page.getByRole('button', { name: 'Personal settings', exact: true }).click();
   const personal = page.getByRole('dialog', { name: 'Personal settings', exact: true });
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme/ }).click();
   await personal.getByRole('button', { name: 'Dark', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -285,7 +285,7 @@ test('shared assignment form preserves pinned recipients, team rules and recover
   await a11y();
   await screenshot('member-dark-mobile');
   await page.getByRole('button', { name: 'Personal settings', exact: true }).click();
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme/ }).click();
   await personal.getByRole('button', { name: 'Use client default', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');

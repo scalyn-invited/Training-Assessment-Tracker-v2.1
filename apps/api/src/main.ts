@@ -867,13 +867,24 @@ class AssessmentController {
 
   @Get('assignments') assigned(@Req() req: Request) {
     const d = z
-      .object({ clientId: uuid, page: z.coerce.number().int().min(1).max(100000).default(1) })
+      .object({
+        clientId: uuid,
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+        search: z.string().trim().max(200).optional(),
+        status: z.string().max(40).optional(),
+      })
       .parse(req.query);
-    return assignments.list(token(req), d.clientId, d.page);
+    return assignments.list(token(req), d.clientId, d.page, { search: d.search, status: d.status });
   }
   @Get('assignment-options') options(@Req() req: Request) {
-    const d = z.object({ clientId: uuid, definition: uuid }).parse(req.query);
-    return assignments.choices(token(req), d.clientId, d.definition);
+    const d = z
+      .object({ clientId: uuid, definition: uuid.optional(), task: z.guid().optional() })
+      .refine(
+        (value) => value.definition || value.task,
+        'Choose an assessment or a dashboard task.',
+      )
+      .parse(req.query);
+    return assignments.choices(token(req), d.clientId, d.definition, d.task);
   }
   @Post('assignments') assign(@Req() req: Request) {
     const d = parse(
@@ -884,10 +895,19 @@ class AssessmentController {
         mode: z.enum(['member', 'team']),
         target: uuid,
         confirmed: z.literal(true),
+        task: z.guid().optional(),
       }),
       req,
     );
-    return assignments.create(token(req), d.csrf, d.clientId, d.definition, d.mode, d.target);
+    return assignments.create(
+      token(req),
+      d.csrf,
+      d.clientId,
+      d.definition,
+      d.mode,
+      d.target,
+      d.task,
+    );
   }
   @Post('team-rules') rule(@Req() req: Request) {
     const d = parse(

@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { api } from '../components/auth-ui';
+import { formatTaskDueDate } from '../../../../packages/contracts/src/task-deadline';
 import { PageHeader, Panel, Button, Feedback, Badge } from '../components/ui/controls';
 
 import styles from './coordinator.module.css';
@@ -13,9 +14,23 @@ const metrics = [
   ['needing', 'Learners needing attention', 'Warning'],
   ['due', 'Tasks due this week', 'CalendarToday'],
 ] as const;
-type Task = { id: string; kind: string; name: string; due_at: string; enrolment: string };
+type Task = {
+  id: string;
+  kind: string;
+  name: string;
+  due_at: string;
+  due_date: string | null;
+  timezone: string;
+  overdue: boolean;
+  enrolment: string;
+  assessment_title: string | null;
+  revision: number | null;
+  plan_title: string;
+  reason: string;
+};
 type Overview = Record<(typeof metrics)[number][0], number> & {
   exampleData: boolean;
+  unresolved: number;
   attention: Task[];
   upcoming: Task[];
   activity: { id: string; name: string; date: string }[];
@@ -25,7 +40,6 @@ const links = [
   ['Learning plans', 'Plans for your Learners', '/enrolments', 'MenuBook1'],
   ['Assessments', 'Assessments in your scope', '/assessments', 'Checklist1'],
   ['Assessment builder', 'Create or edit assessments', '/assessments/definitions/new', 'Add'],
-  ['Assign assessments', 'Choose an assessment to assign', '/assessments', 'PersonAdd'],
   ['Progress and evidence', 'Private details need sensitive access', '', 'UploadFile'],
   ['Updates', 'Messages and changes', '/notifications', 'Notifications1'],
 ];
@@ -48,23 +62,53 @@ function Section({
     </Panel>
   );
 }
-function TaskRows({ tasks, overdue = false }: { tasks: Task[]; overdue?: boolean }) {
+function TaskRows({ tasks, client }: { tasks: Task[]; client: string }) {
   return tasks.length ? (
     tasks.map((t) => (
       <Link
         className={styles.row}
         key={t.id}
-        href={t.kind === 'assign_assessment' ? '/assessments' : '/enrolments/' + t.enrolment}
+        data-task-id={t.id}
+        href={
+          t.kind === 'assign_assessment' || t.kind === 'review_requirement'
+            ? '/assessments/assign?' + new URLSearchParams({ task: t.id, clientId: client })
+            : '/enrolments/' + t.enrolment
+        }
       >
         <span className={styles.icon}>
           <img
             alt=""
-            src={overdue ? '/coordinator-overview/Warning.svg' : '/coordinator-overview/Info.svg'}
+            src={t.overdue ? '/coordinator-overview/Warning.svg' : '/coordinator-overview/Info.svg'}
           />
         </span>
         <span>
-          {t.kind === 'assign_assessment' ? 'Assign assessment' : 'Check evidence'} · {t.name}
-          <small>Due {new Date(t.due_at).toLocaleDateString()}</small>
+          {t.kind === 'assign_assessment'
+            ? 'Assign assessment'
+            : t.kind === 'review_requirement'
+              ? 'Review requirement'
+              : 'Check evidence'}{' '}
+          · {t.name}
+          <small>
+            {t.assessment_title
+              ? `${t.assessment_title} · Revision ${t.revision}`
+              : t.kind === 'review_requirement'
+                ? 'Assessment requirement · ' + t.plan_title
+                : 'Evidence review · ' + t.plan_title}
+          </small>
+          {t.assessment_title && <small>Member record: {t.plan_title}</small>}
+          <small>{t.reason}</small>
+          <small>
+            {t.overdue ? (
+              <Badge tone="warning">
+                Overdue · Due <time dateTime={t.due_date ?? t.due_at}>{formatTaskDueDate(t)}</time>
+              </Badge>
+            ) : (
+              <>
+                Due <time dateTime={t.due_date ?? t.due_at}>{formatTaskDueDate(t)}</time>
+              </>
+            )}
+          </small>
+          <small>{t.timezone}</small>
         </span>
         <span>{t.kind === 'assign_assessment' ? 'Assign' : 'Open'} →</span>
       </Link>
@@ -134,6 +178,13 @@ export function CoordinatorOverview({ client }: { client: { id: string; name: st
           ))}
         </div>
       )}
+      {data && data.unresolved > 0 && (
+        <p>
+          {data.unresolved} assessment{' '}
+          {data.unresolved === 1 ? 'requirement needs' : 'requirements need'} clarification. These
+          are listed as Review requirement and excluded from assessments waiting to be assigned.
+        </p>
+      )}
       <div className={styles.columns}>
         {data && (
           <>
@@ -146,12 +197,28 @@ export function CoordinatorOverview({ client }: { client: { id: string; name: st
                   </Badge>
                 }
               >
-                <TaskRows tasks={data.attention} overdue />
+                <TaskRows tasks={data.attention} client={client.id} />
               </Section>
             </div>
             <div className={styles.upcoming}>
               <Section title="Upcoming tasks and due dates">
-                <TaskRows tasks={data.upcoming} />
+                {data.upcoming.length ? (
+                  <TaskRows tasks={data.upcoming} client={client.id} />
+                ) : (
+                  <>
+                    <p>
+                      No upcoming deadlines for your assigned learners in the records you can
+                      access.
+                      <small>
+                        Upcoming includes all deadlines that are not yet overdue, with no future
+                        date limit. Overdue work appears under Learners needing attention.
+                      </small>
+                    </p>
+                    <p>
+                      <Link href="/enrolments">View learning plans</Link>
+                    </p>
+                  </>
+                )}
               </Section>
             </div>
           </>

@@ -1,4 +1,8 @@
 import { recordNotice } from './notification-records.js';
+import {
+  assignmentStatuses,
+  type AssignmentFilters,
+} from '../../contracts/src/assessment-directory.js';
 import { randomUUID } from 'node:crypto';
 import { alternateReviewer } from './assessment-access.js';
 import { AssessmentDefinitions } from './assessment-definitions.js';
@@ -68,7 +72,21 @@ export class AssessmentAssignments {
     );
     return row;
   }
-  async list(token: string, client: string, page = 1) {
+  async list(token: string, client: string, page = 1, filters: AssignmentFilters = {}) {
+    const search = (filters.search ?? '').trim();
+    const status = filters.status ?? '';
+    requireCondition(
+      search.length <= 200,
+      422,
+      'invalid_search',
+      'Search must be 200 characters or fewer.',
+    );
+    requireCondition(
+      !status || assignmentStatuses.some((value) => value === status),
+      422,
+      'invalid_status',
+      'Choose a valid assessment status.',
+    );
     requireCondition(
       Number.isInteger(page) && page >= 1 && page <= 100000,
       422,
@@ -104,17 +122,74 @@ export class AssessmentAssignments {
             status: row.assignment_status,
             revision: row.revision,
           });
+      const matching = visible.filter(
+        (row) =>
+          (!search || row.title.toLowerCase().includes(search.toLowerCase())) &&
+          (!status || row.status === status),
+      );
       return {
         author: await this.isAuthor(sql, actor, client),
-        assignments: visible.slice((page - 1) * 20, page * 20),
-        total: visible.length,
+        assignments: matching.slice((page - 1) * 20, page * 20),
+        total: matching.length,
         page,
       };
     });
   }
-  async choices(token: string, client: string, definition: string) {
+  private async taskMember(sql: Sql, actor: AuthUser, client: string, task: string) {
+    // Dashboard visibility excludes fulfilled requirements; request validation must not.
+    // Keep their pinned context available for authorized retries after a lost response.
+    // Current eligibility and the learner/revision checks still apply on every request.
+    const row = (
+      await sql.query<{ enrolment_id: string; definition_id: string | null }>(
+        `SELECT t.enrolment_id,t.definition_id FROM coordinator_work_items t WHERE t.id=$1
+       AND t.organisation_id=$2 AND t.environment=$3 AND t.kind='assign_assessment'
+       AND t.completed_at IS NULL`,
+        [task, client, actor.environment],
+      )
+    ).rows[0];
+    const member =
+      row && (await this.eligible(sql, actor, client)).find((m) => m.id === row.enrolment_id);
+    requireCondition(
+      member,
+      404,
+      'assignment_context_unavailable',
+      'This assignment task is no longer available or you cannot assign this learner. Return to your dashboard to choose a current task.',
+    );
+    return { ...member, requiredDefinition: row.definition_id };
+  }
+  async choices(token: string, client: string, definition?: string, task?: string) {
     return this.definitions.auth.db.transaction(async (sql) => {
       const actor = await this.definitions.author(sql, token, client);
+      const learner = task ? await this.taskMember(sql, actor, client, task) : null;
+      requireCondition(
+        !learner?.requiredDefinition || !definition || definition === learner.requiredDefinition,
+        422,
+        'assignment_requirement_mismatch',
+        'This task requires a different assessment revision. Reopen it from your dashboard.',
+      );
+      definition = learner?.requiredDefinition ?? definition;
+      if (!definition) {
+        requireCondition(
+          learner,
+          422,
+          'assignment_context_required',
+          'Choose an assessment or a current dashboard task.',
+        );
+        const definitions = (
+          await sql.query<{ id: string; title: string; revision: number }>(
+            `SELECT id,title,revision FROM assessment_definitions WHERE organisation_id=$1
+           AND environment=$2 AND status='published' ORDER BY title,revision DESC,id`,
+            [client, actor.environment],
+          )
+        ).rows;
+        return {
+          definition: null,
+          definitions,
+          members: [{ id: learner.id, name: learner.member_name, title: learner.title }],
+          teams: [],
+          rules: [],
+        };
+      }
       const published = await this.published(sql, actor, client, definition);
       const candidates = (
         await sql.query<{ id: string; name: string }>(
@@ -138,18 +213,35 @@ export class AssessmentAssignments {
             ...team,
             eligibleCount: (await this.eligible(sql, actor, client, team.id)).length,
           });
-      const members = (await this.eligible(sql, actor, client)).map((row) => ({
-        id: row.id,
-        name: row.member_name,
-        title: row.title,
-      }));
+      const members = (learner ? [learner] : await this.eligible(sql, actor, client)).map(
+        (row) => ({
+          id: row.id,
+          name: row.member_name,
+          title: row.title,
+        }),
+      );
       const rules = (
         await sql.query(
           'SELECT id,group_id,active,version,result,checked_at FROM assessment_team_rules WHERE organisation_id=$1 AND environment=$2 AND definition_id=$3 AND actor_id=$4 ORDER BY created_at,id',
           [client, actor.environment, definition, actor.id],
         )
       ).rows;
-      return { definition: published, members, teams, rules };
+      const existingAssignment = learner
+        ? ((
+            await sql.query<{ id: string; status: string }>(
+              'SELECT id,status FROM assessment_assignments WHERE organisation_id=$1 AND environment=$2 AND enrolment_id=$3 AND definition_id=$4',
+              [client, actor.environment, learner.id, definition],
+            )
+          ).rows[0] ?? null)
+        : null;
+      return {
+        definition: published,
+        members,
+        teams,
+        rules,
+        requirementPinned: Boolean(learner?.requiredDefinition),
+        existingAssignment,
+      };
     });
   }
   async assignIn(
@@ -202,15 +294,48 @@ export class AssessmentAssignments {
     definition: string,
     mode: 'member' | 'team',
     target: string,
+    task?: string,
   ) {
     return this.definitions.auth.db.transaction(async (sql) => {
       await sql.query('SELECT id FROM organisations WHERE id=$1 FOR UPDATE', [client]);
       const actor = await this.definitions.author(sql, token, client, csrf);
+      if (task) {
+        const learner = await this.taskMember(sql, actor, client, task);
+        requireCondition(
+          !learner.requiredDefinition || definition === learner.requiredDefinition,
+          422,
+          'assignment_requirement_mismatch',
+          'This task requires a different assessment revision. Reopen it from your dashboard.',
+        );
+        requireCondition(
+          mode === 'member' && target === learner.id,
+          422,
+          'assignment_context_mismatch',
+          'This task is for a different learner. Return to your dashboard and reopen the task.',
+        );
+      }
       await this.published(sql, actor, client, definition);
       if (mode === 'member') {
         const row = await this.enrolments.record(sql, actor, client, target, 'manage');
         await sql.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [row.member_id]);
-        return { id: await this.assignIn(sql, actor, client, definition, row), mode };
+        const id = await this.assignIn(sql, actor, client, definition, row);
+        if (task) {
+          // Only an explicit confirmed submission may identify an unspecified requirement.
+          const identified = await sql.query(
+            `UPDATE coordinator_work_items SET definition_id=$1
+            WHERE id=$2 AND organisation_id=$3 AND environment=$4 AND definition_id IS NULL RETURNING id`,
+            [definition, task, client, actor.environment],
+          );
+          if (identified.rowCount)
+            await this.definitions.audit(
+              sql,
+              actor,
+              client,
+              'assessment.requirement_identified',
+              task,
+            );
+        }
+        return { id, mode };
       }
       requireCondition(
         mode === 'team' &&

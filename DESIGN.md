@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Assessments directory
+
+`/assessments` uses Coordinator Figma frame `6973:506`: title/subtitle with author-only Build action, definitions card, assignment search/status toolbar and illustrated empty state. Use shared components and palette tokens, local 16px action arrows, 18px toolbar icons, 24px empty icon and 6px status dots. Real revision totals replace the example label. Preserve appeal routing and existing destinations. Tables become labelled mobile cards; filters stack below 640px. Show pagination only when needed. Evidence: `docs/implementation/ASSESSMENTS_FIGMA_QA.md`.
+
 ## Assessment proposal modals — Designer/Frontend handoff
 
 The owner requested modal workflows on `feat/ai-import-assessment-generation`. Designer and Frontend agreed before implementation: replace the inline source panels with equal secondary **Import questions** / **Generate questions** entry buttons. Reuse `ui/dialog.tsx` through `assessment-builder/proposal-dialogs.tsx`; React owns only dialog chrome, while persistent imperative source controllers retain requests, previews and selections. Keep the island inside the builder authority/data lifetime, not a body portal. Host detachment closes dialogs without reopening on reattachment.
@@ -74,6 +78,8 @@ Shared controls live in `components/ui/`: Button (primary, secondary, ghost, dan
 At 800px and below, use 16px form controls and the reference 24px headings. On coarse pointers controls have a 44px minimum hit target. Headers, tabs and actions wrap; flex/grid children use min-width: 0; long labels wrap. Existing mobile navigation clearance and safe-area padding remain. Components are opt-in during migration so unverified routes do not receive accidental restyling.
 
 ## Shared application shell and account pages
+
+Shared shell links and buttons use a 44px minimum hit area on every pointer type, derived from the 40px and 4px spacing tokens. Icons retain their visual sizes. Sidebar sections do not shrink on short screens; vertical scrolling and focus-outline clearance remain available. Shell target sizing does not apply to route content controls. Only the workspace-menu and personal-settings dialogs carry the explicit shellDialog ownership class; route dialogs retain their own control sizing and scroll padding.
 
 `ApplicationShell` generalizes the reference shell for platform and learning workspaces. Preserve the existing navigation destinations, role predicates, client selection and account controls. Platform navigation keeps its five-item mobile bar; the longer existing learning navigation uses a labeled native menu dialog. The active page comes from the existing URL. The legacy authenticated branch stays only for routes awaiting bounded migration.
 

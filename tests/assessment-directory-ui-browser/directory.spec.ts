@@ -149,6 +149,55 @@ test('shared assessment directory preserves author permissions and independent a
     saveToken: crypto.randomUUID(),
     content: { ...content, title: 'Unpublished directory draft' },
   });
+  // Compare the requested empty-assignment frame in the built-in Dark theme.
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Edit draft', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await a11y();
+  await screenshot('figma-empty-dark-desktop');
+  const assetGeometry = await page
+    .locator('main span[aria-hidden="true"]')
+    .evaluateAll((elements) =>
+      elements.flatMap((element) => {
+        const candidates = [element, ...element.querySelectorAll('span')];
+        return candidates.flatMap((node) => {
+          const css = getComputedStyle(node);
+          return css.maskImage.includes('/images/assessments/')
+            ? [{ mask: css.maskImage, width: css.width, height: css.height }]
+            : [];
+        });
+      }),
+    );
+  for (const [asset, size] of [
+    ['arrow', '16px'],
+    ['search', '18px'],
+    ['filter', '18px'],
+    ['checklist', '24px'],
+    ['dot-info', '6px'],
+    ['dot-success', '6px'],
+  ]) {
+    expect(
+      assetGeometry.some(
+        (item) =>
+          item.mask.includes('/' + asset + '.svg') && item.width === size && item.height === size,
+      ),
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await a11y();
+  await screenshot('figma-empty-dark-mobile');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Use client default', exact: true }).click();
   const assignment = await post('/assessments/assignments', {
     clientId: client,
     definition: published.id,
@@ -180,6 +229,57 @@ test('shared assessment directory preserves author permissions and independent a
   await screenshot('directory-desktop');
   await page.setViewportSize({ width: 390, height: 900 });
   await screenshot('directory-mobile');
+  const search = page.getByRole('searchbox', { name: 'Search assessments', exact: true });
+  const statusFilter = page.getByRole('combobox', { name: 'Assessment status', exact: true });
+  await search.fill('  DIRECTORY EVIDENCE  ');
+  await expect
+    .poll(async () =>
+      (
+        await page.request.get(
+          '/api/assessments/assignments?' +
+            new URLSearchParams({
+              clientId: client,
+              search: 'DIRECTORY EVIDENCE',
+              status: 'assigned',
+            }),
+        )
+      )
+        .json()
+        .then((value) => value.total),
+    )
+    .toBe(1);
+  await statusFilter.selectOption('approved');
+  await expect(assignmentsTable).toContainText('No matching assessments');
+  await expect(definitionsTable).toContainText(content.title);
+  await a11y();
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(search).toHaveValue('');
+  await expect(statusFilter).toHaveValue('');
+  await expect(
+    assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }),
+  ).toBeVisible();
+  await search.fill('no matching title');
+  await expect(assignmentsTable).toContainText('No matching assessments');
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(
+    assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }),
+  ).toBeVisible();
+  expect(
+    (
+      await page.request.get(
+        '/api/assessments/assignments?' +
+          new URLSearchParams({ clientId: client, status: 'invalid' }),
+      )
+    ).status(),
+  ).toBe(422);
+  expect(
+    (
+      await page.request.get(
+        '/api/assessments/assignments?' +
+          new URLSearchParams({ clientId: client, search: 'x'.repeat(201) }),
+      )
+    ).status(),
+  ).toBe(422);
   await login('demo.1.3@example.invalid');
   await page.goto('/assessments');
   await expect(definitionsTable).toHaveCount(0);
@@ -461,6 +561,8 @@ test('shared assessment directory preserves author permissions and independent a
   await page.getByRole('button', { name: 'Previous revisions', exact: true }).click();
   await expect(definitionPages).toContainText('Page 1');
   await expect(assignmentPages).toContainText('Page 2');
+  await statusFilter.selectOption('review_pending');
+  await expect(assignmentPages).toContainText('Page 1');
   for (const width of [320, 390, 800, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await a11y();

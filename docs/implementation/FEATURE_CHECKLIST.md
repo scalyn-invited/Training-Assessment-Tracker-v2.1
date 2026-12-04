@@ -1,5 +1,43 @@
 # V2.1 migration checklist
 
+## Task-assignment lost-response replay - 4 December 2026
+
+Task validation preserves authorized access to fulfilled but uncompleted requirements so the same learner/revision submission reaches existing idempotent assignment logic. Options refresh exposes the existing assignment; dashboard reconciliation stays unchanged. Completed tasks, ineligible learners, wrong clients/roles and mismatched targets/revisions remain rejected. Focused assignment/attention suites: 15 passed, including duplicate assignment/audit/notification prevention. Typechecks and diff checks passed. Isolated Coordinator browser scenario passed (1.5 minutes), with a real committed POST whose response is deliberately dropped, successful retry and refresh without duplicate creation. Windows teardown required interruption after successful assertions. No fresh PostgreSQL concurrency qualification or remote CI claimed for this follow-up. Contract: ASSIGNMENT_TASK_CONTEXT.md.
+
+## Shell dialog scope review fix - 4 December 2026
+
+Restricted 44px dialog target sizing and scroll padding to the explicit shellDialog class on workspace-menu and personal-settings dialogs. Route-owned dialogs retain their own sizing. Added a browser regression comparing route-dialog control minimums outside and inside the shell, plus the shell close-control minimum. Typechecks, diff checks and the isolated overview browser scenario passed (48.9 seconds); Windows teardown required interruption after success. Remote CI is checked on the updated PR head.
+
+## Shared shell interactive targets - 4 December 2026
+
+Shell navigation, account controls, workspace/menu actions and shell dialog controls now have a 44px minimum hit area on mouse and touch, derived from existing spacing tokens. Icons remain unchanged. Sidebar children no longer shrink on short screens; vertical scrolling and focus styles are preserved. Coordinator browser coverage measures targets at 1440x900, 1024x600, 390x844, 768x1024, 320x568 and 740x360, including menu Escape/focus return and horizontal overflow. Server/web typechecks passed. Platform/learning overview scenario passed; Coordinator scenario passed on rerun (1.4 minutes). An initial concurrent Coordinator run failed without a retained diagnostic; the isolated rerun passed without application changes. Both successful runners required interruption during Windows teardown. Desktop/mobile screenshots inspected. No backend changes, push, deployment or human acceptance claimed.
+
+## Coordinator upcoming-task empty state - 4 December 2026
+
+Successful empty results now explain that no upcoming deadlines exist in accessible records for assigned learners, include View learning plans at the existing /enrolments route, and distinguish overdue work in the attention section. The query includes all outstanding non-overdue tasks with no future cutoff; the separate due metric uses seven days. Existing loading status, API error with Try again, permission-denial message and server scope checks remain unchanged. Added browser assertions for empty results alongside overdue work, authorized plan navigation, loading, 403 denial and 503 retry recovery. Server/web typechecks and diff checks passed. The isolated browser scenario reported success (1 test, 2.2 minutes), including the new state assertions and existing responsive/accessibility checks. Windows teardown stalled after success and required interruption; a clean runner exit and new PostgreSQL qualification are not claimed. No backend or permission changes.
+
+## Coordinator Quick links duplicate removed - 4 December 2026
+
+Removed the duplicate Assign assessments shortcut. Assessments retains the overview destination; the existing chooser requires learner-task context, and other assignment routes require a selected definition. Learner-specific attention links and assignment confirmation, client scope and server permissions are unchanged. No new workflow or automatic assignment introduced. Server/web typechecks and diff checks passed; browser verification was not rerun for this single-link removal.
+
+## Coordinator overdue task presentation - locally verified, 4 December 2026
+
+Outstanding overdue rows now show explicit Overdue text in the shared warning badge with an unambiguous date and enrolment timezone. Dashboard, roster and counts share deadline logic; timed deadlines retain their exact instant, and explicit date-only deadlines remain current through their local due date. Completed and fulfilled tasks stay excluded. Focused suites: 37 passed; browser scenario, typechecks, production web build and diff checks passed. Evidence and Windows teardown limitation: COORDINATOR_OVERDUE_TASKS.md. Migration 0041 was tested in isolated QA only; owner migration/API restart remains outstanding. No push, deployment or human acceptance claimed.
+
+## Assessment attention reconciliation - locally verified, 4 December 2026
+
+Assignment work items can now identify an exact required assessment revision. Matching assignments satisfy only that assignment action, across all review statuses; other assessments, revisions and enrolments remain outstanding. Unspecified legacy tasks say Review requirement with an explicit reason and separate count. Rows identify learner, requirement/assessment, revision where known, member record and reason; dashboard and roster share reconciliation. Explicit confirmation can identify an unknown requirement against an existing approved assignment without creating a duplicate. Domain regression and focused tests, typechecks, web build and browser evidence are recorded in ASSESSMENT_ATTENTION_RECONCILIATION.md. Migration 0040 was tested in isolated QA only; owner database/API migration and restart remain outstanding. No push, deployment, PostgreSQL concurrency qualification or human acceptance claimed.
+
+## Coordinator learner assignment action - locally verified, 4 December 2026
+
+Dashboard assignment tasks now retain the server-resolved learner through a published-assessment chooser and explicit confirmation. Server checks retain task freshness, client/environment scope and existing assignment authority. GET never assigns; invalid or stale links offer recovery. Domain tests: 17 passed; coordinator and existing assignment browser scenarios passed assertions (Windows teardown interrupted). Typechecks, web build and diff checks passed. Contract, screenshots and limits: ASSIGNMENT_TASK_CONTEXT.md. No push, deployment or human acceptance claimed.
+
+## Assessments directory Figma update — locally verified, 4 December 2026
+
+`/assessments` follows Coordinator frame `6973:506`: header/Build action, real definitions with status pills and action links, assignment title search/status filtering and illustrated empty state. Optional API filters apply after existing access checks and before pagination; existing author, learner and independent appeal authority remain. Mobile uses labelled cards; six local Figma assets retain their source dimensions.
+
+Affected domain tests: 20 passed; typechecks and final isolated web build passed. Expanded isolated browser scenario reported passed (1.5 minutes), covering filters, invalid requests, role/appeal boundaries, page reset, retry, themes, 320–1440px overflow/axe and asset geometry. Desktop/mobile screenshots inspected. Windows runner teardown stalled after success and required interruption; clean runner exit is not claimed. Evidence and contract: `ASSESSMENTS_FIGMA_QA.md`. No push/deployment, fresh PostgreSQL qualification or deferred human acceptance claimed.
+
 ## AI/import assessment generation — partial: JSON question import locally verified
 
 Modal UI follow-up: Designer/Frontend agreed keep-on-close handoff; two Questions entry buttons reuse shared React Dialog with persistent imperative hosts. Separate question/answer preview and rubric confirmation, explicit discard guards, synthetic-only generation disclosure, existing request/permission/limit protections and lost-response-completed-receipt recovery retained. Import/topic/builder browser journeys pass; modal component, responsive/keyboard/axe, typecheck/build and 44 contract/domain tests pass. Evidence, screenshots, changed files and limits: `ASSESSMENT_JSON_IMPORT.md` / `ASSESSMENT_TOPIC_GENERATION.md`. Frontend-only; pre-existing uncommitted backend work preserved. Review and overall acceptance pending; no commit/push/deployment authorized or performed.

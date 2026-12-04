@@ -202,6 +202,31 @@ test('Overview design uses live scoped data, preserves access, and works on desk
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Personal settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Personal settings', exact: true });
+  await expect(settings).toBeVisible();
+  expect(
+    (await settings.getByRole('button', { name: 'Close', exact: true }).boundingBox())!.height,
+  ).toBeGreaterThanOrEqual(44);
+  // A route-owned dialog must retain its own control sizing inside the shell.
+  const dialogTargets = await page.evaluate(() => {
+    const probe = document.createElement('dialog');
+    probe.open = true;
+    const button = document.createElement('button');
+    button.textContent = 'Route dialog sizing probe';
+    probe.append(button);
+    function size() {
+      const css = getComputedStyle(button);
+      return { minWidth: css.minWidth, minHeight: css.minHeight };
+    }
+    try {
+      document.body.append(probe);
+      const baseline = size();
+      document.querySelector('main')!.append(probe);
+      return { baseline, insideRoute: size() };
+    } finally {
+      probe.remove();
+    }
+  });
+  expect(dialogTargets.insideRoute).toEqual(dialogTargets.baseline);
   await expect(settings.getByRole('link', { name: 'Account security', exact: true })).toBeVisible();
   await expect(settings.getByRole('link', { name: 'Global admins', exact: true })).toBeVisible();
   await settings.getByRole('button', { name: 'Close', exact: true }).focus();
@@ -285,7 +310,10 @@ test('Overview design uses live scoped data, preserves access, and works on desk
     await touchContext.close();
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('complementary').getByRole('button', { name: /^(Workspace|Client) / }).click();
+  await page
+    .getByRole('complementary')
+    .getByRole('button', { name: /^(Workspace|Client) / })
+    .click();
   await page.getByRole('link', { name: 'Choose your client' }).click();
   await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
