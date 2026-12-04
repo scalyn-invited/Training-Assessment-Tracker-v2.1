@@ -73,7 +73,7 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
   // A dashboard task has a learner but no definition: opening it must only read options.
   const assignmentLink = page
-    .getByRole('link', { name: /Assign assessment.*Demo Member 1\.3/ })
+    .getByRole('link', { name: /Review requirement.*Demo Member 1\.3/ })
     .first();
   const taskUrl = (await assignmentLink.getAttribute('href'))!;
   expect(taskUrl).toContain('/assessments/assign?');
@@ -151,9 +151,15 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   expect(await getAssignments()).toBe(beforeAssignments + 1);
   const staleDb = new Database('postgresql://postgres:postgres@127.0.0.1:55458/postgres');
   try {
-    await staleDb.pool.query('UPDATE coordinator_work_items SET completed_at=now() WHERE id=$1', [
-      taskId,
-    ]);
+    // No manual completion: the explicit selection bound the task, and its matching assignment satisfies it.
+    expect(
+      (
+        await staleDb.pool.query(
+          'SELECT definition_id,completed_at FROM coordinator_work_items WHERE id=$1',
+          [taskId],
+        )
+      ).rows[0],
+    ).toMatchObject({ definition_id: definition.id, completed_at: null });
   } finally {
     await staleDb.close();
   }
@@ -165,6 +171,102 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await page.goto('/assessments/assign?task=' + taskId + '&clientId=' + crypto.randomUUID());
   await expect(page.getByText(/belongs to a different client/)).toBeVisible();
   await page.getByRole('link', { name: 'Return to dashboard' }).click();
+  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
+  const separateDefinition = crypto.randomUUID(),
+    separateTask = crypto.randomUUID(),
+    fulfilledTask = crypto.randomUUID(),
+    unspecifiedTask = crypto.randomUUID();
+  const requirementsDb = new Database('postgresql://postgres:postgres@127.0.0.1:55458/postgres');
+  try {
+    // Synthetic state fixture: an approved result and an explicitly different requirement.
+    await requirementsDb.pool.query(
+      "UPDATE assessment_assignments SET status='approved' WHERE definition_id=$1",
+      [definition.id],
+    );
+    await requirementsDb.pool.query(
+      `INSERT INTO assessment_definitions(id,organisation_id,environment,family_id,revision,actor_id,title,status,questions,rubric,answer_key)
+      SELECT $1,organisation_id,environment,$1,1,actor_id,'Separate safety requirement','published',questions,rubric,answer_key FROM assessment_definitions WHERE id=$2`,
+      [separateDefinition, definition.id],
+    );
+    for (const [id, required] of [
+      [fulfilledTask, definition.id],
+      [separateTask, separateDefinition],
+    ]) {
+      await requirementsDb.pool.query(
+        `INSERT INTO coordinator_work_items(id,organisation_id,environment,enrolment_id,kind,due_at,definition_id)
+        SELECT $1,organisation_id,environment,enrolment_id,'assign_assessment',now()-interval '1 day',$2 FROM coordinator_work_items WHERE id=$3`,
+        [id, required, taskId],
+      );
+    }
+    await requirementsDb.pool.query(
+      `INSERT INTO coordinator_work_items(id,organisation_id,environment,enrolment_id,kind,due_at)
+      SELECT $1,organisation_id,environment,enrolment_id,'assign_assessment',now()-interval '1 day' FROM coordinator_work_items WHERE id=$2`,
+      [unspecifiedTask, taskId],
+    );
+  } finally {
+    await requirementsDb.close();
+  }
+  await page.reload();
+  await page.locator(`a[href*="task=${unspecifiedTask}"]`).click();
+  await page.getByLabel('Published assessment').selectOption(definition.id);
+  await expect(page.getByText(/This exact revision is already assigned/)).toContainText('approved');
+  expect(await getAssignments()).toBe(beforeAssignments + 1);
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Confirm requirement', exact: true }).click();
+  await expect(
+    page.getByText(
+      'Requirement matched to the existing assignment. No new assignment was created.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  expect(await getAssignments()).toBe(beforeAssignments + 1);
+  await page.getByRole('link', { name: 'Return to dashboard' }).click();
+  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
+  await expect(page.locator(`a[href*="task=${unspecifiedTask}"]`)).toHaveCount(0);
+  const separateLink = page.getByRole('link', {
+    name: /Assign assessment.*Demo Member 1\.3.*Separate safety requirement/,
+  });
+  await expect(separateLink).toBeVisible();
+  await expect(separateLink).toContainText('Revision 1');
+  await expect(separateLink).toContainText(
+    'No assignment exists for this required assessment revision',
+  );
+  await expect(page.locator(`a[href*="task=${fulfilledTask}"]`)).toHaveCount(0);
+  await expect(page.locator(`a[href*="task=${taskId}"]`)).toHaveCount(0);
+  const overview = await (
+    await page.request.get('/api/enrolments/coordinator-overview?clientId=' + org)
+  ).json();
+  expect(overview.waiting).toBe(1);
+  expect(overview.waiting).toBe(
+    [...overview.attention, ...overview.upcoming].filter(
+      (t: { kind: string }) => t.kind === 'assign_assessment',
+    ).length,
+  );
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    expect(
+      (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
+    ).toEqual([]);
+    await page.screenshot({
+      path: `output/playwright/coordinator-overview/requirements-${width}.png`,
+      fullPage: true,
+    });
+  }
+  await separateLink.click();
+  await expect(page.getByText('Selected assessment:', { exact: false })).toContainText(
+    'Separate safety requirement',
+  );
+  await expect(page.getByRole('button', { name: 'Choose a different assessment' })).toHaveCount(0);
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Assign assessment', exact: true }).click();
+  await expect(
+    page.getByText('Assessment assigned to the selected member record.', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Return to dashboard' }).click();
+  await expect(page.locator(`a[href*="task=${separateTask}"]`)).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
   await page
     .getByRole('button', { name: /^Theme(?: |$)/ })

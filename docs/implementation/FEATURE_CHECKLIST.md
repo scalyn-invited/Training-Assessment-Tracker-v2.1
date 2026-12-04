@@ -1,5 +1,10 @@
 # V2.1 migration checklist
 
+## Assessment attention reconciliation - locally verified, 4 December 2026
+
+Assignment work items can now identify an exact required assessment revision. Matching assignments satisfy only that assignment action, across all review statuses; other assessments, revisions and enrolments remain outstanding. Unspecified legacy tasks say Review requirement with an explicit reason and separate count. Rows identify learner, requirement/assessment, revision where known, member record and reason; dashboard and roster share reconciliation. Explicit confirmation can identify an unknown requirement against an existing approved assignment without creating a duplicate. Domain regression and focused tests, typechecks, web build and browser evidence are recorded in ASSESSMENT_ATTENTION_RECONCILIATION.md. Migration 0040 was tested in isolated QA only; owner database/API migration and restart remain outstanding. No push, deployment, PostgreSQL concurrency qualification or human acceptance claimed.
+
+
 ## Coordinator learner assignment action - locally verified, 4 December 2026
 
 Dashboard assignment tasks now retain the server-resolved learner through a published-assessment chooser and explicit confirmation. Server checks retain task freshness, client/environment scope and existing assignment authority. GET never assigns; invalid or stale links offer recovery. Domain tests: 17 passed; coordinator and existing assignment browser scenarios passed assertions (Windows teardown interrupted). Typechecks, web build and diff checks passed. Contract, screenshots and limits: ASSIGNMENT_TASK_CONTEXT.md. No push, deployment or human acceptance claimed.

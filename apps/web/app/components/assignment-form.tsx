@@ -18,6 +18,8 @@ type Rule = {
 type Data = {
   definition: { id: string; title: string; revision: number } | null;
   definitions?: { id: string; title: string; revision: number }[];
+  requirementPinned?: boolean;
+  existingAssignment?: { id: string; status: string } | null;
   members: { id: string; name: string; title: string }[];
   teams: { id: string; name: string; eligibleCount: number }[];
   rules: Rule[];
@@ -147,20 +149,22 @@ export function AssignmentForm({
       await api('/assessments/assignments', {
         csrf: context.csrf,
         clientId: client,
-        definition,
+        definition: data.definition.id,
         mode,
         target,
         confirmed,
         ...(task ? { task } : {}),
       });
       setMessage(
-        mode === 'team'
-          ? 'Team assignment rule is active. Existing work is preserved.'
-          : 'Assessment assigned to the selected member record.',
+        taskFlow && data.existingAssignment
+          ? 'Requirement matched to the existing assignment. No new assignment was created.'
+          : mode === 'team'
+            ? 'Team assignment rule is active. Existing work is preserved.'
+            : 'Assessment assigned to the selected member record.',
       );
       setConfirmed(false);
       setSavedSelection(selection);
-      await refresh();
+      if (!taskFlow) await refresh();
     } catch (e) {
       setFailure((e as Error).message);
     } finally {
@@ -235,7 +239,12 @@ export function AssignmentForm({
                 </Button>
               </div>
             )}
-            {!data || invalidContext ? (
+            {taskFlow && message ? (
+              <p>
+                The assignment action is fulfilled. Return to your dashboard to review the remaining
+                requirements.
+              </p>
+            ) : !data || invalidContext ? (
               failure ? (
                 <Button variant="secondary" onClick={() => setRetry((r) => r + 1)}>
                   Retry assignment options
@@ -248,7 +257,9 @@ export function AssignmentForm({
                 <h2>Choose an assessment for {data.members[0]?.name}</h2>
                 <p>Member record: {data.members[0]?.title}</p>
                 <p>
-                  This task requires an assessment assignment. No assessment has been specified yet.
+                  This requirement does not specify an assessment. Choose the intended revision to
+                  check whether it is already assigned. Existing results alone do not identify the
+                  requirement.
                 </p>
                 {data.definitions?.length ? (
                   <>
@@ -292,9 +303,11 @@ export function AssignmentForm({
                           <strong>Learner: {data.members[0]?.name}</strong> ·{' '}
                           {data.members[0]?.title}
                         </p>
-                        <Button variant="secondary" onClick={() => setDefinition('')}>
-                          Choose a different assessment
-                        </Button>
+                        {!data.requirementPinned && (
+                          <Button variant="secondary" onClick={() => setDefinition('')}>
+                            Choose a different assessment
+                          </Button>
+                        )}
                       </>
                     )}
                     {!taskFlow && (
@@ -372,6 +385,13 @@ export function AssignmentForm({
                         will not change this rule or existing assignments.
                       </p>
                     )}
+                    {taskFlow && data.existingAssignment && (
+                      <p>
+                        This exact revision is already assigned (status:{' '}
+                        {data.existingAssignment.status}). Confirm the requirement to resolve this
+                        reminder without creating another assignment.
+                      </p>
+                    )}
                     <label className={styles.confirmation}>
                       <Input
                         type="checkbox"
@@ -379,15 +399,20 @@ export function AssignmentForm({
                         onChange={(e) => setConfirmed(e.target.checked)}
                         required
                       />
-                      I confirm assignment of revision {data.definition.revision} to the selected
-                      recipient.{!taskFlow && ' For a team, this includes future eligible members.'}
+                      {taskFlow
+                        ? `I confirm revision ${data.definition.revision} is the requirement for this learner${data.existingAssignment ? '.' : ' and should be assigned.'}`
+                        : `I confirm assignment of revision ${data.definition.revision} to the selected recipient. For a team, this includes future eligible members.`}
                     </label>
                     <Button
                       type="submit"
                       variant="primary"
                       disabled={Boolean(busy) || refreshing || !target}
                     >
-                      {busy === 'assign' ? 'Assigning…' : 'Assign assessment'}
+                      {busy === 'assign'
+                        ? 'Assigning…'
+                        : taskFlow && data.existingAssignment
+                          ? 'Confirm requirement'
+                          : 'Assign assessment'}
                     </Button>
                   </fieldset>
                 </form>

@@ -54,7 +54,9 @@ function taskName(p?: Plan) {
   return p?.task
     ? p.task.kind === 'assign_assessment'
       ? 'Assign assessment'
-      : 'Check evidence'
+      : p.task.kind === 'review_requirement'
+        ? 'Review requirement'
+        : 'Check evidence'
     : p?.restricted
       ? 'Restricted'
       : 'No recorded task';

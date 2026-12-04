@@ -13,9 +13,20 @@ const metrics = [
   ['needing', 'Learners needing attention', 'Warning'],
   ['due', 'Tasks due this week', 'CalendarToday'],
 ] as const;
-type Task = { id: string; kind: string; name: string; due_at: string; enrolment: string };
+type Task = {
+  id: string;
+  kind: string;
+  name: string;
+  due_at: string;
+  enrolment: string;
+  assessment_title: string | null;
+  revision: number | null;
+  plan_title: string;
+  reason: string;
+};
 type Overview = Record<(typeof metrics)[number][0], number> & {
   exampleData: boolean;
+  unresolved: number;
   attention: Task[];
   upcoming: Task[];
   activity: { id: string; name: string; date: string }[];
@@ -63,7 +74,7 @@ function TaskRows({
         className={styles.row}
         key={t.id}
         href={
-          t.kind === 'assign_assessment'
+          t.kind === 'assign_assessment' || t.kind === 'review_requirement'
             ? '/assessments/assign?' + new URLSearchParams({ task: t.id, clientId: client })
             : '/enrolments/' + t.enrolment
         }
@@ -75,7 +86,21 @@ function TaskRows({
           />
         </span>
         <span>
-          {t.kind === 'assign_assessment' ? 'Assign assessment' : 'Check evidence'} · {t.name}
+          {t.kind === 'assign_assessment'
+            ? 'Assign assessment'
+            : t.kind === 'review_requirement'
+              ? 'Review requirement'
+              : 'Check evidence'}{' '}
+          · {t.name}
+          <small>
+            {t.assessment_title
+              ? `${t.assessment_title} · Revision ${t.revision}`
+              : t.kind === 'review_requirement'
+                ? 'Assessment requirement · ' + t.plan_title
+                : 'Evidence review · ' + t.plan_title}
+          </small>
+          {t.assessment_title && <small>Member record: {t.plan_title}</small>}
+          <small>{t.reason}</small>
           <small>Due {new Date(t.due_at).toLocaleDateString()}</small>
         </span>
         <span>{t.kind === 'assign_assessment' ? 'Assign' : 'Open'} →</span>
@@ -145,6 +170,13 @@ export function CoordinatorOverview({ client }: { client: { id: string; name: st
             </Panel>
           ))}
         </div>
+      )}
+      {data && data.unresolved > 0 && (
+        <p>
+          {data.unresolved} assessment{' '}
+          {data.unresolved === 1 ? 'requirement needs' : 'requirements need'} clarification. These
+          are listed as Review requirement and excluded from assessments waiting to be assigned.
+        </p>
       )}
       <div className={styles.columns}>
         {data && (

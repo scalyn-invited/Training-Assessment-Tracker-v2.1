@@ -140,7 +140,8 @@ it('combines sensitive grants with primary and historical team authority for man
     [randomUUID(), client, allocation, actor.id, reason],
   );
   expect(await enrolments.coordinatorOverview(coordinator.token, client)).toMatchObject({
-    waiting: 1,
+    waiting: 0,
+    unresolved: 1,
     needing: 1,
     due: 1,
     attention: [{ enrolment: record }],
