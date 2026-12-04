@@ -40,7 +40,6 @@ const links = [
   ['Learning plans', 'Plans for your Learners', '/enrolments', 'MenuBook1'],
   ['Assessments', 'Assessments in your scope', '/assessments', 'Checklist1'],
   ['Assessment builder', 'Create or edit assessments', '/assessments/definitions/new', 'Add'],
-  ['Assign assessments', 'Choose an assessment to assign', '/assessments', 'PersonAdd'],
   ['Progress and evidence', 'Private details need sensitive access', '', 'UploadFile'],
   ['Updates', 'Messages and changes', '/notifications', 'Notifications1'],
 ];

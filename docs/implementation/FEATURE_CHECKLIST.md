@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Coordinator Quick links duplicate removed - 4 December 2026
+
+Removed the duplicate Assign assessments shortcut. Assessments retains the overview destination; the existing chooser requires learner-task context, and other assignment routes require a selected definition. Learner-specific attention links and assignment confirmation, client scope and server permissions are unchanged. No new workflow or automatic assignment introduced. Server/web typechecks and diff checks passed; browser verification was not rerun for this single-link removal.
+
 ## Coordinator overdue task presentation - locally verified, 4 December 2026
 
 Outstanding overdue rows now show explicit Overdue text in the shared warning badge with an unambiguous date and enrolment timezone. Dashboard, roster and counts share deadline logic; timed deadlines retain their exact instant, and explicit date-only deadlines remain current through their local due date. Completed and fulfilled tasks stay excluded. Focused suites: 37 passed; browser scenario, typechecks, production web build and diff checks passed. Evidence and Windows teardown limitation: COORDINATOR_OVERDUE_TASKS.md. Migration 0041 was tested in isolated QA only; owner migration/API restart remains outstanding. No push, deployment or human acceptance claimed.
