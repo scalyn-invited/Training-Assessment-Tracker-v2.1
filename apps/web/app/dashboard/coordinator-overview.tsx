@@ -48,13 +48,25 @@ function Section({
     </Panel>
   );
 }
-function TaskRows({ tasks, overdue = false }: { tasks: Task[]; overdue?: boolean }) {
+function TaskRows({
+  tasks,
+  client,
+  overdue = false,
+}: {
+  tasks: Task[];
+  client: string;
+  overdue?: boolean;
+}) {
   return tasks.length ? (
     tasks.map((t) => (
       <Link
         className={styles.row}
         key={t.id}
-        href={t.kind === 'assign_assessment' ? '/assessments' : '/enrolments/' + t.enrolment}
+        href={
+          t.kind === 'assign_assessment'
+            ? '/assessments/assign?' + new URLSearchParams({ task: t.id, clientId: client })
+            : '/enrolments/' + t.enrolment
+        }
       >
         <span className={styles.icon}>
           <img
@@ -146,12 +158,12 @@ export function CoordinatorOverview({ client }: { client: { id: string; name: st
                   </Badge>
                 }
               >
-                <TaskRows tasks={data.attention} overdue />
+                <TaskRows tasks={data.attention} client={client.id} overdue />
               </Section>
             </div>
             <div className={styles.upcoming}>
               <Section title="Upcoming tasks and due dates">
-                <TaskRows tasks={data.upcoming} />
+                <TaskRows tasks={data.upcoming} client={client.id} />
               </Section>
             </div>
           </>

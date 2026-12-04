@@ -1,5 +1,10 @@
 # V2.1 migration checklist
 
+## Coordinator learner assignment action - locally verified, 4 December 2026
+
+Dashboard assignment tasks now retain the server-resolved learner through a published-assessment chooser and explicit confirmation. Server checks retain task freshness, client/environment scope and existing assignment authority. GET never assigns; invalid or stale links offer recovery. Domain tests: 17 passed; coordinator and existing assignment browser scenarios passed assertions (Windows teardown interrupted). Typechecks, web build and diff checks passed. Contract, screenshots and limits: ASSIGNMENT_TASK_CONTEXT.md. No push, deployment or human acceptance claimed.
+
+
 ## AI/import assessment generation — partial: JSON question import locally verified
 
 Modal UI follow-up: Designer/Frontend agreed keep-on-close handoff; two Questions entry buttons reuse shared React Dialog with persistent imperative hosts. Separate question/answer preview and rubric confirmation, explicit discard guards, synthetic-only generation disclosure, existing request/permission/limit protections and lost-response-completed-receipt recovery retained. Import/topic/builder browser journeys pass; modal component, responsive/keyboard/axe, typecheck/build and 44 contract/domain tests pass. Evidence, screenshots, changed files and limits: `ASSESSMENT_JSON_IMPORT.md` / `ASSESSMENT_TOPIC_GENERATION.md`. Frontend-only; pre-existing uncommitted backend work preserved. Review and overall acceptance pending; no commit/push/deployment authorized or performed.

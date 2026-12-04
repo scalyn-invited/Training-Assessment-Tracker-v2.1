@@ -112,9 +112,51 @@ export class AssessmentAssignments {
       };
     });
   }
-  async choices(token: string, client: string, definition: string) {
+  private async taskMember(sql: Sql, actor: AuthUser, client: string, task: string) {
+    const row = (
+      await sql.query<{ enrolment_id: string }>(
+        `SELECT enrolment_id FROM coordinator_work_items WHERE id=$1
+       AND organisation_id=$2 AND environment=$3 AND kind='assign_assessment'
+       AND completed_at IS NULL`,
+        [task, client, actor.environment],
+      )
+    ).rows[0];
+    const member =
+      row && (await this.eligible(sql, actor, client)).find((m) => m.id === row.enrolment_id);
+    requireCondition(
+      member,
+      404,
+      'assignment_context_unavailable',
+      'This assignment task is no longer available or you cannot assign this learner. Return to your dashboard to choose a current task.',
+    );
+    return member;
+  }
+  async choices(token: string, client: string, definition?: string, task?: string) {
     return this.definitions.auth.db.transaction(async (sql) => {
       const actor = await this.definitions.author(sql, token, client);
+      const learner = task ? await this.taskMember(sql, actor, client, task) : null;
+      if (!definition) {
+        requireCondition(
+          learner,
+          422,
+          'assignment_context_required',
+          'Choose an assessment or a current dashboard task.',
+        );
+        const definitions = (
+          await sql.query<{ id: string; title: string; revision: number }>(
+            `SELECT id,title,revision FROM assessment_definitions WHERE organisation_id=$1
+           AND environment=$2 AND status='published' ORDER BY title,revision DESC,id`,
+            [client, actor.environment],
+          )
+        ).rows;
+        return {
+          definition: null,
+          definitions,
+          members: [{ id: learner.id, name: learner.member_name, title: learner.title }],
+          teams: [],
+          rules: [],
+        };
+      }
       const published = await this.published(sql, actor, client, definition);
       const candidates = (
         await sql.query<{ id: string; name: string }>(
@@ -138,11 +180,13 @@ export class AssessmentAssignments {
             ...team,
             eligibleCount: (await this.eligible(sql, actor, client, team.id)).length,
           });
-      const members = (await this.eligible(sql, actor, client)).map((row) => ({
-        id: row.id,
-        name: row.member_name,
-        title: row.title,
-      }));
+      const members = (learner ? [learner] : await this.eligible(sql, actor, client)).map(
+        (row) => ({
+          id: row.id,
+          name: row.member_name,
+          title: row.title,
+        }),
+      );
       const rules = (
         await sql.query(
           'SELECT id,group_id,active,version,result,checked_at FROM assessment_team_rules WHERE organisation_id=$1 AND environment=$2 AND definition_id=$3 AND actor_id=$4 ORDER BY created_at,id',
@@ -202,10 +246,20 @@ export class AssessmentAssignments {
     definition: string,
     mode: 'member' | 'team',
     target: string,
+    task?: string,
   ) {
     return this.definitions.auth.db.transaction(async (sql) => {
       await sql.query('SELECT id FROM organisations WHERE id=$1 FOR UPDATE', [client]);
       const actor = await this.definitions.author(sql, token, client, csrf);
+      if (task) {
+        const learner = await this.taskMember(sql, actor, client, task);
+        requireCondition(
+          mode === 'member' && target === learner.id,
+          422,
+          'assignment_context_mismatch',
+          'This task is for a different learner. Return to your dashboard and reopen the task.',
+        );
+      }
       await this.published(sql, actor, client, definition);
       if (mode === 'member') {
         const row = await this.enrolments.record(sql, actor, client, target, 'manage');

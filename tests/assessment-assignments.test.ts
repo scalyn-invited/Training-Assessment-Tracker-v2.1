@@ -134,6 +134,106 @@ it('rejects unpublished revisions and missing independent sensitive authority', 
     [randomUUID(), client, allocation, actor.id, reason],
   );
 });
+it('preserves task learner context without assigning and rejects stale or unauthorised context', async () => {
+  const task = randomUUID();
+  await instance.db.pool.query(
+    `INSERT INTO coordinator_work_items(id,organisation_id,environment,enrolment_id,kind,due_at)
+    VALUES($1,$2,'test',$3,'assign_assessment',now())`,
+    [task, client, record],
+  );
+  const count = async () =>
+    (await instance.db.pool.query('SELECT id FROM assessment_assignments')).rowCount;
+  const before = await count();
+  await instance.db.pool.query(
+    'UPDATE client_sensitive_grants SET ends_at=now() WHERE organisation_id=$1',
+    [client],
+  );
+  await expect(
+    assignments.choices(coordinator.token, client, undefined, task),
+  ).rejects.toMatchObject({ status: 404 });
+  await expect(
+    assignments.create(
+      coordinator.token,
+      coordinator.csrf,
+      client,
+      definition,
+      'member',
+      record,
+      task,
+    ),
+  ).rejects.toMatchObject({ status: 404 });
+  await instance.db.pool.query(
+    'UPDATE client_sensitive_grants SET ends_at=NULL WHERE organisation_id=$1',
+    [client],
+  );
+  const chooser = await assignments.choices(coordinator.token, client, undefined, task);
+  expect(chooser).toMatchObject({
+    definition: null,
+    members: [{ id: record, name: 'Demo Member 1.3' }],
+  });
+  expect(chooser.definitions).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: definition })]),
+  );
+  expect((await assignments.choices(coordinator.token, client, definition, task)).members).toEqual(
+    chooser.members,
+  );
+  await expect(assignments.choices(member.token, client, undefined, task)).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(
+    assignments.choices(coordinator.token, other, undefined, task),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    assignments.choices(coordinator.token, client, undefined, randomUUID()),
+  ).rejects.toMatchObject({ status: 404 });
+  for (const [mode, target] of [
+    ['member', randomUUID()],
+    ['team', team],
+  ] as const) {
+    await expect(
+      assignments.create(
+        coordinator.token,
+        coordinator.csrf,
+        client,
+        definition,
+        mode,
+        target,
+        task,
+      ),
+    ).rejects.toMatchObject({ code: 'assignment_context_mismatch' });
+  }
+  await instance.db.pool.query(
+    "UPDATE coordinator_work_items SET kind='check_evidence' WHERE id=$1",
+    [task],
+  );
+  await expect(
+    assignments.choices(coordinator.token, client, definition, task),
+  ).rejects.toMatchObject({ status: 404 });
+  await instance.db.pool.query(
+    "UPDATE coordinator_work_items SET kind='assign_assessment', completed_at=now() WHERE id=$1",
+    [task],
+  );
+  await expect(
+    assignments.create(
+      coordinator.token,
+      coordinator.csrf,
+      client,
+      definition,
+      'member',
+      record,
+      task,
+    ),
+  ).rejects.toMatchObject({ status: 404 });
+  await instance.db.pool.query('UPDATE coordinator_work_items SET completed_at=NULL WHERE id=$1', [
+    task,
+  ]);
+  await instance.db.pool.query("UPDATE enrolments SET status='completed' WHERE id=$1", [record]);
+  await expect(
+    assignments.choices(coordinator.token, client, definition, task),
+  ).rejects.toMatchObject({ status: 404 });
+  await instance.db.pool.query("UPDATE enrolments SET status='onboarding' WHERE id=$1", [record]);
+  expect(await count()).toBe(before);
+});
 it('assigns one pinned revision idempotently and exposes only scoped assignment metadata', async () => {
   const first = await assignments.create(
     coordinator.token,

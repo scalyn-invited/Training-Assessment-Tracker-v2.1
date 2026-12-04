@@ -872,8 +872,14 @@ class AssessmentController {
     return assignments.list(token(req), d.clientId, d.page);
   }
   @Get('assignment-options') options(@Req() req: Request) {
-    const d = z.object({ clientId: uuid, definition: uuid }).parse(req.query);
-    return assignments.choices(token(req), d.clientId, d.definition);
+    const d = z
+      .object({ clientId: uuid, definition: uuid.optional(), task: z.guid().optional() })
+      .refine(
+        (value) => value.definition || value.task,
+        'Choose an assessment or a dashboard task.',
+      )
+      .parse(req.query);
+    return assignments.choices(token(req), d.clientId, d.definition, d.task);
   }
   @Post('assignments') assign(@Req() req: Request) {
     const d = parse(
@@ -884,10 +890,19 @@ class AssessmentController {
         mode: z.enum(['member', 'team']),
         target: uuid,
         confirmed: z.literal(true),
+        task: z.guid().optional(),
       }),
       req,
     );
-    return assignments.create(token(req), d.csrf, d.clientId, d.definition, d.mode, d.target);
+    return assignments.create(
+      token(req),
+      d.csrf,
+      d.clientId,
+      d.definition,
+      d.mode,
+      d.target,
+      d.task,
+    );
   }
   @Post('team-rules') rule(@Req() req: Request) {
     const d = parse(
