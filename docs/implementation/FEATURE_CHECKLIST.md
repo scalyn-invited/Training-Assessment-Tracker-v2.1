@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Shell dialog scope review fix - 4 December 2026
+
+Restricted 44px dialog target sizing and scroll padding to the explicit shellDialog class on workspace-menu and personal-settings dialogs. Route-owned dialogs retain their own sizing. Added a browser regression comparing route-dialog control minimums outside and inside the shell, plus the shell close-control minimum. Typechecks, diff checks and the isolated overview browser scenario passed (48.9 seconds); Windows teardown required interruption after success. Remote CI is checked on the updated PR head.
+
 ## Shared shell interactive targets - 4 December 2026
 
 Shell navigation, account controls, workspace/menu actions and shell dialog controls now have a 44px minimum hit area on mouse and touch, derived from existing spacing tokens. Icons remain unchanged. Sidebar children no longer shrink on short screens; vertical scrolling and focus styles are preserved. Coordinator browser coverage measures targets at 1440x900, 1024x600, 390x844, 768x1024, 320x568 and 740x360, including menu Escape/focus return and horizontal overflow. Server/web typechecks passed. Platform/learning overview scenario passed; Coordinator scenario passed on rerun (1.4 minutes). An initial concurrent Coordinator run failed without a retained diagnostic; the isolated rerun passed without application changes. Both successful runners required interruption during Windows teardown. Desktop/mobile screenshots inspected. No backend changes, push, deployment or human acceptance claimed.

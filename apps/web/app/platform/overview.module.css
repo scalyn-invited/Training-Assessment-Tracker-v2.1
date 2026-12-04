@@ -49,12 +49,12 @@
 .sidebar > * {
   flex-shrink: 0;
 }
-.shell :is(.sidebar, .topbar, dialog, .bottomNav) :is(a, button),
+.shell :is(.sidebar, .topbar, .shellDialog, .bottomNav) :is(a, button),
 .workspaceMenu :is(a, button) {
   min-width: var(--shell-target);
   min-height: var(--shell-target);
 }
-.shell :is(dialog, .workspaceMenu) {
+.shell :is(.shellDialog, .workspaceMenu) {
   scroll-padding: var(--ui-space-2);
 }
 .brand {

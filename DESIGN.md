@@ -79,7 +79,7 @@ At 800px and below, use 16px form controls and the reference 24px headings. On c
 
 ## Shared application shell and account pages
 
-Shared shell links and buttons use a 44px minimum hit area on every pointer type, derived from the 40px and 4px spacing tokens. Icons retain their visual sizes. Sidebar sections do not shrink on short screens; vertical scrolling and focus-outline clearance remain available. Shell target sizing does not apply to route content controls.
+Shared shell links and buttons use a 44px minimum hit area on every pointer type, derived from the 40px and 4px spacing tokens. Icons retain their visual sizes. Sidebar sections do not shrink on short screens; vertical scrolling and focus-outline clearance remain available. Shell target sizing does not apply to route content controls. Only the workspace-menu and personal-settings dialogs carry the explicit shellDialog ownership class; route dialogs retain their own control sizing and scroll padding.
 
 `ApplicationShell` generalizes the reference shell for platform and learning workspaces. Preserve the existing navigation destinations, role predicates, client selection and account controls. Platform navigation keeps its five-item mobile bar; the longer existing learning navigation uses a labeled native menu dialog. The active page comes from the existing URL. The legacy authenticated branch stays only for routes awaiting bounded migration.
 

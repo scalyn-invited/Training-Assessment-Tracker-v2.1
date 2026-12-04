@@ -68,7 +68,7 @@ export function ApplicationShell({
   const menu = useRef<HTMLDialogElement>(null);
   const workspaceName = platform ? 'Platform administration' : 'Learning workspace';
   const switchLabel = platform ? 'Workspace' : 'Client';
-  const switchName = platform ? workspaceName : context.client?.name ?? 'Choose your client';
+  const switchName = platform ? workspaceName : (context.client?.name ?? 'Choose your client');
   const home = platform ? '/platform' : '/dashboard';
   const canManageAccounts = Boolean(context.user?.global_admin || context.canAdmin);
   const learningLinks = [
@@ -77,7 +77,8 @@ export function ApplicationShell({
       : []),
     { href: '/dashboard', label: 'Overview', icon: 'home' },
     {
-      href: learningWorkspace(context) === 'coordinator' ? '/enrolments' : '/dashboard#learning-plans',
+      href:
+        learningWorkspace(context) === 'coordinator' ? '/enrolments' : '/dashboard#learning-plans',
       label: 'Learning plans',
       icon: 'book',
     },
@@ -374,7 +375,7 @@ export function ApplicationShell({
       </div>
       {decorated && platform && navigation(true)}
       {decorated && !platform && (
-        <Dialog dialogRef={menu} titleId="workspace-menu-title">
+        <Dialog dialogRef={menu} titleId="workspace-menu-title" className={styles.shellDialog}>
           <div className={styles.dialogHeader}>
             <h2 id="workspace-menu-title">Workspace menu</h2>
             <Button onClick={() => menu.current?.close()}>Close navigation</Button>
@@ -388,7 +389,11 @@ export function ApplicationShell({
         </Dialog>
       )}
       {decorated && (
-        <Dialog dialogRef={settings} titleId="overview-settings-title">
+        <Dialog
+          dialogRef={settings}
+          titleId="overview-settings-title"
+          className={styles.shellDialog}
+        >
           <div className={styles.dialogHeader}>
             <h2 id="overview-settings-title">Personal settings</h2>
             <button type="button" className="secondary" onClick={() => settings.current?.close()}>
