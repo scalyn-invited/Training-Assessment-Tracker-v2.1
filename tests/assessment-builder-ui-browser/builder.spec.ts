@@ -260,6 +260,58 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await expect(page.locator('#learner-preview')).not.toContainText(
     'Use the submitted evidence to support the rating.',
   );
+  // The Figma summaries must follow the real saved draft, without saving on tab changes.
+  await expect(page.locator('#publish-revision')).toContainText(`Revision ${snapshot.revision}`);
+  await expect(page.locator('#publish-contents')).toHaveText(
+    '3 questions · 1 rubric criteria · threshold 75',
+  );
+  await expect(page.locator('#readiness-status')).toHaveText('All checks passed');
+  let tabWrites = 0;
+  const countWrites = (request: import('@playwright/test').Request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/assessments/builder')) tabWrites++;
+  };
+  page.on('request', countWrites);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  for (const tab of ['details', 'questions', 'rubric', 'review']) {
+    await step(tab);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await a11y();
+      for (const asset of await page
+        .locator('.builder-badge img:visible, .builder-ready-list img:visible')
+        .all()) {
+        expect(
+          await asset.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0),
+        ).toBe(true);
+        const size = await asset.getAttribute('width');
+        expect((await asset.boundingBox())!.width).toBe(Number(size));
+        expect((await asset.boundingBox())!.height).toBe(Number(size));
+      }
+      await screenshot(`figma-${tab}-${width}`);
+    }
+  }
+  page.off('request', countWrites);
+  expect(tabWrites).toBe(0);
+  await step('details');
+  await expect(page.locator('#draft-question-list li')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Go to Questions', exact: true }).click();
+  await expect(page.locator('#scoring-counts')).toHaveText('1 automatic1 rubric1 not graded');
+  await step('rubric');
+  await expect(page.locator('#rubric-question-list')).toContainText('Scored by the rubric.');
+  await page.getByLabel('Weight (%)', { exact: true }).fill('90');
+  await step('review');
+  await expect(page.locator('#readiness-list')).toContainText('Criterion weights must total 100%.');
+  await expect(page.locator('#publish-definition')).toBeDisabled();
+  await step('rubric');
+  await page.getByLabel('Weight (%)', { exact: true }).fill('100');
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
+  await step('review');
   for (const width of [320, 390, 800, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await a11y();

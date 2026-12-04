@@ -12,9 +12,6 @@ export function mountAssessmentBuilder(root, initial) {
 const lifetime = new AbortController();
 styleBuilderRoot(root);
 
-const header = root.querySelector('.builder-header');
-const observer = header ? new ResizeObserver(() => root.style.setProperty('--builder-header-height', header.getBoundingClientRect().height + 'px')) : null; if (header) observer.observe(header);
-
 const $ = id => root.querySelector('#'+CSS.escape(id));
 const uuid = () => crypto.randomUUID();
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -71,15 +68,25 @@ function move(items, index, delta) {
     changed();
 }
 function section(name, focus = true) {
+    root.dataset.activeSection = name;
     root.querySelectorAll('[data-section]').forEach(b => {
         if (b.dataset.section === name) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
     });
     root.querySelectorAll('.builder-section').forEach(s => s.hidden = s.id !== 'section-' + name);
     $('add-question-sticky').hidden = name !== 'questions';
     if (name === 'review') renderReview();
+    renderAuthoringSummary();
     if (focus) $(name + '-heading').focus();
 }
 root.querySelectorAll('[data-section]').forEach(b => b.addEventListener('click', () => section(b.dataset.section)));
+$('go-to-questions').addEventListener('click', () => section('questions'));
+const mobileLayout = matchMedia('(max-width: 800px)');
+const headerActions = root.querySelector('.builder-header .builder-actions');
+function placeSaveAction() {
+    (mobileLayout.matches ? $('builder-mobile-actions') : headerActions).append($('save-definition'));
+}
+mobileLayout.addEventListener('change', placeSaveAction);
+placeSaveAction();
 $('assessment-title').value = state.title;
 $('assessment-title').addEventListener('input', e => { state.title = e.target.value; changed(); });
 $('assessment-threshold').value = state.threshold ?? '';
@@ -97,6 +104,7 @@ function selectAssessmentSection(id) {
 }
 function renderSections() {
     const host = $('assessment-section-manager'); host.replaceChildren();
+    const heading = el('div', null, { class: 'builder-card-heading' }); heading.append(el('h3', 'Sections')); host.append(heading);
     if (state.sections === null) {
         host.append(el('p', 'This assessment uses the original single-page learner flow.'), button('Organise into sections', () => {
             state.sections = [{ id: uuid(), title: '', instructions: '', question_ids: state.questions.map(q => q.id) }];
@@ -107,7 +115,7 @@ function renderSections() {
     state.sections.forEach((s, i) => nav.append(button(`${i + 1}. ${s.title || 'Untitled section'} · ${s.question_ids.length} questions`, () => selectAssessmentSection(s.id), { 'aria-pressed': String(s.id === selectedSection) })));
     host.append(nav);
     const add = button('Add section', () => { const s = { id: uuid(), title: '', instructions: '', question_ids: [] }; state.sections.push(s); changed(); selectAssessmentSection(s.id); });
-    add.disabled = state.sections.length >= 30; host.append(add);
+    add.disabled = state.sections.length >= 30; heading.append(add);
     const current = activeSection();
     if (current) {
         const title = field(host, 'Section title (required for publication)', current.title, value => {
@@ -158,22 +166,71 @@ function removeSection(current, destination) {
     state.sections = state.sections.filter(s => s.id !== current.id); syncOrder(); changed(); selectAssessmentSection(destination || state.sections[0]?.id);
     status('Section removed. Undo is available until saving.');
 }
+function questionType(q) {
+    return q.type === 'multiple_choice' ? 'Multiple choice' : q.type === 'self_assessment' ? 'Self assessment' : 'Open response';
+}
+function scoringBadge(q) {
+    const tone = q.type === 'multiple_choice' ? 'success' : q.type === 'open_response' ? 'info' : 'neutral';
+    const badge = el('span', null, { class: `builder-badge builder-tone-${tone}` });
+    badge.append(el('img', null, { src: `/figma/assessment-builder/dot-${tone}.svg`, alt: '', width: '6', height: '6' }), document.createTextNode(q.type === 'multiple_choice' ? 'Automatic score' : q.type === 'open_response' ? 'Rubric' : 'Not graded'));
+    return badge;
+}
+function renderAuthoringSummary() {
+    const draft = $('draft-question-list'), rubric = $('rubric-question-list');
+    draft.replaceChildren(); rubric.replaceChildren();
+    state.questions.forEach((q, i) => {
+        const row = el('li', null);
+        row.append(el('span', String(i + 1)), el('span', q.prompt.trim() || 'Untitled question'), el('span', questionType(q), { class: 'builder-badge' })); draft.append(row);
+        const item = el('div', null);
+        item.append(el('strong', `Q${i + 1} · ${questionType(q)}`), el('p', q.type === 'open_response' ? 'Scored by the rubric.' : q.type === 'multiple_choice' ? 'Automatic score. Not in the rubric.' : 'Not graded. Not in the rubric.'));
+        rubric.append(item);
+    });
+    if (!state.questions.length) {
+        draft.append(el('li', 'No questions yet. Open Questions to add one.'));
+        rubric.append(el('p', 'No questions yet. Add questions to see how they are scored.'));
+    }
+    $('scoring-counts').replaceChildren(...[['multiple_choice', 'automatic', 'success'], ['open_response', 'rubric', 'info'], ['self_assessment', 'not graded', 'neutral']].map(([type, label, tone]) => el('span', `${state.questions.filter(q => q.type === type).length} ${label}`, { class: `builder-badge builder-tone-${tone}` })));
+}
+function renderScoring(q) {
+    const host = $('question-scoring'); host.replaceChildren(); host.hidden = !q;
+    if (!q) return;
+    const heading = el('div', null, { class: 'builder-card-heading' });
+    heading.append(el('h3', 'How this question is scored'), scoringBadge(q));
+    const body = el('dl', null, { class: 'builder-card-body builder-scoring-rules' });
+    const rules = q.type === 'multiple_choice' ? [
+        ['Scoring', 'The answer is checked against the correct choice. Multiple-choice score is separate from the rubric score.'],
+        ['Unanswered', 'An unanswered question scores zero.'],
+        ['Weight', 'Equal weight across multiple-choice questions. There is no points setting.'],
+        ['Rubric', 'Not used for this question.'],
+    ] : q.type === 'open_response' ? [
+        ['Scoring', 'Scored using the rubric for the whole assessment. There are no per-question points.'],
+        ['Evidence', 'Missing evidence leaves the rubric score unavailable.'],
+        ['Threshold', 'The optional success threshold applies to the rubric score only.'],
+    ] : [['Scoring', 'Self assessment is not graded.'], ['Rubric', 'Not included in the rubric or the multiple-choice score.']];
+    rules.forEach(([label, text]) => body.append(el('dt', label), el('dd', text)));
+    host.append(heading, body);
+}
 function renderList() {
     $('question-list').replaceChildren();
     state.questions.forEach((q, i) => {
         if (state.sections !== null && !activeSection()?.question_ids.includes(q.id)) return;
         const li = el('li', null);
         const choose = button(`${i + 1}. ${q.prompt.trim().slice(0, 65) || 'Untitled question'}`, () => { selected = q.id; renderQuestion(); renderList(); $('question-type').focus(); }, { 'aria-pressed': String(selected === q.id) });
-        choose.append(el('small', q.type === 'self_assessment' ? 'Self assessment' : q.type === 'multiple_choice' ? 'Multiple choice' : 'Open response'));
+        const badges = el('span', null, { class: 'builder-badges' });
+        badges.append(el('span', questionType(q), { class: 'builder-badge' }), scoringBadge(q));
+        choose.append(badges);
         li.append(choose); $('question-list').append(li);
     });
     $('question-count').textContent = `${state.questions.length} of 30 questions · Select a question to edit`;
+    $('question-list-heading').textContent = activeSection() ? `Questions in “${activeSection().title || 'Untitled section'}”` : 'Questions';
+    renderAuthoringSummary();
     root.querySelectorAll('[data-add-question]').forEach(b => b.disabled = state.questions.length >= 30 || (state.sections !== null && !activeSection()));
 }
 function renderQuestion() {
     editor?.destroy(); editor = null;
     const card = $('question-card'); card.replaceChildren();
     const q = state.questions.find(q => q.id === selected);
+    renderScoring(q);
     if (!q) { card.append(el('p', 'No questions yet. Add a question to get started.')); return; }
     const index = state.questions.indexOf(q);
     const order = activeSection()?.question_ids || state.questions;
@@ -293,6 +350,11 @@ function renderQuestion() {
     const errors = readiness();
     const relevant = Object.entries(errors).filter(([key]) => key.startsWith(`questions.${index}.`));
     { const list = el('ul', null, { class: 'builder-field-errors' }); relevant.forEach(([, message]) => list.append(el('li', message))); list.hidden = !relevant.length; card.append(list); }
+    const heading = card.querySelector('h3');
+    const headingRow = el('div', null, { class: 'builder-card-heading' });
+    headingRow.append(heading, duplicate);
+    card.prepend(headingRow);
+    card.append(actions);
 }
 function renderMatrix(card, q) {
     const m = q.matrix;
@@ -356,18 +418,25 @@ function renderRubric(openId) {
     const cards = $('criterion-cards'); cards.replaceChildren();
     if (!state.criteria.length) cards.append(el('p', 'No criteria yet. Add a criterion for open responses. A multiple-choice-only assessment does not need a rubric.'));
     state.criteria.forEach((c, i) => {
-        const details = el('details', null); details.open = c.id === openId;
-        details.append(el('summary', `${i + 1}. ${c.label || 'Untitled criterion'}`));
+        const details = el('details', null, { class: 'panel builder-criterion' }); details.open = true;
+        details.append(el('summary', `Criterion ${i + 1} · ${c.label || 'Untitled criterion'}`, { class: 'builder-card-heading' }));
+        const fields = el('div', null, { class: 'builder-criterion-fields' });
         for (const [key, label, type, max] of [['category', 'Category', 'text', 120], ['label', 'Criterion', 'text', 180], ['guidance', 'Scoring guidance', 'textarea', 4000]]) {
-            const input = field(details, label, c[key], value => c[key] = value, `criterion-${c.id}-${key}`, type); input.maxLength = max;
+            const group = el('div', null, { class: `criterion-${key}` }); fields.append(group);
+            const input = field(group, label, c[key], value => { c[key] = value; if (key === 'label') details.querySelector('summary').textContent = `Criterion ${i + 1} · ${value || 'Untitled criterion'}`; }, `criterion-${c.id}-${key}`, type); input.maxLength = max;
         }
-        const weight = field(details, 'Weight (%)', c.weight == null ? '' : Number((c.weight * 100).toFixed(4)), value => { c.weight = value === '' ? null : Number(value) / 100; weightTotal(); }, `criterion-${c.id}-weight`, 'number');
+        const weightGroup = el('div', null, { class: 'criterion-weight' }); fields.append(weightGroup); details.append(fields);
+        const weight = field(weightGroup, 'Weight (%)', c.weight == null ? '' : Number((c.weight * 100).toFixed(4)), value => { c.weight = value === '' ? null : Number(value) / 100; weightTotal(); }, `criterion-${c.id}-weight`, 'number');
         weight.min = '0'; weight.max = '100'; weight.step = '0.0001';
         details.append(button('Remove criterion', () => { if (!confirm('Remove this scoring criterion from the draft?')) return; state.criteria.splice(i, 1); changed(); renderRubric(); $('add-criterion').focus(); })); cards.append(details);
     });
     $('add-criterion').disabled = state.criteria.length >= 30; $('equal-weights').disabled = !state.criteria.length; weightTotal();
 }
-function weightTotal() { $('weight-total').textContent = `Total weight: ${(state.criteria.reduce((sum, c) => sum + Number(c.weight || 0), 0) * 100).toFixed(4).replace(/\.?0+$/, '') || '0'}% · Required: 100%`; }
+function weightTotal() {
+    const total = state.criteria.reduce((sum, c) => sum + Number(c.weight || 0), 0);
+    $('weight-total').textContent = `Total weight: ${(total * 100).toFixed(4).replace(/\.?0+$/, '') || '0'}% · Required: 100%`;
+    $('weight-total').classList.toggle('builder-tone-success', Math.abs(total - 1) < 0.000001);
+}
 $('add-criterion').addEventListener('click', () => { const c = { id: uuid(), category: '', label: '', guidance: '', weight: null }; state.criteria.push(c); changed(); renderRubric(c.id); $(`criterion-${c.id}-category`).focus(); });
 $('equal-weights').addEventListener('click', () => { const n = state.criteria.length, base = Math.floor(1000000 / n), extra = 1000000 % n; state.criteria.forEach((c, i) => c.weight = (base + (i < extra ? 1 : 0)) / 1000000); changed(); renderRubric(state.criteria[0]?.id); });
 function readiness() {
@@ -438,6 +507,18 @@ function mapSaveErrors(errors, payload) {
 }
 function renderReview() {
     const errors = readiness(); $('readiness-list').replaceChildren(Object.keys(errors).length ? errorList(errors) : el('p', 'Ready for publication checks. The server verifies the saved revision before publishing.'));
+    $('readiness-status').textContent = Object.keys(errors).length ? `${Object.keys(errors).length} to resolve` : 'All checks passed';
+    $('readiness-status').classList.toggle('builder-tone-success', !Object.keys(errors).length);
+    if (!Object.keys(errors).length) {
+        const checks = ['The assessment has a title.', 'Every question has a prompt.'];
+        if (state.sections !== null) checks.push('Every section has a title and at least one question.');
+        if (state.questions.some(q => q.type === 'multiple_choice')) checks.push('Every multiple-choice question has two or more choices and a correct answer.');
+        if (state.questions.some(q => q.type === 'self_assessment')) checks.push('Every self-assessment has valid areas and rating headings.');
+        if (state.criteria.length) checks.push('Every rubric criterion is complete and weights total 100%.');
+        const list = el('ul', null, { class: 'builder-ready-list' });
+        checks.forEach(text => { const row = el('li', null); row.append(el('img', null, { src: '/figma/assessment-builder/check-circle.svg', alt: '', width: '20', height: '20' }), el('span', text), el('strong', 'Ready')); list.append(row); });
+        $('readiness-list').replaceChildren(list, el('p', 'The server verifies the saved revision before publishing.', { class: 'builder-readiness-note' }));
+    }
     const preview = $('learner-preview'); preview.replaceChildren(el('h4', state.title || 'Untitled assessment'));
     preview.append(el('p', 'Content preview — responses are not saved'), el('p', dirty ? 'Current unsaved local edits' : `Saved revision ${state.revision ?? '—'} · ${state.status} · version ${state.version}`), el('p', 'Content only: save, submission, permissions and file scanning are not simulated. Author rubric is separate; answer keys are not shown.'));
     state.questions.forEach((q, i) => {
@@ -461,6 +542,9 @@ function renderReview() {
     updatePublish();
 }
 function updatePublish() {
+    $('definition-status').textContent = state.status === 'published' ? 'Published' : 'Draft';
+    $('publish-revision').textContent = state.id ? `Revision ${state.revision ?? 'not yet known'} · ${dirty ? 'unsaved local changes' : state.status === 'published' ? 'published' : 'saved draft'}` : 'Not saved yet';
+    $('publish-contents').textContent = `${state.questions.length} questions · ${state.criteria.length} rubric criteria · ${state.threshold === null ? 'no threshold' : `threshold ${state.threshold}`}`;
     const provenance = $('definition-provenance');
     if (provenance) {
         provenance.replaceChildren(el('p', `${state.status === 'published' ? 'Published definition' : 'Draft'} ${state.id ?? 'not saved'} · revision ${state.revision ?? 'not yet known'} · edit version ${state.version}`));
@@ -632,9 +716,9 @@ const proposalDialogs = mountProposalDialogs(root, [
       help: 'Closing does not cancel generation. Your request and review stay available while this builder remains open. Reopen Generate questions to continue or refresh status.' },
 ]);
 const releaseGuard = registerWorkGuard(() => ({ dirty: dirty || conflict || proposalImport.work().dirty || topicGeneration.work().dirty, pending: saving || uploadPending || proposalImport.work().pending || topicGeneration.work().pending, uncertain: !!retryPayload || !!publication }));
-const provenance = el('div',null,{id:'definition-provenance',class:'notice'}); provenance.style.overflowWrap = 'anywhere'; $('save-status').before(provenance);
+root.dataset.activeSection = 'details';
 renderSections(); renderList(); renderQuestion(); renderRubric(); updatePublish();
 status(dirty ? 'Unsaved changes' : state.status === 'published' ? 'Published revision. Saving creates a new draft.' : 'Draft saved. Not published.');
 
-return () => { proposalImport.dispose(); topicGeneration.dispose(); proposalDialogs.dispose(); lifetime.abort(); observer?.disconnect(); editor?.destroy(); releaseGuard(); };
+return () => { mobileLayout.removeEventListener('change', placeSaveAction); proposalImport.dispose(); topicGeneration.dispose(); proposalDialogs.dispose(); lifetime.abort(); editor?.destroy(); releaseGuard(); };
 }
