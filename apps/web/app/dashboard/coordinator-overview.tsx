@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { api } from '../components/auth-ui';
+import { formatTaskDueDate } from '../../../../packages/contracts/src/task-deadline';
 import { PageHeader, Panel, Button, Feedback, Badge } from '../components/ui/controls';
 
 import styles from './coordinator.module.css';
@@ -18,6 +19,9 @@ type Task = {
   kind: string;
   name: string;
   due_at: string;
+  due_date: string | null;
+  timezone: string;
+  overdue: boolean;
   enrolment: string;
   assessment_title: string | null;
   revision: number | null;
@@ -59,20 +63,13 @@ function Section({
     </Panel>
   );
 }
-function TaskRows({
-  tasks,
-  client,
-  overdue = false,
-}: {
-  tasks: Task[];
-  client: string;
-  overdue?: boolean;
-}) {
+function TaskRows({ tasks, client }: { tasks: Task[]; client: string }) {
   return tasks.length ? (
     tasks.map((t) => (
       <Link
         className={styles.row}
         key={t.id}
+        data-task-id={t.id}
         href={
           t.kind === 'assign_assessment' || t.kind === 'review_requirement'
             ? '/assessments/assign?' + new URLSearchParams({ task: t.id, clientId: client })
@@ -82,7 +79,7 @@ function TaskRows({
         <span className={styles.icon}>
           <img
             alt=""
-            src={overdue ? '/coordinator-overview/Warning.svg' : '/coordinator-overview/Info.svg'}
+            src={t.overdue ? '/coordinator-overview/Warning.svg' : '/coordinator-overview/Info.svg'}
           />
         </span>
         <span>
@@ -101,7 +98,18 @@ function TaskRows({
           </small>
           {t.assessment_title && <small>Member record: {t.plan_title}</small>}
           <small>{t.reason}</small>
-          <small>Due {new Date(t.due_at).toLocaleDateString()}</small>
+          <small>
+            {t.overdue ? (
+              <Badge tone="warning">
+                Overdue · Due <time dateTime={t.due_date ?? t.due_at}>{formatTaskDueDate(t)}</time>
+              </Badge>
+            ) : (
+              <>
+                Due <time dateTime={t.due_date ?? t.due_at}>{formatTaskDueDate(t)}</time>
+              </>
+            )}
+          </small>
+          <small>{t.timezone}</small>
         </span>
         <span>{t.kind === 'assign_assessment' ? 'Assign' : 'Open'} →</span>
       </Link>
@@ -190,7 +198,7 @@ export function CoordinatorOverview({ client }: { client: { id: string; name: st
                   </Badge>
                 }
               >
-                <TaskRows tasks={data.attention} client={client.id} overdue />
+                <TaskRows tasks={data.attention} client={client.id} />
               </Section>
             </div>
             <div className={styles.upcoming}>

@@ -354,3 +354,57 @@ it('rejects cross-client requirement references at the database boundary', async
     ),
   ).rejects.toMatchObject({ constraint: 'work_item_definition_scope' });
 });
+
+it('uses identical deadline state for rows and counts and omits completed tasks', async () => {
+  await instance.db.pool.query("UPDATE enrolments SET timezone='America/Los_Angeles' WHERE id=$1", [
+    record,
+  ]);
+  const ids = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  for (const [i, day, completed] of [
+    [0, -1, false],
+    [1, 0, false],
+    [2, 1, false],
+    [3, -1, true],
+  ] as const) {
+    await instance.db.pool.query(
+      `INSERT INTO coordinator_work_items(id,organisation_id,environment,enrolment_id,kind,due_date,completed_at)
+      SELECT $1,organisation_id,environment,id,'check_evidence',(now() AT TIME ZONE timezone)::date+$3::int,CASE WHEN $4 THEN now() END FROM enrolments WHERE id=$2`,
+      [ids[i], record, day, completed],
+    );
+  }
+  for (const [i, hours] of [
+    [4, -1],
+    [5, 1],
+  ])
+    await instance.db.pool.query(
+      `INSERT INTO coordinator_work_items(id,organisation_id,environment,enrolment_id,kind,due_at)
+    VALUES($1,$2,'test',$3,'check_evidence',now()+$4::int*interval '1 hour')`,
+      [ids[i], client, record, hours],
+    );
+  const overview = await enrolments.coordinatorOverview(coordinator.token, client);
+  const all = [...overview.attention, ...overview.upcoming];
+  expect(overview.attention.map((t) => t.id)).toEqual(expect.arrayContaining([ids[0], ids[4]]));
+  expect(overview.upcoming.map((t) => t.id)).toEqual(
+    expect.arrayContaining([ids[1], ids[2], ids[5]]),
+  );
+  expect(all.map((t) => t.id)).not.toContain(ids[3]);
+  expect(overview.attention.every((t) => t.overdue)).toBe(true);
+  expect(overview.upcoming.every((t) => !t.overdue)).toBe(true);
+  expect(overview.needing).toBe(
+    new Set(all.filter((t) => t.overdue).map((t) => t.member_membership_id)).size,
+  );
+  expect(overview.due).toBe(all.filter((t) => t.soon).length);
+  expect(all.find((t) => t.id === ids[1])).toMatchObject({
+    timezone: 'America/Los_Angeles',
+    overdue: false,
+    soon: true,
+  });
+  expect(typeof all.find((t) => t.id === ids[1])?.due_date).toBe('string');
+  await expect(
+    instance.db.pool.query(
+      `INSERT INTO coordinator_work_items(id,organisation_id,environment,enrolment_id,kind,due_at,due_date)
+    VALUES($1,$2,'test',$3,'check_evidence',now(),CURRENT_DATE)`,
+      [randomUUID(), client, record],
+    ),
+  ).rejects.toMatchObject({ constraint: 'work_item_one_deadline' });
+});

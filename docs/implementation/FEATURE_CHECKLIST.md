@@ -1,5 +1,10 @@
 # V2.1 migration checklist
 
+## Coordinator overdue task presentation - locally verified, 4 December 2026
+
+Outstanding overdue rows now show explicit Overdue text in the shared warning badge with an unambiguous date and enrolment timezone. Dashboard, roster and counts share deadline logic; timed deadlines retain their exact instant, and explicit date-only deadlines remain current through their local due date. Completed and fulfilled tasks stay excluded. Focused suites: 37 passed; browser scenario, typechecks, production web build and diff checks passed. Evidence and Windows teardown limitation: COORDINATOR_OVERDUE_TASKS.md. Migration 0041 was tested in isolated QA only; owner migration/API restart remains outstanding. No push, deployment or human acceptance claimed.
+
+
 ## Assessment attention reconciliation - locally verified, 4 December 2026
 
 Assignment work items can now identify an exact required assessment revision. Matching assignments satisfy only that assignment action, across all review statuses; other assessments, revisions and enrolments remain outstanding. Unspecified legacy tasks say Review requirement with an explicit reason and separate count. Rows identify learner, requirement/assessment, revision where known, member record and reason; dashboard and roster share reconciliation. Explicit confirmation can identify an unknown requirement against an existing approved assignment without creating a duplicate. Domain regression and focused tests, typechecks, web build and browser evidence are recorded in ASSESSMENT_ATTENTION_RECONCILIATION.md. Migration 0040 was tested in isolated QA only; owner database/API migration and restart remain outstanding. No push, deployment, PostgreSQL concurrency qualification or human acceptance claimed.

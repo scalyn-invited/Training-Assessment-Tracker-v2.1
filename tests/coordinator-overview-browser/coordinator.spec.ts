@@ -176,6 +176,12 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
     separateTask = crypto.randomUUID(),
     fulfilledTask = crypto.randomUUID(),
     unspecifiedTask = crypto.randomUUID();
+  const deadlineTasks = [
+    crypto.randomUUID(),
+    crypto.randomUUID(),
+    crypto.randomUUID(),
+    crypto.randomUUID(),
+  ];
   const requirementsDb = new Database('postgresql://postgres:postgres@127.0.0.1:55458/postgres');
   try {
     // Synthetic state fixture: an approved result and an explicitly different requirement.
@@ -203,6 +209,28 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
       SELECT $1,organisation_id,environment,enrolment_id,'assign_assessment',now()-interval '1 day' FROM coordinator_work_items WHERE id=$2`,
       [unspecifiedTask, taskId],
     );
+    await requirementsDb.pool.query(
+      `UPDATE enrolments SET timezone='Asia/Manila'
+      WHERE id=(SELECT enrolment_id FROM coordinator_work_items WHERE id=$1)`,
+      [taskId],
+    );
+    await requirementsDb.pool.query(
+      "UPDATE coordinator_work_items SET due_at='2026-11-23T09:00:00Z' WHERE id=$1",
+      [separateTask],
+    );
+    for (const [i, offset, completed] of [
+      [0, 0, false],
+      [1, 1, false],
+      [2, -1, false],
+      [3, -1, true],
+    ] as const) {
+      await requirementsDb.pool.query(
+        `INSERT INTO coordinator_work_items(id,organisation_id,environment,enrolment_id,kind,due_date,completed_at)
+        SELECT $1,e.organisation_id,e.environment,e.id,'check_evidence',(now() AT TIME ZONE e.timezone)::date+$3::int,CASE WHEN $4 THEN now() END
+        FROM enrolments e JOIN coordinator_work_items t ON t.enrolment_id=e.id WHERE t.id=$2`,
+        [deadlineTasks[i], taskId, offset, completed],
+      );
+    }
   } finally {
     await requirementsDb.close();
   }
@@ -228,6 +256,12 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   });
   await expect(separateLink).toBeVisible();
   await expect(separateLink).toContainText('Revision 1');
+  await expect(separateLink).toContainText('Overdue · Due 23 Nov 2026');
+  await expect(separateLink).toContainText('Asia/Manila');
+  for (const id of deadlineTasks.slice(0, 2))
+    await expect(page.locator(`[data-task-id="${id}"]`)).not.toContainText('Overdue');
+  await expect(page.locator(`[data-task-id="${deadlineTasks[2]}"]`)).toContainText('Overdue · Due');
+  await expect(page.locator(`[data-task-id="${deadlineTasks[3]}"]`)).toHaveCount(0);
   await expect(separateLink).toContainText(
     'No assignment exists for this required assessment revision',
   );
@@ -237,6 +271,20 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
     await page.request.get('/api/enrolments/coordinator-overview?clientId=' + org)
   ).json();
   expect(overview.waiting).toBe(1);
+  for (const task of [...overview.attention, ...overview.upcoming]) {
+    const row = page.locator(`[data-task-id="${task.id}"]`);
+    if (task.overdue) await expect(row).toContainText('Overdue · Due');
+    else await expect(row).not.toContainText('Overdue');
+    await expect(row.locator('time')).toHaveText(/^\d{1,2} [A-Z][a-z]{2,3} \d{4}$/);
+    if (task.due_date) await expect(row.locator('time')).toHaveAttribute('datetime', task.due_date);
+  }
+  expect(overview.needing).toBe(
+    new Set(overview.attention.map((t: { member_membership_id: string }) => t.member_membership_id))
+      .size,
+  );
+  expect(overview.due).toBe(
+    [...overview.attention, ...overview.upcoming].filter((t: { soon: boolean }) => t.soon).length,
+  );
   expect(overview.waiting).toBe(
     [...overview.attention, ...overview.upcoming].filter(
       (t: { kind: string }) => t.kind === 'assign_assessment',
@@ -251,7 +299,7 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
       (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
     ).toEqual([]);
     await page.screenshot({
-      path: `output/playwright/coordinator-overview/requirements-${width}.png`,
+      path: `output/playwright/coordinator-overview/overdue-${width}.png`,
       fullPage: true,
     });
   }
