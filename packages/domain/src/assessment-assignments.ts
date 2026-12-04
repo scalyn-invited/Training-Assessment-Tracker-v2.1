@@ -1,5 +1,9 @@
 import { recordNotice } from './notification-records.js';
 import { outstandingCoordinatorTask } from './assessment-task-context.js';
+import {
+  assignmentStatuses,
+  type AssignmentFilters,
+} from '../../contracts/src/assessment-directory.js';
 import { randomUUID } from 'node:crypto';
 import { alternateReviewer } from './assessment-access.js';
 import { AssessmentDefinitions } from './assessment-definitions.js';
@@ -69,7 +73,21 @@ export class AssessmentAssignments {
     );
     return row;
   }
-  async list(token: string, client: string, page = 1) {
+  async list(token: string, client: string, page = 1, filters: AssignmentFilters = {}) {
+    const search = (filters.search ?? '').trim();
+    const status = filters.status ?? '';
+    requireCondition(
+      search.length <= 200,
+      422,
+      'invalid_search',
+      'Search must be 200 characters or fewer.',
+    );
+    requireCondition(
+      !status || assignmentStatuses.some((value) => value === status),
+      422,
+      'invalid_status',
+      'Choose a valid assessment status.',
+    );
     requireCondition(
       Number.isInteger(page) && page >= 1 && page <= 100000,
       422,
@@ -105,10 +123,15 @@ export class AssessmentAssignments {
             status: row.assignment_status,
             revision: row.revision,
           });
+      const matching = visible.filter(
+        (row) =>
+          (!search || row.title.toLowerCase().includes(search.toLowerCase())) &&
+          (!status || row.status === status),
+      );
       return {
         author: await this.isAuthor(sql, actor, client),
-        assignments: visible.slice((page - 1) * 20, page * 20),
-        total: visible.length,
+        assignments: matching.slice((page - 1) * 20, page * 20),
+        total: matching.length,
         page,
       };
     });

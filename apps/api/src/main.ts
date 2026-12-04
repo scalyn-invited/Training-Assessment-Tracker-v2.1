@@ -867,9 +867,14 @@ class AssessmentController {
 
   @Get('assignments') assigned(@Req() req: Request) {
     const d = z
-      .object({ clientId: uuid, page: z.coerce.number().int().min(1).max(100000).default(1) })
+      .object({
+        clientId: uuid,
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+        search: z.string().trim().max(200).optional(),
+        status: z.string().max(40).optional(),
+      })
       .parse(req.query);
-    return assignments.list(token(req), d.clientId, d.page);
+    return assignments.list(token(req), d.clientId, d.page, { search: d.search, status: d.status });
   }
   @Get('assignment-options') options(@Req() req: Request) {
     const d = z

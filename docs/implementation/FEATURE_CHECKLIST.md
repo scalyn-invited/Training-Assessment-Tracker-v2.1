@@ -4,16 +4,19 @@
 
 Outstanding overdue rows now show explicit Overdue text in the shared warning badge with an unambiguous date and enrolment timezone. Dashboard, roster and counts share deadline logic; timed deadlines retain their exact instant, and explicit date-only deadlines remain current through their local due date. Completed and fulfilled tasks stay excluded. Focused suites: 37 passed; browser scenario, typechecks, production web build and diff checks passed. Evidence and Windows teardown limitation: COORDINATOR_OVERDUE_TASKS.md. Migration 0041 was tested in isolated QA only; owner migration/API restart remains outstanding. No push, deployment or human acceptance claimed.
 
-
 ## Assessment attention reconciliation - locally verified, 4 December 2026
 
 Assignment work items can now identify an exact required assessment revision. Matching assignments satisfy only that assignment action, across all review statuses; other assessments, revisions and enrolments remain outstanding. Unspecified legacy tasks say Review requirement with an explicit reason and separate count. Rows identify learner, requirement/assessment, revision where known, member record and reason; dashboard and roster share reconciliation. Explicit confirmation can identify an unknown requirement against an existing approved assignment without creating a duplicate. Domain regression and focused tests, typechecks, web build and browser evidence are recorded in ASSESSMENT_ATTENTION_RECONCILIATION.md. Migration 0040 was tested in isolated QA only; owner database/API migration and restart remain outstanding. No push, deployment, PostgreSQL concurrency qualification or human acceptance claimed.
-
 
 ## Coordinator learner assignment action - locally verified, 4 December 2026
 
 Dashboard assignment tasks now retain the server-resolved learner through a published-assessment chooser and explicit confirmation. Server checks retain task freshness, client/environment scope and existing assignment authority. GET never assigns; invalid or stale links offer recovery. Domain tests: 17 passed; coordinator and existing assignment browser scenarios passed assertions (Windows teardown interrupted). Typechecks, web build and diff checks passed. Contract, screenshots and limits: ASSIGNMENT_TASK_CONTEXT.md. No push, deployment or human acceptance claimed.
 
+## Assessments directory Figma update — locally verified, 4 December 2026
+
+`/assessments` follows Coordinator frame `6973:506`: header/Build action, real definitions with status pills and action links, assignment title search/status filtering and illustrated empty state. Optional API filters apply after existing access checks and before pagination; existing author, learner and independent appeal authority remain. Mobile uses labelled cards; six local Figma assets retain their source dimensions.
+
+Affected domain tests: 20 passed; typechecks and final isolated web build passed. Expanded isolated browser scenario reported passed (1.5 minutes), covering filters, invalid requests, role/appeal boundaries, page reset, retry, themes, 320–1440px overflow/axe and asset geometry. Desktop/mobile screenshots inspected. Windows runner teardown stalled after success and required interruption; clean runner exit is not claimed. Evidence and contract: `ASSESSMENTS_FIGMA_QA.md`. No push/deployment, fresh PostgreSQL qualification or deferred human acceptance claimed.
 
 ## AI/import assessment generation — partial: JSON question import locally verified
 

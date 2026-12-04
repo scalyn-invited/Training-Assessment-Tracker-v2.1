@@ -271,6 +271,59 @@ it('assigns one pinned revision idempotently and exposes only scoped assignment 
   expect((await assignments.list(member.token, client, 99)).total).toBe(1);
   expect((await assignments.list(member.token, client, 99)).assignments).toEqual([]);
 });
+it('filters authorised assignments before pagination with literal title search and validated status', async () => {
+  const ids: string[] = [];
+  try {
+    // Isolated listing fixtures: 21 matching rows plus the existing nonmatching assignment.
+    for (let i = 0; i < 21; i++) {
+      const id = randomUUID();
+      ids.push(id);
+      await instance.db.pool.query(
+        `INSERT INTO assessment_definitions(id,organisation_id,environment,family_id,revision,actor_id,title,status,questions,rubric,answer_key)
+         SELECT $1,organisation_id,environment,$1,1,actor_id,$2,'draft',questions,rubric,answer_key FROM assessment_definitions WHERE id=$3`,
+        [id, i === 20 ? 'Filter target 100%_literal' : 'Filter target ' + i, definition],
+      );
+      await instance.db.pool.query(
+        `INSERT INTO assessment_assignments(id,organisation_id,environment,definition_id,enrolment_id,actor_id,status)
+         VALUES($1,$2,'test',$3,$4,$5,'approved')`,
+        [randomUUID(), client, id, record, coordinatorUser],
+      );
+    }
+    const filters = { search: '  FILTER TARGET  ', status: 'approved' };
+    const first = await assignments.list(member.token, client, 1, filters);
+    const second = await assignments.list(member.token, client, 2, filters);
+    expect(first.total).toBe(21);
+    expect(first.assignments).toHaveLength(20);
+    expect(second.assignments).toHaveLength(1);
+    expect(new Set([...first.assignments, ...second.assignments].map((row) => row.id)).size).toBe(
+      21,
+    );
+    expect((await assignments.list(member.token, client, 1, { search: '%_literal' })).total).toBe(
+      1,
+    );
+    expect(
+      (await assignments.list(member.token, client, 1, { ...filters, status: 'assigned' })).total,
+    ).toBe(0);
+    expect((await assignments.list(admin.token, client, 1, filters)).total).toBe(0);
+    await expect(assignments.list(member.token, other, 1, filters)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      assignments.list(member.token, client, 1, { status: 'unknown' }),
+    ).rejects.toMatchObject({ status: 422 });
+    await expect(
+      assignments.list(member.token, client, 1, { search: 'a'.repeat(201) }),
+    ).rejects.toMatchObject({ status: 422 });
+  } finally {
+    await instance.db.pool.query(
+      'DELETE FROM assessment_assignments WHERE definition_id=ANY($1::uuid[])',
+      [ids],
+    );
+    await instance.db.pool.query('DELETE FROM assessment_definitions WHERE id=ANY($1::uuid[])', [
+      ids,
+    ]);
+  }
+});
 it('pins team rules, includes future eligible records and does not replace individual assignments', async () => {
   rule = (
     await assignments.create(coordinator.token, coordinator.csrf, client, definition, 'team', team)

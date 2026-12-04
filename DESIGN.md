@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Assessments directory
+
+`/assessments` uses Coordinator Figma frame `6973:506`: title/subtitle with author-only Build action, definitions card, assignment search/status toolbar and illustrated empty state. Use shared components and palette tokens, local 16px action arrows, 18px toolbar icons, 24px empty icon and 6px status dots. Real revision totals replace the example label. Preserve appeal routing and existing destinations. Tables become labelled mobile cards; filters stack below 640px. Show pagination only when needed. Evidence: `docs/implementation/ASSESSMENTS_FIGMA_QA.md`.
+
 ## Assessment proposal modals — Designer/Frontend handoff
 
 The owner requested modal workflows on `feat/ai-import-assessment-generation`. Designer and Frontend agreed before implementation: replace the inline source panels with equal secondary **Import questions** / **Generate questions** entry buttons. Reuse `ui/dialog.tsx` through `assessment-builder/proposal-dialogs.tsx`; React owns only dialog chrome, while persistent imperative source controllers retain requests, previews and selections. Keep the island inside the builder authority/data lifetime, not a body portal. Host detachment closes dialogs without reopening on reattachment.
