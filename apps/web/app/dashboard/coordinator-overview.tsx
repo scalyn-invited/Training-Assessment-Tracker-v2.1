@@ -202,7 +202,23 @@ export function CoordinatorOverview({ client }: { client: { id: string; name: st
             </div>
             <div className={styles.upcoming}>
               <Section title="Upcoming tasks and due dates">
-                <TaskRows tasks={data.upcoming} client={client.id} />
+                {data.upcoming.length ? (
+                  <TaskRows tasks={data.upcoming} client={client.id} />
+                ) : (
+                  <>
+                    <p>
+                      No upcoming deadlines for your assigned learners in the records you can
+                      access.
+                      <small>
+                        Upcoming includes all deadlines that are not yet overdue, with no future
+                        date limit. Overdue work appears under Learners needing attention.
+                      </small>
+                    </p>
+                    <p>
+                      <Link href="/enrolments">View learning plans</Link>
+                    </p>
+                  </>
+                )}
               </Section>
             </div>
           </>

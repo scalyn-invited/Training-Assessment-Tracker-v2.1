@@ -467,6 +467,41 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await expect(openPlan).toBeVisible();
   await page.goto('/dashboard');
   const endpoint = '**/api/enrolments/coordinator-overview?*';
+  const emptyMessage = page.getByText(
+    'No upcoming deadlines for your assigned learners in the records you can access.',
+    { exact: false },
+  );
+  const currentOverview = await (
+    await page.request.get('/api/enrolments/coordinator-overview?clientId=' + org)
+  ).json();
+  await page.route(endpoint, (route) =>
+    route.fulfill({ json: { ...currentOverview, upcoming: [] } }),
+  );
+  await page.reload();
+  await expect(emptyMessage).toBeVisible();
+  await expect(page.getByText(/with no future date limit/)).toBeVisible();
+  for (const task of currentOverview.attention) {
+    await expect(page.locator(`[data-task-id="${task.id}"]`)).toBeVisible();
+  }
+  await expect(
+    page.getByRole('link', { name: 'View learning plans', exact: true }),
+  ).toHaveAttribute('href', '/enrolments');
+  await page.getByRole('link', { name: 'View learning plans', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Learning plans', exact: true })).toBeVisible();
+  await page.unroute(endpoint);
+  await page.goto('/dashboard');
+  await page.route(endpoint, (route) =>
+    route.fulfill({
+      status: 403,
+      json: { code: 'coordinator_required', message: 'Coordinator access is required.' },
+    }),
+  );
+  await page.reload();
+  await expect(page.getByText('Coordinator access is required.')).toBeVisible();
+  await expect(emptyMessage).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'View learning plans', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Quick links' })).toHaveCount(0);
+  await page.unroute(endpoint);
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   await page.route(endpoint, async (route) => {
@@ -477,8 +512,10 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await expect(
     page.getByRole('status').filter({ hasText: 'Loading your workspace' }),
   ).toBeVisible();
+  await expect(emptyMessage).toHaveCount(0);
   release();
   await expect(page.getByText('Overview temporarily unavailable')).toBeVisible();
+  await expect(emptyMessage).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Quick links' })).toBeVisible();
   await page.unroute(endpoint);
   await page.getByRole('button', { name: 'Try again' }).click();

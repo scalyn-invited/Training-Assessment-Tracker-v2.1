@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Coordinator upcoming-task empty state - 4 December 2026
+
+Successful empty results now explain that no upcoming deadlines exist in accessible records for assigned learners, include View learning plans at the existing /enrolments route, and distinguish overdue work in the attention section. The query includes all outstanding non-overdue tasks with no future cutoff; the separate due metric uses seven days. Existing loading status, API error with Try again, permission-denial message and server scope checks remain unchanged. Added browser assertions for empty results alongside overdue work, authorized plan navigation, loading, 403 denial and 503 retry recovery. Server/web typechecks and diff checks passed. The isolated browser scenario reported success (1 test, 2.2 minutes), including the new state assertions and existing responsive/accessibility checks. Windows teardown stalled after success and required interruption; a clean runner exit and new PostgreSQL qualification are not claimed. No backend or permission changes.
+
 ## Coordinator Quick links duplicate removed - 4 December 2026
 
 Removed the duplicate Assign assessments shortcut. Assessments retains the overview destination; the existing chooser requires learner-task context, and other assignment routes require a selected definition. Learner-specific attention links and assignment confirmation, client scope and server permissions are unchanged. No new workflow or automatic assignment introduced. Server/web typechecks and diff checks passed; browser verification was not rerun for this single-link removal.
