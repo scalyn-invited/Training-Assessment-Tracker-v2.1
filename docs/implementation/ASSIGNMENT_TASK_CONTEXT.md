@@ -1,5 +1,9 @@
 # Learner assignment task context
 
+## Retry recovery follow-up
+
+Task validation now distinguishes dashboard visibility from request eligibility. An uncompleted task whose pinned revision is already assigned remains available to an authorized caller for replay and options refresh, although it stays absent from dashboard attention. POST with the same task, learner and revision returns the existing assignment without another assignment, audit event or notification. Mismatched revision/member/team submissions remain rejected; selected-client, CSRF, publication and current primary/sensitive authority are rechecked. Explicitly completed tasks, unknown tasks and ineligible enrolments remain unavailable. GET returns the existing assignment metadata without writing. No new request or response fields or migrations are introduced.
+
 Coordinator work items store an enrolment, kind and completion state, not an assessment definition. The dashboard therefore opens `/assessments/assign?task=<id>&clientId=<id>` to choose a published revision while retaining the server-resolved learner. No assessment requirement is inferred from a title or from unrelated assignments.
 
 Contract: `GET /api/assessments/assignment-options` keeps `clientId`, accepts optional `definition` and `task`, and requires at least one. With `task`, resolve an open assign-assessment work item in the authenticated selected client/environment and require current assignment eligibility. Return only that learner; without `definition`, return published definition summaries for the chooser. With `definition`, return the existing assignment options and selected published revision. Invalid or inaccessible tasks return a recoverable 404; invalid parameters return 422. GET never mutates assignments.

@@ -1,5 +1,4 @@
 import { recordNotice } from './notification-records.js';
-import { outstandingCoordinatorTask } from './assessment-task-context.js';
 import {
   assignmentStatuses,
   type AssignmentFilters,
@@ -137,11 +136,14 @@ export class AssessmentAssignments {
     });
   }
   private async taskMember(sql: Sql, actor: AuthUser, client: string, task: string) {
+    // Dashboard visibility excludes fulfilled requirements; request validation must not.
+    // Keep their pinned context available for authorized retries after a lost response.
+    // Current eligibility and the learner/revision checks still apply on every request.
     const row = (
       await sql.query<{ enrolment_id: string; definition_id: string | null }>(
         `SELECT t.enrolment_id,t.definition_id FROM coordinator_work_items t WHERE t.id=$1
        AND t.organisation_id=$2 AND t.environment=$3 AND t.kind='assign_assessment'
-       AND ${outstandingCoordinatorTask}`,
+       AND t.completed_at IS NULL`,
         [task, client, actor.environment],
       )
     ).rows[0];

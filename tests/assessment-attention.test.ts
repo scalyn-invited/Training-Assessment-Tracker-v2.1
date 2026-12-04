@@ -241,9 +241,10 @@ it('reconciles only the exact requirement and preserves other revisions, assessm
       taskIds[2],
     ),
   ).rejects.toMatchObject({ code: 'assignment_requirement_mismatch' });
-  await expect(
-    assignments.choices(coordinator.token, client, undefined, taskIds[0]),
-  ).rejects.toMatchObject({ status: 404 });
+  expect(
+    (await assignments.choices(coordinator.token, client, undefined, taskIds[0]))
+      .existingAssignment,
+  ).not.toBeNull();
   await assignments.create(
     coordinator.token,
     coordinator.csrf,
@@ -334,9 +335,103 @@ it('keeps unspecified requirements explicit until confirmed and derives complete
       )
     ).rows[0].status,
   ).toBe('approved');
+  expect(
+    (await assignments.choices(coordinator.token, client, undefined, task)).existingAssignment,
+  ).toMatchObject({ status: 'approved' });
+});
+
+it('replays a committed task assignment after its response is lost without duplicate writes', async () => {
+  const target = (await enrol('Lost response replay')).id;
+  const task = randomUUID();
+  await instance.db.pool.query(
+    `INSERT INTO coordinator_work_items(id,organisation_id,environment,enrolment_id,kind,due_at)
+     VALUES($1,$2,'test',$3,'assign_assessment',now())`,
+    [task, client, target],
+  );
+  const submit = () =>
+    assignments.create(
+      coordinator.token,
+      coordinator.csrf,
+      client,
+      definition,
+      'member',
+      target,
+      task,
+    );
+  // Commit succeeds, but the caller receives no result.
+  await submit();
+  const stored = (
+    await instance.db.pool.query(
+      'SELECT id FROM assessment_assignments WHERE enrolment_id=$1 AND definition_id=$2',
+      [target, definition],
+    )
+  ).rows[0];
+  expect(await submit()).toEqual({ id: stored.id, mode: 'member' });
+  expect(
+    (
+      await instance.db.pool.query(
+        "SELECT count(*)::int count FROM audit_events WHERE target_id=$1 AND action='assessment.assigned'",
+        [stored.id],
+      )
+    ).rows[0].count,
+  ).toBe(1);
+  expect(
+    (
+      await instance.db.pool.query(
+        'SELECT count(*)::int count FROM learning_notifications WHERE enrolment_id=$1 AND event_key=$2',
+        [target, 'assessment:' + stored.id],
+      )
+    ).rows[0].count,
+  ).toBe(1);
+  expect(
+    (await assignments.choices(coordinator.token, client, undefined, task)).existingAssignment,
+  ).toMatchObject({ id: stored.id });
+  expect(
+    (
+      await instance.db.pool.query(
+        'SELECT count(*)::int count FROM assessment_assignments WHERE enrolment_id=$1',
+        [target],
+      )
+    ).rows[0].count,
+  ).toBe(1);
   await expect(
-    assignments.choices(coordinator.token, client, undefined, task),
-  ).rejects.toMatchObject({ status: 404 });
+    assignments.create(
+      coordinator.token,
+      coordinator.csrf,
+      client,
+      randomUUID(),
+      'member',
+      target,
+      task,
+    ),
+  ).rejects.toMatchObject({ code: 'assignment_requirement_mismatch' });
+  await expect(
+    assignments.create(
+      coordinator.token,
+      coordinator.csrf,
+      client,
+      definition,
+      'member',
+      record,
+      task,
+    ),
+  ).rejects.toMatchObject({ code: 'assignment_context_mismatch' });
+  await expect(
+    assignments.create(member.token, member.csrf, client, definition, 'member', target, task),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    assignments.create(
+      coordinator.token,
+      coordinator.csrf,
+      other,
+      definition,
+      'member',
+      target,
+      task,
+    ),
+  ).rejects.toMatchObject({ status: 403 });
+  await instance.db.pool.query("UPDATE enrolments SET status='completed' WHERE id=$1", [target]);
+  await expect(submit()).rejects.toMatchObject({ status: 404 });
 });
 
 it('rejects cross-client requirement references at the database boundary', async () => {

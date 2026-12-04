@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Task-assignment lost-response replay - 4 December 2026
+
+Task validation preserves authorized access to fulfilled but uncompleted requirements so the same learner/revision submission reaches existing idempotent assignment logic. Options refresh exposes the existing assignment; dashboard reconciliation stays unchanged. Completed tasks, ineligible learners, wrong clients/roles and mismatched targets/revisions remain rejected. Focused assignment/attention suites: 15 passed, including duplicate assignment/audit/notification prevention. Typechecks and diff checks passed. Isolated Coordinator browser scenario passed (1.5 minutes), with a real committed POST whose response is deliberately dropped, successful retry and refresh without duplicate creation. Windows teardown required interruption after successful assertions. No fresh PostgreSQL concurrency qualification or remote CI claimed for this follow-up. Contract: ASSIGNMENT_TASK_CONTEXT.md.
+
 ## Shell dialog scope review fix - 4 December 2026
 
 Restricted 44px dialog target sizing and scroll padding to the explicit shellDialog class on workspace-menu and personal-settings dialogs. Route-owned dialogs retain their own sizing. Added a browser regression comparing route-dialog control minimums outside and inside the shell, plus the shell close-control minimum. Typechecks, diff checks and the isolated overview browser scenario passed (48.9 seconds); Windows teardown required interruption after success. Remote CI is checked on the updated PR head.

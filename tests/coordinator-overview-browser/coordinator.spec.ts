@@ -188,11 +188,25 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
     });
   }
   await page.getByRole('checkbox').check();
+  let lostAssignmentResponse = false;
+  await page.route('**/api/assessments/assignments', async (route) => {
+    if (route.request().method() !== 'POST' || lostAssignmentResponse) return route.continue();
+    const committed = await route.fetch();
+    expect(committed.ok()).toBeTruthy();
+    lostAssignmentResponse = true;
+    await route.abort('failed');
+  });
+  await page.getByRole('button', { name: 'Assign assessment', exact: true }).click();
+  await expect(
+    page.getByText('The application could not be reached. Check the connection and try again.'),
+  ).toBeVisible();
+  expect(await getAssignments()).toBe(beforeAssignments + 1);
   await page.getByRole('button', { name: 'Assign assessment', exact: true }).click();
   await expect(
     page.getByText('Assessment assigned to the selected member record.', { exact: true }),
   ).toBeVisible();
   expect(await getAssignments()).toBe(beforeAssignments + 1);
+  await page.unroute('**/api/assessments/assignments');
   const staleDb = new Database('postgresql://postgres:postgres@127.0.0.1:55458/postgres');
   try {
     // No manual completion: the explicit selection bound the task, and its matching assignment satisfies it.
@@ -208,8 +222,8 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
     await staleDb.close();
   }
   await page.reload();
-  await expect(page.getByText(/This assignment task is no longer available/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Retry assignment options' })).toBeVisible();
+  await expect(page.getByText(/This exact revision is already assigned/)).toBeVisible();
+  expect(await getAssignments()).toBe(beforeAssignments + 1);
   await page.goto('/assessments/assign?task=invalid&clientId=' + org);
   await expect(page.getByRole('button', { name: 'Retry assignment options' })).toBeVisible();
   await page.goto('/assessments/assign?task=' + taskId + '&clientId=' + crypto.randomUUID());
