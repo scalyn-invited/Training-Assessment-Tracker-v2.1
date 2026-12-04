@@ -1,5 +1,6 @@
 /* Shared authenticated shell and retained reference-page styles. */
 .shell {
+  --shell-target: calc(var(--ui-space-8) + var(--ui-space-1));
   composes: theme from '../components/ui/tokens.module.css';
   --ov-sidebar: var(--ui-sidebar);
   --ov-active: var(--ui-active);
@@ -43,6 +44,18 @@
   background: var(--ov-sidebar);
   border-right: 1px solid var(--line);
   overflow-y: auto;
+  scroll-padding-block: var(--ui-space-2);
+}
+.sidebar > * {
+  flex-shrink: 0;
+}
+.shell :is(.sidebar, .topbar, dialog, .bottomNav) :is(a, button),
+.workspaceMenu :is(a, button) {
+  min-width: var(--shell-target);
+  min-height: var(--shell-target);
+}
+.shell :is(dialog, .workspaceMenu) {
+  scroll-padding: var(--ui-space-2);
 }
 .brand {
   display: flex;

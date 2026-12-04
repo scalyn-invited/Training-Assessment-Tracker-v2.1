@@ -2,6 +2,9 @@ import { Database } from '../../packages/database/src/database.js';
 import { seedCoordinatorTasks } from '../../packages/domain/src/demo-coordinator-tasks.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+test.afterEach(async ({}, info) => {
+  for (const error of info.errors) console.error(error.message);
+});
 test('Coordinator Overview supports the requested desktop and mobile widths', async ({ page }) => {
   test.setTimeout(240000);
   const errors: string[] = [];
@@ -129,6 +132,47 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   expect(await getAssignments()).toBe(beforeAssignments);
   await page.getByRole('button', { name: 'Assign assessment', exact: true }).click();
   expect(await getAssignments()).toBe(beforeAssignments);
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 600],
+    [390, 844],
+    [768, 1024],
+    [320, 568],
+    [740, 360],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const sidebar = page.getByRole('complementary');
+    const controls = sidebar.locator('a:visible,button:visible');
+    for (const control of await controls.all()) {
+      await control.scrollIntoViewIfNeeded();
+      const box = (await control.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    if (width > 800) {
+      for (const name of ['Personal settings', 'Sign out']) {
+        const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    } else {
+      const trigger = page.getByRole('button', { name: 'Open navigation', exact: true });
+      await trigger.click();
+      const menu = page.getByRole('dialog', { name: 'Workspace menu', exact: true });
+      for (const control of await menu.locator('a:visible,button:visible').all()) {
+        await control.scrollIntoViewIfNeeded();
+        const box = (await control.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      await page.keyboard.press('Escape');
+      await expect(menu).not.toBeVisible();
+      await expect(trigger).toBeFocused();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.getByRole('heading', { name: 'Assign assessment', exact: true }).click();
