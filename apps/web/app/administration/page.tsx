@@ -59,6 +59,22 @@ export default function Administration() {
     [person, setPerson] = useState<Person | null>(null),
     [ending, setEnding] = useState(false);
   const client = context?.client?.id;
+  const linkedPerson = useRef<string | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    linkedPerson.current = params.get('person');
+    setSearch((params.get('search') ?? '').slice(0, 120));
+  }, []);
+  useEffect(() => {
+    if (!data || !linkedPerson.current) return;
+    const selected = data.people.find((entry) => entry.id === linkedPerson.current);
+    linkedPerson.current = null;
+    if (selected) setPerson(selected);
+    else
+      setFailure(
+        'This person is no longer in these results. Search the directory to manage their current membership.',
+      );
+  }, [data]);
   useEffect(() => {
     if (context && !context.user) router.replace('/login');
   }, [context, router]);
@@ -81,9 +97,6 @@ export default function Administration() {
       cancelled = true;
     };
   }, [client, context?.canAdmin, search, page, revision]);
-  useEffect(() => {
-    if (person) dialog.current?.showModal();
-  }, [person]);
   function close() {
     dialog.current?.close();
     setPerson(null);
@@ -190,7 +203,7 @@ export default function Administration() {
               }}
             />
           )}
-          <Panel className={styles.panel}>
+          <Panel id="programmes" className={styles.panel}>
             <h2>Create internal team</h2>
             <form onSubmit={(e) => act(e, 'groups', {}, false)}>
               <label>
@@ -216,7 +229,13 @@ export default function Administration() {
             >
               <label>
                 Search name or email
-                <Input name="search" type="search" maxLength={120} />
+                <Input
+                  name="search"
+                  type="search"
+                  maxLength={120}
+                  defaultValue={search}
+                  key={search}
+                />
               </label>
               <Button type="submit" variant="primary" disabled={!data}>
                 Search people
@@ -292,17 +311,19 @@ export default function Administration() {
               </>
             )}
           </Panel>
-          {data && (
-            <Allocations
-              data={data}
-              clientId={client}
-              csrf={context.csrf}
-              refresh={() => {
-                setRevision((n) => n + 1);
-                load();
-              }}
-            />
-          )}
+          <div id="sensitive-access">
+            {data && (
+              <Allocations
+                data={data}
+                clientId={client}
+                csrf={context.csrf}
+                refresh={() => {
+                  setRevision((n) => n + 1);
+                  load();
+                }}
+              />
+            )}
+          </div>
           <EnrolmentForm key={client} client={client!} csrf={context.csrf} />
           <PromotionLedger key={client + String(revision)} client={client!} csrf={context.csrf} />
           <Dialog
@@ -314,6 +335,7 @@ export default function Administration() {
               else close();
             }}
           >
+            <OpenPersonDialog dialog={dialog} person={person} />
             {person && data && (
               <>
                 <h2 id="person-title">{person.name}</h2>
@@ -582,4 +604,18 @@ function LocalPersonForm({
       </form>
     </details>
   );
+}
+
+// Mount with the dialog after the shared shell resolves route appearance.
+function OpenPersonDialog({
+  dialog,
+  person,
+}: {
+  dialog: { current: HTMLDialogElement | null };
+  person: Person | null;
+}) {
+  useEffect(() => {
+    if (person && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [dialog, person]);
+  return null;
 }

@@ -58,6 +58,29 @@ test('client People preserves directory scope, paging, recovery and client theme
   });
   await expect(table.getByRole('row')).toHaveCount(11);
   await page.unroute('**/api/clients/people?*');
+  await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Add account', exact: true })).toHaveAttribute(
+    'href',
+    '/accounts',
+  );
+  const original = await (await request.get('/api/clients/people?clientId=' + client)).json();
+  const member = original.people.find((p: { roles: string[] }) => p.roles.includes('member'));
+  await page.getByLabel('Search people', { exact: true }).fill(member.name);
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await page.getByLabel('Role', { exact: true }).selectOption('admin');
+  await expect(page.getByText('No people match these filters.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(table.getByRole('row')).toHaveCount(11);
+  await page.getByRole('link', { name: 'Manage ' + member.name, exact: true }).click();
+  const management = page.getByRole('dialog');
+  await expect(management).toBeVisible();
+  await expect(management).toContainText(member.name);
+  await page.keyboard.press('Escape');
+  await page.goto('/people');
+  await expect(table.getByRole('row')).toHaveCount(11);
+  expect(
+    (await request.get('/api/clients/people?clientId=' + client + '&role=reviewer')).status(),
+  ).toBe(422);
   await expect(page.locator('[data-application-shell="learning"]')).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(
@@ -66,7 +89,27 @@ test('client People preserves directory scope, paging, recovery and client theme
       .getByRole('link', { name: 'People', exact: true }),
   ).toHaveAttribute('aria-current', 'page');
   await a11y();
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  for (const [name, size] of [
+    ['add', 18],
+    ['search', 18],
+    ['filter', 18],
+    ['dot', 6],
+    ['arrow', 16],
+  ] as const) {
+    const icon = page.locator(`main img[src="/images/client-people/${name}.svg"]`).first();
+    await expect(icon).toBeVisible();
+    expect(
+      await icon.evaluate((element: HTMLImageElement) => ({
+        loaded: element.complete && element.naturalWidth > 0,
+        width: element.getBoundingClientRect().width,
+        height: element.getBoundingClientRect().height,
+      })),
+    ).toEqual({ loaded: true, width: size, height: size });
+  }
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -77,6 +120,17 @@ test('client People preserves directory scope, paging, recovery and client theme
   });
   for (const width of [320, 390, 800]) {
     await page.setViewportSize({ width, height: 844 });
+    expect(
+      await page
+        .getByRole('searchbox', { name: 'Search people' })
+        .evaluate((el) => getComputedStyle(el).paddingLeft),
+    ).toBe('38px');
+    if (width < 640)
+      expect(
+        await page
+          .getByRole('searchbox', { name: 'Search people' })
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      ).toBe('16px');
     await a11y();
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -99,7 +153,7 @@ test('client People preserves directory scope, paging, recovery and client theme
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark'); // Personal choice wins.
   await page.getByRole('button', { name: 'Personal settings' }).click();
   const personal = page.getByRole('dialog', { name: 'Personal settings' });
-  await personal.locator('summary').click();
+  await personal.getByRole('button', { name: /^Theme(?: |$)/ }).click();
   await personal.getByRole('button', { name: 'Use client default', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -122,7 +176,7 @@ test('client People preserves directory scope, paging, recovery and client theme
   await page.route('**/api/clients/people?*', (r) => r.fulfill({ json: { people: [], total: 0 } }));
   await page.reload();
   await expect(page.getByText('No people are available in this client.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Next people' })).toBeDisabled();
+  await expect(page.getByRole('navigation', { name: 'People pages' })).toHaveCount(0);
   await a11y();
   await page.unroute('**/api/clients/people?*');
   const fixture = Array.from({ length: 21 }, (_, i) => ({

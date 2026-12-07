@@ -1,5 +1,11 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Client People directory — 7 December 2026
+
+`/people` follows Client Admin Figma `6973:619`: 1040px content region, title/privacy copy, Add account action, section links with real counts, name/email search, assigned-role filter, avatar/name, role, status and Manage columns. Reuse the shared shell, controls, semantic theme tokens and original local 18px add/search/filter, 16px arrow and 6px status-dot exports. Keep 56px desktop rows with 44px action targets. The shared directory switches to labelled cards below 1270px; below 640px the toolbar stacks and inputs use 16px text. No dedicated People mobile frame was supplied.
+
+Add account and section links retain existing account/administration workflows. Manage opens the matching authorized membership in the existing assignment dialog, after the shared shell mounts. Roles are current assignments, not inferred permission to private content; accounts without an assignment say so. Search and role filtering happen before pagination. Empty, loading, error/retry and denied-access states remain explicit. Evidence: `docs/implementation/PEOPLE_DIRECTORY_FIGMA_QA.md`.
+
 ## Assessments directory
 
 `/assessments` uses Coordinator Figma frame `6973:506`: title/subtitle with author-only Build action, definitions card, assignment search/status toolbar and illustrated empty state. Use shared components and palette tokens, local 16px action arrows, 18px toolbar icons, 24px empty icon and 6px status dots. Real revision totals replace the example label. Preserve appeal routing and existing destinations. Tables become labelled mobile cards; filters stack below 640px. Show pagination only when needed. Evidence: `docs/implementation/ASSESSMENTS_FIGMA_QA.md`.

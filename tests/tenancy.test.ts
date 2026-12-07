@@ -94,6 +94,28 @@ describe('effective client and historical team authority', () => {
     });
   });
 
+  it('filters the People projection before paging without widening authority or exposing private fields', async () => {
+    const local = admin;
+    await tenancy.select(local.token, local.csrf, client);
+    const all = await tenancy.people(local.token, client);
+    expect(all.total).toBe(all.directoryTotal);
+    const found = await tenancy.people(local.token, client, member.email, 1, 'member');
+    expect(found.total).toBe(1);
+    expect(found.directoryTotal).toBe(all.total);
+    expect(found.people[0]).toMatchObject({ id: member.membership_id, roles: ['member'] });
+    expect(Object.keys(found.people[0]).sort()).toEqual(['active', 'id', 'name', 'roles', 'sync_policy']);
+    expect((await tenancy.people(local.token, client, member.email, 1, 'admin')).total).toBe(0);
+    expect((await tenancy.people(local.token, client, '', 99)).people).toEqual([]);
+    await expect(tenancy.people(local.token, other)).rejects.toMatchObject({ status: 403 });
+    await expect(tenancy.people(local.token, client, '', 1, 'reviewer')).rejects.toMatchObject({ status: 422 });
+    await expect(tenancy.people(local.token, client, 'x'.repeat(121))).rejects.toMatchObject({ status: 422 });
+    await instance.db.pool.query('UPDATE users SET active=false WHERE id=$1', [member.id]);
+    try {
+      expect((await tenancy.people(local.token, client, member.email)).total).toBe(0);
+    } finally {
+      await instance.db.pool.query('UPDATE users SET active=true WHERE id=$1', [member.id]);
+    }
+  });
   it('excludes inactive people from directory rows, counts and training candidates without changing membership history', async () => {
     await tenancy.select(admin.token, admin.csrf, client);
     const before = await tenancy.administration(admin.token, client);

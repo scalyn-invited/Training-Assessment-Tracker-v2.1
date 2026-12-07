@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Client People Figma directory - 7 December 2026
+
+`/people` implements Client Admin frame `6973:619` with real roles/counts, search/role filtering before pagination, avatars, status pills, original icons and responsive labelled cards. Existing account/administration destinations and guarded Manage dialog remain authoritative. Twelve tenancy tests, server/web typechecks and production build passed. Final isolated browser scenario passed assertions (1.8 minutes): filters, Manage, role boundaries, themes, recovery, pagination, responsive axe/overflow and icon geometry. Screenshots inspected; Windows teardown required interruption after success. Evidence and limits: `PEOPLE_DIRECTORY_FIGMA_QA.md`. No push, deployment or human acceptance claimed.
+
 ## Task-assignment lost-response replay - 4 December 2026
 
 Task validation preserves authorized access to fulfilled but uncompleted requirements so the same learner/revision submission reaches existing idempotent assignment logic. Options refresh exposes the existing assignment; dashboard reconciliation stays unchanged. Completed tasks, ineligible learners, wrong clients/roles and mismatched targets/revisions remain rejected. Focused assignment/attention suites: 15 passed, including duplicate assignment/audit/notification prevention. Typechecks and diff checks passed. Isolated Coordinator browser scenario passed (1.5 minutes), with a real committed POST whose response is deliberately dropped, successful retry and refresh without duplicate creation. Windows teardown required interruption after successful assertions. No fresh PostgreSQL concurrency qualification or remote CI claimed for this follow-up. Contract: ASSIGNMENT_TASK_CONTEXT.md.
