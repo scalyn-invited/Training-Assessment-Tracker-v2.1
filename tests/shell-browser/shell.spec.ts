@@ -123,7 +123,7 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
       .getByRole('link', { name: 'People', exact: true })
       .click();
     await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
-    await expect(page.getByRole('cell', { name: /Demo Member 1\.3$/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Demo Member 1.3', exact: true })).toBeVisible();
     await openClientChooser(page);
     await page.getByRole('button', { name: 'Demo Client 2', exact: true }).click();
     await expect(page).toHaveURL(/dashboard/);
@@ -140,7 +140,7 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
       page.getByRole('button', { name: 'Client Demo Client 1', exact: true }),
     ).toBeVisible();
     await page.goto('/people');
-    await expect(page.getByRole('cell', { name: /Demo Member 1\.3$/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Demo Member 1.3', exact: true })).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page).toHaveURL(/login/);
