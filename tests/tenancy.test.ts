@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, describe, it, expect } from 'vitest';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { duplicatePeople } from './people-manage-fixture.js';
 import { testDatabase } from './helpers.js';
 import { Auth, type AuthUser } from '../packages/domain/src/auth.js';
 import { Tenancy } from '../packages/domain/src/tenancy.js';
@@ -92,8 +93,104 @@ describe('effective client and historical team authority', () => {
     await expect(tenancy.administration(ordinary.token, client)).rejects.toMatchObject({
       status: 403,
     });
+    await expect(
+      tenancy.administration(ordinary.token, client, '', 1, member.membership_id),
+    ).rejects.toMatchObject({ status: 403 });
   });
 
+  it('resolves Manage independently of duplicate-name pagination within active client authority', async () => {
+    await tenancy.select(admin.token, admin.csrf, client);
+    const cleanup = await duplicatePeople(instance.db.pool, client, member.name);
+    try {
+      const result = await tenancy.administration(
+        admin.token,
+        client,
+        member.name,
+        1,
+        member.membership_id,
+      );
+      expect(result.people).toHaveLength(20);
+      expect(result.total).toBe(26);
+      expect(result.people.some((p) => p.id === member.membership_id)).toBe(false);
+      expect(result.selectedPerson).toMatchObject({
+        id: member.membership_id,
+        user_id: member.id,
+        email: member.email,
+      });
+      expect(result.roles.some((r) => r.client_membership_id === member.membership_id)).toBe(true);
+      expect(result.teams.some((t) => t.client_membership_id === member.membership_id)).toBe(true);
+      const filtered = await tenancy.administration(
+        admin.token,
+        client,
+        'no matching name',
+        99,
+        member.membership_id,
+      );
+      expect(filtered.people).toEqual([]);
+      expect(filtered.total).toBe(0);
+      expect(filtered.selectedPerson).toEqual(result.selectedPerson);
+      expect(
+        (await tenancy.administration(admin.token, client, '', 1, randomUUID())).selectedPerson,
+      ).toBeNull();
+      await expect(
+        tenancy.administration(admin.token, other, '', 1, member.membership_id),
+      ).rejects.toMatchObject({ status: 403 });
+      await tenancy.select(admin.token, admin.csrf, other);
+      const outside = await tenancy.administration(admin.token, other, '', 1, member.membership_id);
+      expect(outside.selectedPerson).toBeNull();
+      expect(outside.roles.some((r) => r.client_membership_id === member.membership_id)).toBe(
+        false,
+      );
+      expect(outside.teams.some((t) => t.client_membership_id === member.membership_id)).toBe(
+        false,
+      );
+      await tenancy.select(admin.token, admin.csrf, client);
+      await instance.db.pool.query('UPDATE users SET active=false WHERE id=$1', [member.id]);
+      expect(
+        (await tenancy.administration(admin.token, client, '', 1, member.membership_id))
+          .selectedPerson,
+      ).toBeNull();
+      await instance.db.pool.query('UPDATE users SET active=true WHERE id=$1', [member.id]);
+      await instance.db.pool.query(
+        "UPDATE client_memberships SET status='ended',ended_at=now() WHERE id=$1",
+        [member.membership_id],
+      );
+      expect(
+        (await tenancy.administration(admin.token, client, '', 1, member.membership_id))
+          .selectedPerson,
+      ).toBeNull();
+    } finally {
+      await instance.db.pool.query('UPDATE users SET active=true WHERE id=$1', [member.id]);
+      await instance.db.pool.query(
+        "UPDATE client_memberships SET status='active',ended_at=NULL WHERE id=$1",
+        [member.membership_id],
+      );
+      await cleanup();
+    }
+  });
+
+  it('filters the People projection before paging without widening authority or exposing private fields', async () => {
+    const local = admin;
+    await tenancy.select(local.token, local.csrf, client);
+    const all = await tenancy.people(local.token, client);
+    expect(all.total).toBe(all.directoryTotal);
+    const found = await tenancy.people(local.token, client, member.email, 1, 'member');
+    expect(found.total).toBe(1);
+    expect(found.directoryTotal).toBe(all.total);
+    expect(found.people[0]).toMatchObject({ id: member.membership_id, roles: ['member'] });
+    expect(Object.keys(found.people[0]).sort()).toEqual(['active', 'id', 'name', 'roles', 'sync_policy']);
+    expect((await tenancy.people(local.token, client, member.email, 1, 'admin')).total).toBe(0);
+    expect((await tenancy.people(local.token, client, '', 99)).people).toEqual([]);
+    await expect(tenancy.people(local.token, other)).rejects.toMatchObject({ status: 403 });
+    await expect(tenancy.people(local.token, client, '', 1, 'reviewer')).rejects.toMatchObject({ status: 422 });
+    await expect(tenancy.people(local.token, client, 'x'.repeat(121))).rejects.toMatchObject({ status: 422 });
+    await instance.db.pool.query('UPDATE users SET active=false WHERE id=$1', [member.id]);
+    try {
+      expect((await tenancy.people(local.token, client, member.email)).total).toBe(0);
+    } finally {
+      await instance.db.pool.query('UPDATE users SET active=true WHERE id=$1', [member.id]);
+    }
+  });
   it('excludes inactive people from directory rows, counts and training candidates without changing membership history', async () => {
     await tenancy.select(admin.token, admin.csrf, client);
     const before = await tenancy.administration(admin.token, client);

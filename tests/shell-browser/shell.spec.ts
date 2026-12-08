@@ -2,6 +2,7 @@ import { openClientChooser } from '../client-navigation.js';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { Database } from '../../packages/database/src/database.js';
+import { duplicatePeople } from '../people-manage-fixture.js';
 test('source shell, role redirects, scoped overviews, client switching and mobile navigation', async ({
   page,
   request,
@@ -112,7 +113,10 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await page.getByRole('complementary').getByRole('button', { name: /^(Workspace|Client) / }).click();
+    await page
+      .getByRole('complementary')
+      .getByRole('button', { name: /^(Workspace|Client) / })
+      .click();
     await page.getByRole('link', { name: 'Choose your client', exact: true }).click();
     await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
     await expect(page).toHaveURL(/dashboard/);
@@ -122,8 +126,8 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
       .getByRole('navigation', { name: 'Main navigation' })
       .getByRole('link', { name: 'People', exact: true })
       .click();
-    await expect(page.getByRole('heading', { name: 'People in this client' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: /Demo Member 1\.3$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Demo Member 1.3', exact: true })).toBeVisible();
     await openClientChooser(page);
     await page.getByRole('button', { name: 'Demo Client 2', exact: true }).click();
     await expect(page).toHaveURL(/dashboard/);
@@ -140,7 +144,57 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
       page.getByRole('button', { name: 'Client Demo Client 1', exact: true }),
     ).toBeVisible();
     await page.goto('/people');
-    await expect(page.getByRole('cell', { name: /Demo Member 1\.3$/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Demo Member 1.3', exact: true })).toBeVisible();
+    const target = members.find((r) => r.email === 'demo.1.3@example.invalid')!;
+    const cleanupDuplicates = await duplicatePeople(db.pool, client, 'Demo Member 1.3');
+    try {
+      await page.reload();
+      await page.getByLabel('Search people', { exact: true }).fill('Demo Member 1.3');
+      await expect(page.getByRole('table').getByRole('row')).toHaveCount(21);
+      await page.getByRole('button', { name: 'Next people', exact: true }).click();
+      const manage = page.locator(`a[href*="person=${target.id}"]`);
+      await expect(manage).toBeVisible();
+      let failTarget = true;
+      await page.route('**/api/clients/administration?*', async (route) => {
+        if (
+          failTarget &&
+          new URL(route.request().url()).searchParams.get('memberId') === target.id
+        ) {
+          failTarget = false;
+          await route.fulfill({
+            status: 503,
+            json: { message: 'Membership lookup temporarily unavailable.' },
+          });
+        } else await route.continue();
+      });
+      await manage.click();
+      await expect(
+        page.getByText('Membership lookup temporarily unavailable.', { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      const loaded = page.waitForResponse(
+        (response) =>
+          response.url().includes('/api/clients/administration?') && response.status() === 200,
+      );
+      await page.getByRole('button', { name: 'Retry directory', exact: true }).click();
+      const payload = await (await loaded).json();
+      expect(payload.people).toHaveLength(20);
+      expect(payload.people.some((p: { id: string }) => p.id === target.id)).toBe(false);
+      expect(payload.selectedPerson.id).toBe(target.id);
+      const manageDialog = page.getByRole('dialog', { name: 'Demo Member 1.3', exact: true });
+      await expect(manageDialog).toBeVisible();
+      await expect(manageDialog).toContainText(target.email);
+      await page.keyboard.press('Escape');
+      await page.unroute('**/api/clients/administration?*');
+      expect(
+        (
+          await request.get(`/api/clients/administration?clientId=${client}&memberId=invalid`)
+        ).status(),
+      ).toBe(422);
+    } finally {
+      await cleanupDuplicates();
+    }
+    await page.goto('/people');
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page).toHaveURL(/login/);

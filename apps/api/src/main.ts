@@ -273,18 +273,14 @@ class ClientsController {
 
   @Get('people') async people(@Req() req: Request) {
     const d = z
-      .object({ clientId: uuid, page: z.coerce.number().int().min(1).max(100000).default(1) })
+      .object({
+        clientId: uuid,
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+        search: z.string().max(120).default(''),
+        role: z.enum(['all', 'admin', 'coordinator', 'member']).default('all'),
+      })
       .parse(req.query);
-    const result = await tenancy.administration(token(req), d.clientId, '', d.page);
-    return {
-      total: result.total,
-      people: result.people.map((p) => ({
-        id: p.id,
-        name: p.name,
-        sync_policy: p.sync_policy,
-        active: p.active,
-      })),
-    };
+    return tenancy.people(token(req), d.clientId, d.search, d.page, d.role);
   }
 
   @Get() list(@Req() req: Request) {
@@ -294,11 +290,12 @@ class ClientsController {
     const d = z
       .object({
         clientId: uuid,
+        memberId: uuid.optional(),
         search: z.string().max(120).default(''),
         page: z.coerce.number().int().min(1).max(100000).default(1),
       })
       .parse(req.query);
-    return tenancy.administration(token(req), d.clientId, d.search, d.page);
+    return tenancy.administration(token(req), d.clientId, d.search, d.page, d.memberId);
   }
   @Post('select') select(@Req() req: Request) {
     const d = parse(z.object({ csrf, clientId: uuid }), req);
