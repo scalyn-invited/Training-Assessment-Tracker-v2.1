@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## People Manage target pagination - 8 December 2026
+
+PR 21 follow-up resolves a linked membership by ID within the existing selected-client administration boundary, independently of search/page. Directory pagination remains unchanged; target roles/teams and existing mutation guards are preserved. Tenancy: 13 tests passed; server/web typechecks passed; isolated shell browser regression passed page-two duplicate-name Manage and request-failure retry. Evidence and local command-exit limitation: `PEOPLE_MANAGE_TARGET.md`. Human acceptance remains deferred.
+
 ## Client People Figma directory - 7 December 2026
 
 `/people` implements Client Admin frame `6973:619` with real roles/counts, search/role filtering before pagination, avatars, status pills, original icons and responsive labelled cards. Existing account/administration destinations and guarded Manage dialog remain authoritative. Twelve tenancy tests, server/web typechecks and production build passed. Final isolated browser scenario passed assertions (1.8 minutes): filters, Manage, role boundaries, themes, recovery, pagination, responsive axe/overflow and icon geometry. Screenshots inspected; Windows teardown required interruption after success. Evidence and limits: `PEOPLE_DIRECTORY_FIGMA_QA.md`. No push, deployment or human acceptance claimed.
