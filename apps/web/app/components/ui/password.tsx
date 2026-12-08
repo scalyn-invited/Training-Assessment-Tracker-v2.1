@@ -13,6 +13,9 @@ export function PasswordField({
   inputClassName,
   className,
   iconToggle = false,
+  placeholder,
+  requiredMark = false,
+  showHelp = true,
 }: {
   name: string;
   label: string;
@@ -21,6 +24,9 @@ export function PasswordField({
   inputClassName?: string;
   className?: string;
   iconToggle?: boolean;
+  placeholder?: string;
+  requiredMark?: boolean;
+  showHelp?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   const field = (
@@ -29,16 +35,25 @@ export function PasswordField({
       name={name}
       type={visible ? 'text' : 'password'}
       required
+      placeholder={placeholder}
       minLength={creation ? 15 : undefined}
       maxLength={72}
       autoComplete={creation ? 'new-password' : 'current-password'}
-      aria-describedby={creation ? name + '-help' : undefined}
+      aria-describedby={creation && showHelp ? name + '-help' : undefined}
       style={iconToggle ? { paddingRight: 52 } : undefined}
     />
   );
   return (
     <div className={`${styles.password} ${className ?? ''}`}>
-      <label htmlFor={name}>{label}</label>
+      <label htmlFor={name}>
+        {label}
+        {requiredMark && (
+          <span aria-hidden="true" style={{ color: 'var(--ui-danger)' }}>
+            {' '}
+            *
+          </span>
+        )}
+      </label>
       {inputClassName || iconToggle ? (
         <div className={`${inputClassName ?? ''} ${iconToggle ? passwordStyles.wrapper : ''}`}>
           {icon}
@@ -66,7 +81,7 @@ export function PasswordField({
           {visible ? 'Hide' : 'Show'} {label.toLowerCase()}
         </Button>
       )}
-      {creation && (
+      {creation && showHelp && (
         <p id={name + '-help'} className={styles.help}>
           Use at least 15 characters and no more than 72 UTF-8 bytes.
         </p>
