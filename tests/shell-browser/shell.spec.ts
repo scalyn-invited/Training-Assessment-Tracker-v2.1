@@ -122,7 +122,7 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
       .getByRole('navigation', { name: 'Main navigation' })
       .getByRole('link', { name: 'People', exact: true })
       .click();
-    await expect(page.getByRole('heading', { name: 'People in this client' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeVisible();
     await expect(page.getByRole('cell', { name: /Demo Member 1\.3$/ })).toBeVisible();
     await openClientChooser(page);
     await page.getByRole('button', { name: 'Demo Client 2', exact: true }).click();
