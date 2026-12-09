@@ -600,7 +600,7 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await expect(
     clientAdmin.getByRole('heading', { name: 'Provider registry', exact: true }),
   ).toBeVisible();
-  await clientAdmin.getByRole('button', { name: 'Save assess initial route', exact: true }).click();
+  await clientAdmin.getByRole('button', { name: 'Save routing for Assess initial', exact: true }).click();
   await expect(
     clientAdmin.getByText(
       'Routing version 1 saved. Existing requests retain their configuration.',

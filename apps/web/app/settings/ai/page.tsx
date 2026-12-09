@@ -303,7 +303,7 @@ function RouteForm({
         <Button
           type="submit"
           variant="secondary"
-          aria-label={'Save ' + label(policy.task).toLowerCase() + ' route'}
+          aria-label={'Save routing for ' + label(policy.task)}
           disabled={busy || !choices.some((p) => p.id === primary)}
           aria-busy={busy}
         >

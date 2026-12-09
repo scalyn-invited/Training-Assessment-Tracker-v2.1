@@ -85,7 +85,7 @@ test('client AI settings preserve routing versions, billing holds, permissions a
   });
   const primary = page.getByLabel('Primary provider for Assess initial', { exact: true });
   const fallback = page.getByLabel('Fallback provider for Assess initial', { exact: true });
-  const save = page.getByRole('button', { name: 'Save assess initial route', exact: true });
+  const save = page.getByRole('button', { name: 'Save routing for Assess initial', exact: true });
   await primary.focus();
   await page.keyboard.press('Tab');
   await expect(fallback).toBeFocused();
@@ -261,7 +261,7 @@ test('client AI settings preserve routing versions, billing holds, permissions a
       ).toBe(true);
       await p.goto('/settings/ai');
       if (allowed) {
-        await p.getByRole('button', { name: 'Save assess initial route', exact: true }).click();
+        await p.getByRole('button', { name: 'Save routing for Assess initial', exact: true }).click();
         await expect(
           p.getByText('Routing version 4 saved. Existing requests retain their configuration.', {
             exact: true,
