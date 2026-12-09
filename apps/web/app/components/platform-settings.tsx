@@ -1,5 +1,12 @@
 'use client';
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, Guest, useContext, Pending } from './auth-ui';
@@ -8,6 +15,8 @@ import { generate, themes } from '../../../../packages/domain/src/theme';
 import { Button, Input, Select, PageHeader, RouteTabs, Feedback } from './ui/controls';
 import layout from '../platform/overview.module.css';
 import styles from '../platform/settings/settings.module.css';
+import { useWorkGuard } from './use-work-guard';
+import { useDiscardDialog } from './use-discard-dialog';
 
 export function SettingsIcon({
   name,
@@ -69,6 +78,7 @@ export function PlatformAppearanceForm({
   accent,
   setAccent,
   busy,
+  locked = false,
   save,
   discard,
 }: {
@@ -76,16 +86,65 @@ export function PlatformAppearanceForm({
   accent: string;
   setAccent: (value: string) => void;
   busy: boolean;
-  save: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+  locked?: boolean;
+  save: (event: FormEvent<HTMLFormElement>) => Promise<boolean>;
   discard: () => void;
 }) {
   const [name, setName] = useState(brand.displayName);
+  const [appName, setAppName] = useState(brand.appName);
+  const [theme, setTheme] = useState(brand.theme);
+  const [reason, setReason] = useState('');
+  const [removeLogo, setRemoveLogo] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [saved, setSaved] = useState({
+    name: brand.displayName,
+    appName: brand.appName,
+    theme: brand.theme,
+    accent: brand.accent,
+  });
   const [filename, setFilename] = useState('No file chosen');
+  const { confirmDiscard, dialog } = useDiscardDialog();
+  const dirty =
+    name !== saved.name ||
+    appName !== saved.appName ||
+    theme !== saved.theme ||
+    accent !== saved.accent ||
+    reason !== '' ||
+    removeLogo ||
+    file !== null;
+  function clearTransientFields() {
+    setReason('');
+    setRemoveLogo(false);
+    setFile(null);
+    setFilename('No file chosen');
+    if (fileInput.current) fileInput.current.value = '';
+  }
+  function resetDraft() {
+    setName(saved.name);
+    setAppName(saved.appName);
+    setTheme(saved.theme);
+    setAccent(saved.accent);
+    clearTransientFields();
+    discard();
+  }
+  useWorkGuard({ dirty, pending: busy }, async () => {
+    const allowed = await confirmDiscard();
+    if (allowed) resetDraft();
+    return allowed;
+  });
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    if (await save(event)) {
+      setSaved({ name, appName, theme, accent });
+      clearTransientFields();
+    }
+  }
   const palettes = /^#[0-9a-f]{6}$/i.test(accent) ? generate(accent) : null;
   return (
     <div className={styles.columns}>
-      <form className={styles.form} onSubmit={save} aria-label="Platform appearance">
-        <fieldset disabled={busy} className={styles.fields}>
+      {dialog}
+      <form className={styles.form} onSubmit={submit} aria-label="Platform appearance">
+        <fieldset disabled={busy || locked} className={styles.fields}>
           <label>
             Platform display name{' '}
             <span className={styles.required} aria-hidden="true">
@@ -108,7 +167,8 @@ export function PlatformAppearanceForm({
             <Input
               name="appName"
               aria-label="Application name"
-              defaultValue={brand.appName}
+              value={appName}
+              onChange={(event) => setAppName(event.target.value)}
               required
               maxLength={120}
             />
@@ -145,7 +205,7 @@ export function PlatformAppearanceForm({
           </div>
           <label>
             Default theme
-            <Select name="theme" defaultValue={brand.theme}>
+            <Select name="theme" value={theme} onChange={(event) => setTheme(event.target.value)}>
               {Object.entries(themes).map(([key, label]) => (
                 <option key={key} value={key}>
                   {label}
@@ -170,12 +230,16 @@ export function PlatformAppearanceForm({
                 Choose file
                 <input
                   id="platform-logo"
+                  ref={fileInput}
                   aria-label="Platform logo"
                   name="logo"
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   aria-describedby="logo-help"
-                  onChange={(e) => setFilename(e.target.files?.[0]?.name ?? 'No file chosen')}
+                  onChange={(e) => {
+                    setFile(e.target.files?.[0] ?? null);
+                    setFilename(e.target.files?.[0]?.name ?? 'No file chosen');
+                  }}
                 />
               </label>
             </div>
@@ -183,7 +247,13 @@ export function PlatformAppearanceForm({
               <div className={styles.currentLogo}>
                 <img src={brand.logo} alt="Current platform logo" />
                 <label>
-                  <input type="checkbox" name="removeLogo" /> Remove custom logo
+                  <input
+                    type="checkbox"
+                    name="removeLogo"
+                    checked={removeLogo}
+                    onChange={(event) => setRemoveLogo(event.target.checked)}
+                  />{' '}
+                  Remove custom logo
                 </label>
               </div>
             )}
@@ -195,6 +265,8 @@ export function PlatformAppearanceForm({
             </span>
             <Input
               name="reason"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
               aria-label="Reason for change"
               placeholder="Explain the change"
               required
@@ -208,10 +280,10 @@ export function PlatformAppearanceForm({
           </label>
         </fieldset>
         <div className={styles.actions}>
-          <Button type="submit" variant="primary" disabled={busy} aria-busy={busy}>
+          <Button type="submit" variant="primary" disabled={busy || locked} aria-busy={busy}>
             {busy ? 'Saving appearance...' : 'Save appearance'}
           </Button>
-          <Button disabled={busy} onClick={discard}>
+          <Button disabled={busy || !dirty} onClick={resetDraft}>
             Discard changes
           </Button>
         </div>

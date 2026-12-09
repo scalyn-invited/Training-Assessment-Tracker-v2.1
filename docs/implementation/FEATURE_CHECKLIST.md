@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Platform Appearance unsaved changes - 9 December 2026
+
+Platform Appearance now tracks values against the saved baseline, including reason and logo changes. Settings/internal navigation offers Keep editing or Discard changes; refresh/close uses native warnings. Failed saves preserve drafts, reverted values are clean, successful saves and discard reset dirty state, and baseline-read failures recover explicitly. Server/web types, six branding domain tests and isolated browser checks passed, including history/sidebar/sign-out, pending saves, keyboard focus, native unload cancellation and desktop/mobile axe. Evidence and limits: PLATFORM_APPEARANCE_DIRTY_QA.md. No commit, push, deployment or human acceptance claimed.
+
 ## Global Admin onboarding navigation - 9 December 2026
 
 People & access Add account now uses /platform/people/add-account in Platform administration, with People selected and an explicit return preserving the applied tab/search/page across reload and browser history. The shared account component keeps /accounts and service mutations/guards unchanged. Server/web types, isolated production build, 13 account/platform domain tests and both Platform/client browser checks passed, including desktop/mobile axe/overflow and zero browser account mutations. Evidence and limits: GLOBAL_ADMIN_ONBOARDING_QA.md. No real accounts, invitations sent, commit, push, deployment or human acceptance claimed.

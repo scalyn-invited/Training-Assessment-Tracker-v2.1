@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Platform Appearance unsaved changes — 9 December 2026
+
+Platform Appearance compares editable text, colour, theme, reason, selected logo and logo removal with the saved baseline. Reverted values are clean. Use the shared Dialog and semantic buttons for navigation confirmation: Keep editing receives initial focus; Discard changes uses the danger variant. Escape cancels, focus stays within the dialog and returns to the initiating control. Native beforeunload warnings cover refresh/close. Drafts stay in page memory only. Keep existing pending-operation protection, versioned saves, logo checks and audit reasons; failed saves retain inputs. Successful saves establish a new baseline before editing resumes. Evidence: `docs/implementation/PLATFORM_APPEARANCE_DIRTY_QA.md`.
+
 ## Client People directory — 7 December 2026
 
 `/people` follows Client Admin Figma `6973:619`: 1040px content region, title/privacy copy, Add account action, section links with real counts, name/email search, assigned-role filter, avatar/name, role, status and Manage columns. Reuse the shared shell, controls, semantic theme tokens and original local 18px add/search/filter, 16px arrow and 6px status-dot exports. Keep 56px desktop rows with 44px action targets. The shared directory switches to labelled cards below 1270px; below 640px the toolbar stacks and inputs use 16px text. No dedicated People mobile frame was supplied.
