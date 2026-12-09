@@ -136,7 +136,7 @@ export class Tenancy {
       return { people, total, ...counts };
     });
   }
-  async administration(token: string, client: string, search = '', page = 1) {
+  async administration(token: string, client: string, search = '', page = 1, memberId?: string) {
     requireCondition(
       search.length <= 120 && Number.isInteger(page) && page >= 1 && page <= 100000,
       422,
@@ -152,14 +152,28 @@ export class Tenancy {
         'Select this client with administration permission first.',
       );
       const params = [client, user!.environment, search];
-      const where =
-        "cm.organisation_id=$1 AND cm.environment=$2 AND cm.status='active' AND cm.ended_at IS NULL AND cm.joined_at<=now() AND u.active AND (u.name ILIKE '%'||$3||'%' OR u.email ILIKE '%'||$3||'%')";
+      const eligible =
+        "cm.organisation_id=$1 AND cm.environment=$2 AND cm.status='active' AND cm.ended_at IS NULL AND cm.joined_at<=now() AND u.active";
+      const fields =
+        'cm.id,cm.version,u.permission_version,u.id user_id,u.name,u.email,u.active,u.origin,u.sync_policy,u.is_synthetic,u.external_person_id,u.export_training_history';
+      const source =
+        'client_memberships cm JOIN users u ON u.id=cm.user_id AND u.environment=cm.environment';
+      const where = `${eligible} AND (u.name ILIKE '%'||$3||'%' OR u.email ILIKE '%'||$3||'%')`;
       const people = (
         await sql.query(
-          `SELECT cm.id,cm.version,u.permission_version,u.id user_id,u.name,u.email,u.active,u.origin,u.sync_policy,u.is_synthetic,u.external_person_id,u.export_training_history FROM client_memberships cm JOIN users u ON u.id=cm.user_id AND u.environment=cm.environment WHERE ${where} ORDER BY u.name,cm.id LIMIT 20 OFFSET $4`,
+          `SELECT ${fields} FROM ${source} WHERE ${where} ORDER BY u.name,cm.id LIMIT 20 OFFSET $4`,
           [...params, (page - 1) * 20],
         )
       ).rows;
+      const selectedPerson = memberId
+        ? ((
+            await sql.query(`SELECT ${fields} FROM ${source} WHERE ${eligible} AND cm.id=$3`, [
+              client,
+              user!.environment,
+              memberId,
+            ])
+          ).rows[0] ?? null)
+        : null;
       const total = (
         await sql.query(
           `SELECT count(*)::int total FROM client_memberships cm JOIN users u ON u.id=cm.user_id AND u.environment=cm.environment WHERE ${where}`,
@@ -172,7 +186,12 @@ export class Tenancy {
           params.slice(0, 2),
         )
       ).rows;
-      const ids = people.map((person) => person.id);
+      const ids = [
+        ...new Set([
+          ...people.map((person) => person.id),
+          ...(selectedPerson ? [selectedPerson.id] : []),
+        ]),
+      ];
       const roles = (
         await sql.query(
           'SELECT id,client_membership_id,role,group_id,scope_type FROM role_assignments WHERE organisation_id=$1 AND environment=$2 AND client_membership_id=ANY($3::uuid[]) AND ' +
@@ -210,6 +229,7 @@ export class Tenancy {
 
       return {
         people,
+        selectedPerson,
         total,
         page,
         groups,

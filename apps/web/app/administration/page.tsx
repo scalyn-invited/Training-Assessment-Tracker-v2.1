@@ -37,6 +37,7 @@ import { EnrolmentForm } from '../components/enrolment-form';
 import { Allocations, type AllocationData } from '../components/allocations';
 type Data = AllocationData & {
   people: Person[];
+  selectedPerson: Person | null;
   groups: Group[];
   roles: Role[];
   teams: Team[];
@@ -67,12 +68,12 @@ export default function Administration() {
   }, []);
   useEffect(() => {
     if (!data || !linkedPerson.current) return;
-    const selected = data.people.find((entry) => entry.id === linkedPerson.current);
+    const selected = data.selectedPerson?.id === linkedPerson.current ? data.selectedPerson : null;
     linkedPerson.current = null;
     if (selected) setPerson(selected);
     else
       setFailure(
-        'This person is no longer in these results. Search the directory to manage their current membership.',
+        'This membership is unavailable in the selected client. Search the directory to manage a current membership.',
       );
   }, [data]);
   useEffect(() => {
@@ -85,7 +86,12 @@ export default function Administration() {
     setData(null);
     api<Data>(
       '/clients/administration?' +
-        new URLSearchParams({ clientId: client, search, page: String(page) }),
+        new URLSearchParams({
+          clientId: client,
+          search,
+          page: String(page),
+          ...(linkedPerson.current ? { memberId: linkedPerson.current } : {}),
+        }),
     )
       .then((d) => {
         if (!cancelled) setData(d);

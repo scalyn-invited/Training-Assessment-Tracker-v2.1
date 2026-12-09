@@ -90,6 +90,17 @@ async function boot(page: Page, handler?: (route: any) => Promise<boolean>) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('**/*', async (route) => {
     if (await serveShellAsset(route, origin)) return;
+    const asset = new URL(route.request().url());
+    const builderIcons = ['check-circle', 'dot-info', 'dot-neutral', 'dot-success'];
+    if (
+      asset.origin === origin &&
+      route.request().method() === 'GET' &&
+      builderIcons.some((name) => asset.pathname === `/figma/assessment-builder/${name}.svg`)
+    )
+      return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: await readFile(`apps/web/public${asset.pathname}`),
+      });
     if (handler && (await handler(route))) return;
     const u = route.request().url();
     if (u === origin + '/' || u === origin + '/assessments/definitions/synthetic-copy')
