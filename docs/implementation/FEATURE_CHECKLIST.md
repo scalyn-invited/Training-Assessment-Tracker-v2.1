@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Global Admin onboarding navigation - 9 December 2026
+
+People & access Add account now uses /platform/people/add-account in Platform administration, with People selected and an explicit return preserving the applied tab/search/page across reload and browser history. The shared account component keeps /accounts and service mutations/guards unchanged. Server/web types, isolated production build, 13 account/platform domain tests and both Platform/client browser checks passed, including desktop/mobile axe/overflow and zero browser account mutations. Evidence and limits: GLOBAL_ADMIN_ONBOARDING_QA.md. No real accounts, invitations sent, commit, push, deployment or human acceptance claimed.
+
 ## Client Settings Figma screens 6, 7 and 8 - 7 December 2026
 
 Client Appearance and AI providers now follow their Figma cards, tabs, compact themes, previews and registry/routing layouts. /settings/password implements the existing password-change workflow. Current tasks, per-task routing versions, budget/reconciliation rules, theme precedence, logo safeguards and permissions remain authoritative. Authentication/branding domain tests: 17 passed; server/web typechecks and isolated production build passed. Appearance, AI and Password browser scenarios passed, with responsive axe/overflow, real saves, stale versions, role boundaries, failure recovery and password session revocation. Screenshots and original asset geometry checked; Windows teardown required interruption after reported success. New settings work remains uncommitted; preceding People/migration changes committed as 5f7a752. Evidence and limits: CLIENT_SETTINGS_FIGMA_QA.md. No push, deployment or human acceptance claimed.

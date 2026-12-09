@@ -10,6 +10,11 @@ import { AccountAccess } from '../../components/platform-accounts';
 import { PeopleIcon } from '../../components/people-icon';
 import shell from '../overview.module.css';
 import styles from './people.module.css';
+import {
+  readPeopleFilter,
+  peopleDirectoryQuery,
+  type PeopleFilter as Filter,
+} from '../../components/people-directory-navigation';
 
 type Choice = { id: string; name: string };
 type Account = {
@@ -33,15 +38,8 @@ type Directory = {
   activeAdmins: number;
   allowJoin: boolean;
 };
-type Filter = { view: 'all' | 'admins'; search: string; page: number };
 function fromUrl(): Filter {
-  const params = new URLSearchParams(window.location.search),
-    page = Number(params.get('page') ?? 1);
-  return {
-    view: params.get('view') === 'admins' ? 'admins' : 'all',
-    search: (params.get('search') ?? '').slice(0, 120),
-    page: Number.isInteger(page) && page >= 1 && page <= 100000 ? page : 1,
-  };
+  return readPeopleFilter(new URLSearchParams(window.location.search));
 }
 function roleName(role: string) {
   return role === 'admin' ? 'Client Admin' : role.charAt(0).toUpperCase() + role.slice(1);
@@ -142,7 +140,10 @@ export default function PeoplePage() {
                 own tab.
               </p>
             </div>
-            <Link className={styles.add} href="/accounts">
+            <Link
+              className={styles.add}
+              href={'/platform/people/add-account' + (filter ? peopleDirectoryQuery(filter) : '')}
+            >
               <PeopleIcon name="add-account" />
               Add account
             </Link>

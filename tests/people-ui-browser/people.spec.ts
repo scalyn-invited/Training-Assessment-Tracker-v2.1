@@ -64,7 +64,7 @@ test('People directory preserves account and Global Admin safeguards on desktop 
   ).toHaveCount(20);
   await expect(main.getByRole('link', { name: 'Add account' })).toHaveAttribute(
     'href',
-    '/accounts',
+    '/platform/people/add-account',
   );
   await expect(
     page

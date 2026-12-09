@@ -288,7 +288,9 @@ export function AppShellRoot({ children }: { children: React.ReactNode }) {
             ? 'settings'
             : pathname === '/platform/audit'
               ? 'audit'
-              : pathname === '/platform/people' || pathname === '/platform/admins'
+              : pathname === '/platform/people' ||
+                  pathname.startsWith('/platform/people/') ||
+                  pathname === '/platform/admins'
                 ? 'people'
                 : pathname === '/platform/clients'
                   ? 'clients'
