@@ -1,0 +1,405 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  max-width: 1040px;
+  width: 100%;
+  margin-inline: auto;
+}
+.card.card {
+  padding: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.cardTitle {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  margin: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.page p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.page label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ui-muted);
+  min-width: 0;
+}
+.page :is(input, select) {
+  margin: 0;
+}
+.page :is(button, input, select) {
+  min-height: 44px;
+}
+.help {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-muted);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 24px;
+  align-items: start;
+}
+.forms {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.tile.tile {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 48px;
+  font-size: 13px;
+  text-align: left;
+  justify-content: flex-start;
+  background: var(--ui-background);
+}
+.tile[aria-pressed='true'] {
+  background: var(--ui-active);
+  border-color: var(--ui-accent);
+}
+.swatch {
+  width: 28px;
+  height: 20px;
+  border-radius: 5px;
+  flex-shrink: 0;
+  background: var(--sample-accent);
+  border: 1px solid var(--ui-border);
+}
+.icon {
+  display: block;
+  flex-shrink: 0;
+}
+.tile .icon {
+  margin-left: auto;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.colour {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.colour input[type='color'] {
+  width: 44px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.colour input[type='text'] {
+  width: 160px;
+  font-family: monospace;
+}
+.upload {
+  padding: 16px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 10px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-width: 0;
+}
+.upload label {
+  flex: 1;
+}
+.upload input {
+  max-width: 100%;
+  font-size: 13px;
+}
+.upload input::file-selector-button {
+  min-height: 44px;
+  background: var(--ui-raised);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  margin-right: 12px;
+}
+.logo {
+  max-width: 180px;
+  max-height: 100px;
+  object-fit: contain;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--preview-decorative);
+  border-radius: 10px;
+  background: var(--preview-background);
+  color: var(--preview-text);
+}
+.preview :is(h4, p) {
+  color: var(--preview-text);
+  margin: 0;
+}
+.preview p {
+  color: var(--preview-muted);
+  font-size: 12px;
+}
+.previewTitle {
+  margin: 0;
+  font-size: 13px;
+}
+.previewNav,
+.previewButton {
+  background: var(--preview-primary);
+  color: var(--preview-on-primary);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.previewButton {
+  align-self: flex-start;
+}
+.password {
+  width: 560px;
+  max-width: 100%;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: var(--ui-active);
+  font-size: 13px;
+}
+.registry {
+  width: 100%;
+  border-collapse: collapse;
+}
+.registry :is(th, td) {
+  padding: 12px 20px;
+  text-align: left;
+  border-bottom: 1px solid var(--ui-border);
+}
+.registry th {
+  background: var(--ui-raised);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ui-muted);
+}
+.registry small {
+  display: block;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+.status {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.note {
+  padding: 14px 20px;
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px 190px 140px;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.route form {
+  display: contents;
+}
+.route select {
+  max-width: 100%;
+}
+.routeFeedback {
+  grid-column: 1/-1;
+}
+@media (max-width: 1150px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .route {
+    grid-template-columns: minmax(0, 1fr) 150px 150px;
+  }
+  .route > :last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 640px) {
+  .body {
+    padding: 16px;
+  }
+  .cardTitle {
+    padding: 16px;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .page label,
+  .help,
+  .note,
+  .preview p,
+  .previewTitle,
+  .previewNav,
+  .previewButton,
+  .registry small {
+    font-size: 14px;
+  }
+  .page :is(input, select) {
+    font-size: 16px;
+  }
+  .upload {
+    flex-wrap: wrap;
+  }
+  .registry thead {
+    display: none;
+  }
+  .registry :is(tbody, tr, td) {
+    display: block;
+  }
+  .registry td {
+    border: 0;
+    padding: 6px 16px;
+    overflow-wrap: anywhere;
+  }
+  .registry tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .registry td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ui-muted);
+    font-size: 14px;
+  }
+  .route {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .routeFeedback {
+    grid-column: auto;
+  }
+}
+
+.page select {
+  appearance: none;
+  background-image: url(/images/client-settings/chevron.svg);
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 36px;
+}
+.page.page button {
+  min-height: 44px;
+}
+.page.page :is(input, select):not([type='checkbox']):not([type='file']):not([type='color']) {
+  margin: 0;
+}
+.page.page select {
+  background-image: url(/images/client-settings/chevron.svg);
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 36px;
+}
+.page.page .colour input[type='text'] {
+  width: 160px !important;
+}
+.tile.tile {
+  border-color: var(--ui-border);
+}
+.tile[aria-pressed='true'] {
+  border-color: var(--ui-accent);
+}
+.swatch:global(.sample-light),
+.swatch:global(.sample-dark) {
+  background: var(--sample-bg);
+}
+.routeHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px 190px 140px;
+  gap: 16px;
+  padding: 12px 20px;
+  background: var(--ui-raised);
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.routeLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.chargeBody.chargeBody {
+  border: 0;
+  border-radius: 0;
+}
+.page > button {
+  align-self: flex-start;
+}
+.page select {
+  background-image: url(/images/client-settings/chevron.svg) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 12px center !important;
+  padding-right: 36px !important;
+}
+.page :is(input, select):not([type='checkbox']):not([type='file']):not([type='color']) {
+  margin: 0 !important;
+}
+@media (max-width: 1150px) {
+  .routeHeader {
+    display: none;
+  }
+  .routeLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
+.passwordFields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.passwordFields p {
+  color: var(--ui-muted);
+}
+.passwordFields label {
+  flex-direction: row;
+  gap: 0;
+}

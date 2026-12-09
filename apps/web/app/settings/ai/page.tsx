@@ -11,8 +11,11 @@ import {
   Panel,
   PageHeader,
   Feedback,
+  Badge,
 } from '../../components/ui/controls';
 import styles from '../../components/ui/form-layout.module.css';
+import settings from '../../components/ui/client-settings.module.css';
+import { ClientSettingsHeader, SettingsCard, SettingsIcon } from '../../components/client-settings';
 type Policy = { task: string; version: number; routing: string[] };
 type Provider = {
   enabled: boolean;
@@ -39,6 +42,7 @@ const label = (task: string) =>
     grade_submission: 'Grade submission',
     propose_adaptation: 'Propose adaptation',
     suggest_kpi_actions: 'Suggest KPI actions',
+    generate_assessment_topic: 'Generate assessment questions',
   })[task] ?? task;
 export default function AiSettings() {
   const { context, error, load } = useContext(),
@@ -89,13 +93,8 @@ export default function AiSettings() {
   const refresh = () => setRevision((v) => v + 1);
   return (
     <Guest>
-      <div className={styles.page}>
-        <Link href="/administration">Client administration</Link>
-        <PageHeader title="AI provider settings" />
-        <p>{context.client?.name}</p>
-        <p>
-          Routing changes apply to new requests. Existing requests retain their exact configuration.
-        </p>
+      <div className={settings.page}>
+        <ClientSettingsHeader tab="ai" client={context.client?.name} />
         {!data ? (
           failure ? (
             <>
@@ -107,59 +106,95 @@ export default function AiSettings() {
           )
         ) : (
           <>
-            <Panel className={styles.panel}>
-              <h2>Provider registry</h2>
-              <p>
-                Lifetime client cap: {data.organisationLimit} micro-USD. Per-programme cap:{' '}
-                {data.programmeLimit} micro-USD. Reservations and accounted usage both count.
-              </p>
-              <p>
-                Models, data policies, limits and pricing are configured by deployment. Credentials
-                are never displayed. Mock charges are simulated.
-              </p>
+            <SettingsCard title="Provider registry">
               {data.providers.length ? (
-                <ul>
-                  {data.providers.map((p) => (
-                    <li key={p.id}>
-                      <strong>{p.id}</strong> - {p.enabled ? 'Enabled' : 'Not configured'} -{' '}
-                      {p.model} - {p.currency}, pricing {p.rateVersion}. {p.contextBytes} input
-                      bytes / {p.maxOutputTokens} output tokens
-                    </li>
-                  ))}
-                </ul>
+                <table className={settings.registry}>
+                  <thead>
+                    <tr>
+                      <th>Provider</th>
+                      <th>Limits</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.providers.map((p) => (
+                      <tr key={p.id}>
+                        <td data-label="Provider">
+                          <code>{p.id}</code>
+                          <small>{p.model}</small>
+                          <small>
+                            {p.currency}, pricing {p.rateVersion}
+                          </small>
+                        </td>
+                        <td data-label="Limits">
+                          {p.contextBytes.toLocaleString('en-US')} input bytes &middot;{' '}
+                          {p.maxOutputTokens.toLocaleString('en-US')} output tokens
+                        </td>
+                        <td data-label="Status">
+                          <Badge tone={p.enabled ? 'success' : undefined}>
+                            <span className={settings.status}>
+                              <SettingsIcon name={p.enabled ? 'success-dot' : 'neutral-dot'} />
+                              {p.enabled ? 'Enabled' : 'Not configured'}
+                            </span>
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               ) : (
-                <p>
+                <p className={settings.note}>
                   No qualified provider is configured. Contact the deployment administrator before
                   requesting analysis.
                 </p>
               )}
-            </Panel>
-            {data.policies.map((p) => (
-              <RouteForm
-                key={client + ':' + p.task + ':' + p.version}
-                policy={p}
-                providers={data.providers}
-                client={client}
-                csrf={context.csrf}
-              />
-            ))}
-            <Panel className={styles.panel}>
-              <h2>Uncertain charges</h2>
-              <p>
-                Reconcile against provider billing evidence. Enter the total for the entire run,
-                including already accounted calls. This releases the hold; a new request must be
-                made separately.
+              <p className={settings.note}>
+                Models, data policies, limits and pricing are configured by deployment. Credentials
+                are never displayed. Lifetime client cap:{' '}
+                {data.organisationLimit.toLocaleString('en-US')} micro-USD. Per-programme cap:{' '}
+                {data.programmeLimit.toLocaleString('en-US')} micro-USD. Reservations and accounted
+                usage both count. Mock charges are simulated.
               </p>
-              {!data.ambiguous.length && <p>No charges awaiting reconciliation.</p>}
-              {data.ambiguous.map((run) => (
-                <ChargeForm
-                  key={client + ':' + run.id}
-                  run={run}
+            </SettingsCard>
+            <SettingsCard title="Routing by task">
+              <div className={settings.routeHeader} aria-hidden="true">
+                <span>Task</span>
+                <span>Primary provider</span>
+                <span>Fallback</span>
+                <span>Action</span>
+              </div>
+              {data.policies.map((p) => (
+                <RouteForm
+                  key={client + ':' + p.task + ':' + p.version}
+                  policy={p}
+                  providers={data.providers}
                   client={client}
                   csrf={context.csrf}
                 />
               ))}
-            </Panel>
+              <p className={settings.note}>
+                Routing changes apply to new requests. Existing requests retain their exact
+                configuration. Save each task independently; each save checks its routing version.
+              </p>
+            </SettingsCard>
+            <SettingsCard title="Uncertain charges">
+              <div className={`${settings.body} ${styles.panel} ${settings.chargeBody}`}>
+                <p>
+                  Reconcile against provider billing evidence. Enter the total for the entire run,
+                  including already accounted calls. This releases the hold; a new request must be
+                  made separately.
+                </p>
+                {!data.ambiguous.length && <p>No charges awaiting reconciliation.</p>}
+                {data.ambiguous.map((run) => (
+                  <ChargeForm
+                    key={client + ':' + run.id}
+                    run={run}
+                    client={client}
+                    csrf={context.csrf}
+                  />
+                ))}
+              </div>
+            </SettingsCard>
             <Button
               type="submit"
               variant="secondary"
@@ -226,58 +261,64 @@ function RouteForm({
     }
   }
   return (
-    <Panel className={styles.panel}>
-      <h2>{label(policy.task)}</h2>
-      <p>Routing version {version}</p>
-      <Feedback error={error} success={success} />
+    <div className={settings.route}>
+      <div>
+        <strong>{label(policy.task)}</strong>
+        <p className={settings.help}>Routing version {version}</p>
+      </div>
       <form onSubmit={save}>
-        <fieldset disabled={busy || !choices.length}>
-          <legend>Provider route</legend>
-          <label>
-            Primary provider
-            <Select
-              aria-label={'Primary provider for ' + label(policy.task)}
-              value={primary}
-              required
-              onChange={(e) => setPrimary(e.target.value)}
-            >
-              {!choices.some((p) => p.id === primary) && (
-                <option value="">Choose a provider</option>
-              )}
-              {choices.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label>
-            Explicitly permitted fallback (optional)
-            <Select
-              aria-label={'Fallback provider for ' + label(policy.task)}
-              value={fallback}
-              onChange={(e) => setFallback(e.target.value)}
-            >
-              <option value="">None</option>
-              {choices.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={busy || !choices.some((p) => p.id === primary)}
-            aria-busy={busy}
+        <label>
+          <span className={settings.routeLabel}>Primary provider</span>
+          <Select
+            aria-label={'Primary provider for ' + label(policy.task)}
+            value={primary}
+            required
+            disabled={busy || !choices.length}
+            onChange={(e) => setPrimary(e.target.value)}
           >
-            {busy ? 'Saving route...' : 'Save ' + label(policy.task).toLowerCase() + ' route'}
-          </Button>
-        </fieldset>
-        {!choices.length && <p>No qualified provider supports this task.</p>}
+            {!choices.some((p) => p.id === primary) && <option value="">Choose a provider</option>}
+            {choices.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.id}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label>
+          <span className={settings.routeLabel}>Fallback (optional)</span>
+          <Select
+            aria-label={'Fallback provider for ' + label(policy.task)}
+            value={fallback}
+            disabled={busy || !choices.length}
+            onChange={(e) => setFallback(e.target.value)}
+          >
+            <option value="">None</option>
+            {choices.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.id}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <Button
+          type="submit"
+          variant="secondary"
+          aria-label={'Save routing for ' + label(policy.task)}
+          disabled={busy || !choices.some((p) => p.id === primary)}
+          aria-busy={busy}
+        >
+          {busy ? 'Saving route...' : 'Save routing'}
+        </Button>
       </form>
-    </Panel>
+      {!choices.length && (
+        <p className={settings.routeFeedback}>No qualified provider supports this task.</p>
+      )}
+      {(error || success) && (
+        <div className={settings.routeFeedback}>
+          <Feedback error={error} success={success} />
+        </div>
+      )}
+    </div>
   );
 }
 function ChargeForm({ run, client, csrf }: { run: Charge; client: string; csrf: string }) {

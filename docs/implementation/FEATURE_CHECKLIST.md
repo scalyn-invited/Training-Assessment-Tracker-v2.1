@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Client Settings Figma screens 6, 7 and 8 - 7 December 2026
+
+Client Appearance and AI providers now follow their Figma cards, tabs, compact themes, previews and registry/routing layouts. /settings/password implements the existing password-change workflow. Current tasks, per-task routing versions, budget/reconciliation rules, theme precedence, logo safeguards and permissions remain authoritative. Authentication/branding domain tests: 17 passed; server/web typechecks and isolated production build passed. Appearance, AI and Password browser scenarios passed, with responsive axe/overflow, real saves, stale versions, role boundaries, failure recovery and password session revocation. Screenshots and original asset geometry checked; Windows teardown required interruption after reported success. New settings work remains uncommitted; preceding People/migration changes committed as 5f7a752. Evidence and limits: CLIENT_SETTINGS_FIGMA_QA.md. No push, deployment or human acceptance claimed.
+
 ## People Manage target pagination - 8 December 2026
 
 PR 21 follow-up resolves a linked membership by ID within the existing selected-client administration boundary, independently of search/page. Directory pagination remains unchanged; target roles/teams and existing mutation guards are preserved. Tenancy: 13 tests passed; server/web typechecks passed; isolated shell browser regression passed page-two duplicate-name Manage and request-failure retry. Evidence and local command-exit limitation: `PEOPLE_MANAGE_TARGET.md`. Human acceptance remains deferred.

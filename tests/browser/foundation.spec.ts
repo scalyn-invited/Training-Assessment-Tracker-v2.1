@@ -523,7 +523,7 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await page.getByLabel('Application name', { exact: true }).fill('Client learning');
   await page.getByLabel('Brand colour hex value', { exact: true }).fill('#7700bb');
   await page
-    .getByRole('combobox', { name: 'Default theme', exact: true })
+    .getByRole('combobox', { name: 'Client default theme', exact: true })
     .selectOption('client-light');
   await page.getByRole('button', { name: 'Save client branding', exact: true }).click();
   await expect(page.getByText('Client branding saved.', { exact: false })).toBeVisible();
@@ -598,9 +598,9 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await expect(assessmentAllocation).toContainText('Granted');
   await clientAdmin.goto('http://127.0.0.1:3110/settings/ai');
   await expect(
-    clientAdmin.getByRole('heading', { name: 'AI provider settings', exact: true }),
+    clientAdmin.getByRole('heading', { name: 'Provider registry', exact: true }),
   ).toBeVisible();
-  await clientAdmin.getByRole('button', { name: 'Save assess initial route', exact: true }).click();
+  await clientAdmin.getByRole('button', { name: 'Save routing for Assess initial', exact: true }).click();
   await expect(
     clientAdmin.getByText(
       'Routing version 1 saved. Existing requests retain their configuration.',

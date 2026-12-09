@@ -72,7 +72,7 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
   const app = section.getByLabel('Application name', { exact: true });
   const hex = section.getByLabel('Brand colour hex value', { exact: true });
   const mode = section.getByRole('combobox', { name: 'Branding mode', exact: true });
-  const theme = section.getByRole('combobox', { name: 'Default theme', exact: true });
+  const theme = section.getByRole('combobox', { name: 'Client default theme', exact: true });
   const save = section.getByRole('button', { name: 'Save client branding', exact: true });
   const discard = section.getByRole('button', { name: 'Discard changes', exact: true });
   const gallery = page.getByRole('group', { name: 'Workspace theme', exact: true });
@@ -97,6 +97,22 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
   );
   await a11y();
   await screenshot('appearance-desktop.png');
+  for (const [asset, size] of [
+    ['check', 16],
+    ['upload', 20],
+  ] as const) {
+    expect(
+      await page
+        .locator(`img[src="/images/client-settings/${asset}.svg"]`)
+        .evaluate((el: HTMLImageElement) => ({
+          loaded: el.complete && el.naturalWidth > 0,
+          width: el.getBoundingClientRect().width,
+          height: el.getBoundingClientRect().height,
+        })),
+    ).toEqual({ loaded: true, width: size, height: size });
+  }
+  await expect(mode).toHaveCSS('background-image', /client-settings\/chevron\.svg/);
+  expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   for (const width of [320, 390, 800]) {
     await page.setViewportSize({ width, height: 900 });
     await a11y();
@@ -109,7 +125,7 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
   expect(
     (await (await page.request.get('/api/branding?clientId=' + client)).json()).displayName,
   ).toBe('Scalyn');
-  await expect(section.getByRole('region', { name: 'light theme preview' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'light theme preview' })).toBeVisible();
   await discard.click();
   await expect(name).toHaveValue('Scalyn');
   await hex.fill('#zzzzzz');
@@ -120,7 +136,6 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
   await app.fill('Reviewed learning');
   await mode.selectOption('co-branded');
   await theme.selectOption('client-dark');
-  await section.getByText('Logo', { exact: true }).click();
   const file = section.locator('input[type=file]');
   const png = await sharp({ create: { width: 40, height: 40, channels: 4, background: '#7255a4' } })
     .png()
@@ -132,7 +147,6 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
       exact: true,
     }),
   ).toBeVisible();
-  await section.getByText('Logo', { exact: true }).click();
   await expect(section.getByRole('img', { name: 'Current logo' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
@@ -165,7 +179,6 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
   await expect(name).toHaveValue('Stale client draft');
   await page.getByRole('button', { name: 'Reload appearance', exact: true }).click();
   await expect(name).toHaveValue('Concurrent client edit');
-  await section.getByText('Logo', { exact: true }).click();
   await section.getByLabel('Remove custom logo').check();
   await save.click();
   await expect(
@@ -176,7 +189,6 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
   expect(
     (await (await page.request.get('/api/branding?clientId=' + client)).json()).customLogo,
   ).toBe(false);
-  await section.getByText('Logo', { exact: true }).click();
   await file.setInputFiles({
     name: 'oversize.png',
     mimeType: 'image/png',
@@ -187,7 +199,6 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
   await expect(name).toHaveValue('Concurrent client edit');
   await discard.click();
   await expect(name).toHaveValue('Concurrent client edit');
-  await section.getByText('Logo', { exact: true }).click();
   await file.setInputFiles({
     name: 'invalid.png',
     mimeType: 'image/png',
@@ -321,6 +332,23 @@ test('client Appearance preserves branding, personal precedence, logo safeguards
       ).toEqual([]);
     } finally {
       await ctx.close();
+    }
+  }
+  await page.goto('/settings/ai');
+  for (const asset of ['success-dot', 'neutral-dot']) {
+    await expect(
+      page.locator(`img[src="/images/client-settings/${asset}.svg"]`).first(),
+    ).toBeVisible();
+    for (const icon of await page
+      .locator(`img[src="/images/client-settings/${asset}.svg"]`)
+      .all()) {
+      expect(
+        await icon.evaluate((el: HTMLImageElement) => ({
+          loaded: el.complete && el.naturalWidth > 0,
+          width: el.getBoundingClientRect().width,
+          height: el.getBoundingClientRect().height,
+        })),
+      ).toEqual({ loaded: true, width: 6, height: 6 });
     }
   }
   expect(errors).toEqual([]);
