@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Audit log empty states - 10 December 2026
+
+Unfiltered zero-total logs explain that no administrative activity is recorded yet; filtered empty results offer Clear filters. Applied filters, not drafts or pagination, determine the message. Loading/error branches and exact-filter retry are retained; announcements distinguish administrative/matching events and singular counts. Isolated browser fixtures passed for all six filters, populated/loading/error/empty states, keyboard clear, out-of-range page recovery and desktop/mobile axe/overflow. Server/web types passed; no mutations. Evidence: AUDIT_EMPTY_STATES_QA.md. No human acceptance or live-service changes claimed.
+
 ## People mobile account metadata - 10 December 2026
 
 People account cards now use the existing 14px body token for names, emails, memberships, client roles, platform roles and row actions. Long values and badges wrap; labels stack below 361px and membership spacing stays compact. Isolated response-fixture checks passed at 320 and 390px for long/unbroken names and emails, multiple memberships, role distinctions, clipping/overflow, axe and keyboard access. Desktop typography remains unchanged; no mutations. Evidence: PEOPLE_MOBILE_METADATA_QA.md. Physical-device and human acceptance are not claimed.

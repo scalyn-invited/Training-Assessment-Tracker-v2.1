@@ -69,7 +69,9 @@ test('Audit Log preserves read-only evidence and filters across desktop, mobile 
     const main = page.getByRole('main'),
       table = page.getByRole('table', { name: 'Administrative audit' });
     const apply = page.getByRole('button', { name: 'Apply filters', exact: true });
-    const clear = page.getByRole('button', { name: 'Clear filters', exact: true });
+    const clear = page
+      .getByRole('form', { name: 'Filter audit events' })
+      .getByRole('button', { name: 'Clear filters', exact: true });
     const search = page.getByRole('searchbox', { name: 'Search reason or target' });
     async function a11y() {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -89,7 +91,10 @@ test('Audit Log preserves read-only evidence and filters across desktop, mobile 
     await expect(table).toContainText('First-install administrator setup');
     await a11y();
     await page.screenshot({ path: `${screenshots}/audit-light-desktop.png`, fullPage: true });
-    await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+    await page
+      .getByRole('button', { name: /^Theme(?: |$)/ })
+      .first()
+      .click();
     await page.getByRole('button', { name: 'Dark', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await a11y();
@@ -125,7 +130,7 @@ test('Audit Log preserves read-only evidence and filters across desktop, mobile 
     await page.keyboard.press('Escape');
     await search.fill('does-not-exist');
     await apply.click();
-    await expect(table).toContainText('No administrative events match these filters.');
+    await expect(table).toContainText('No events match your filters');
     await clear.click();
     await expect(table).toContainText('Reviewed client name change');
     await page.getByRole('button', { name: 'More filters' }).click();
@@ -137,9 +142,9 @@ test('Audit Log preserves read-only evidence and filters across desktop, mobile 
       .getByRole('combobox', { name: 'Action', exact: true })
       .selectOption('platform.client.updated');
     await apply.click();
-    await expect(main.getByRole('status')).toHaveText('1 matching events');
+    await expect(main.getByRole('status')).toHaveText('1 matching event');
     await page.reload();
-    await expect(main.getByRole('status')).toHaveText('1 matching events');
+    await expect(main.getByRole('status')).toHaveText('1 matching event');
     await expect(page.getByLabel('Exact target ID')).toHaveValue('client-a');
     await expect(page.getByRole('button', { name: /More filters/ })).toHaveAttribute(
       'aria-expanded',
@@ -148,7 +153,7 @@ test('Audit Log preserves read-only evidence and filters across desktop, mobile 
     await clear.click();
     await expect(table).toContainText('First-install administrator setup');
     await page.goBack();
-    await expect(main.getByRole('status')).toHaveText('1 matching events');
+    await expect(main.getByRole('status')).toHaveText('1 matching event');
     await page.goForward();
     await expect(table).toContainText('First-install administrator setup');
     await page.getByLabel('From (UTC)').fill('2026-11-14');
@@ -237,7 +242,7 @@ test('Audit Log preserves read-only evidence and filters across desktop, mobile 
     await page.getByLabel('From (UTC)').fill('2026-11-13');
     await page.getByLabel('To (UTC)').fill('2026-11-13');
     await apply.click();
-    await expect(main.getByRole('status')).toHaveText('1 matching events');
+    await expect(main.getByRole('status')).toHaveText('1 matching event');
     expect(new URL(page.url()).searchParams.get('page')).toBeNull();
     expect(new URL(page.url()).searchParams.get('keep')).toBe('retained');
     expect(new URL(page.url()).hash).toBe('#events');

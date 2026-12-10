@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Audit log empty states — 10 December 2026
+
+For an unfiltered zero-total audit log, show “No administrative activity recorded yet” and explain that client updates and Global Admin access changes appear with their actor and reason. For zero matching events with applied filters, show “No events match your filters” and a shared Clear filters button. Evaluate applied filters, not draft input or unrelated URL parameters; pagination alone is not a filter. An empty out-of-range page with a nonzero total offers Return to first page. Preserve separate loading/error states, filter-preserving retry, result announcements and keyboard focus after clearing. Evidence: `docs/implementation/AUDIT_EMPTY_STATES_QA.md`.
+
 ## People mobile account metadata — 10 December 2026
 
 In the People account-card layout (up to 800px), use `--ui-text-body` (14px) and 20px line height for names, emails, membership information, client-role badges, platform-role labels and row actions. Keep client roles beside the name or associated with each client; keep platform roles in the separately labelled Platform role section. Let long values and badges wrap, with avatars aligned to the name. At widths up to 360px, stack metadata labels above their values to avoid long narrow text columns. Separate multiple memberships with existing spacing tokens; do not truncate account information or change desktop typography. Evidence: `docs/implementation/PEOPLE_MOBILE_METADATA_QA.md`.

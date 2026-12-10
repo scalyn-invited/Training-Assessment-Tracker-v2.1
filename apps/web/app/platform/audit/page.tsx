@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { api, useContext, Guest, Pending, Feedback } from '../../components/auth-ui';
 import { AuditIcon } from '../../components/audit-icon';
 import { Dialog } from '../../components/ui/dialog';
+import { Button } from '../../components/ui/controls';
 import shell from '../overview.module.css';
 import styles from './audit.module.css';
 
@@ -69,6 +70,7 @@ export default function AuditPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
     [selected, setSelected] = useState<AuditEvent | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     function restore() {
       const next = fromUrl();
@@ -120,6 +122,11 @@ export default function AuditPage() {
     event.preventDefault();
     navigate({ ...draft, page: 1 });
   }
+  function clearFilters() {
+    navigate({ ...empty });
+    setMore(false);
+    searchInput.current?.focus();
+  }
   function update(key: keyof Omit<Filters, 'page'>, value: string) {
     setDraft((previous) => ({ ...previous, [key]: value }));
   }
@@ -129,6 +136,15 @@ export default function AuditPage() {
     groups.set(date, [...(groups.get(date) ?? []), event]);
   }
   const busy = !result && !failure;
+  const hasFilters = Boolean(
+    filters &&
+    (filters.action ||
+      filters.query ||
+      filters.target ||
+      filters.actor ||
+      filters.from ||
+      filters.to),
+  );
   return (
     <Guest>
       {!context?.user ? (
@@ -171,6 +187,7 @@ export default function AuditPage() {
                 <span className={styles.search}>
                   <AuditIcon name="search" />
                   <input
+                    ref={searchInput}
                     type="search"
                     aria-label="Search reason or target"
                     placeholder="Reason or target"
@@ -205,10 +222,7 @@ export default function AuditPage() {
                   type="button"
                   aria-label="Clear filters"
                   disabled={!filters}
-                  onClick={() => {
-                    navigate({ ...empty });
-                    setMore(false);
-                  }}
+                  onClick={clearFilters}
                 >
                   Clear
                 </button>
@@ -264,7 +278,8 @@ export default function AuditPage() {
               result && (
                 <>
                   <p className="sr-only" role="status">
-                    {result.total} matching events
+                    {result.total} {hasFilters ? 'matching' : 'administrative'}{' '}
+                    {result.total === 1 ? 'event' : 'events'}
                   </p>
                   <table className={styles.table}>
                     <caption className="sr-only">Administrative audit</caption>
@@ -363,7 +378,31 @@ export default function AuditPage() {
                       <tbody>
                         <tr>
                           <td colSpan={6} className={styles.message}>
-                            No administrative events match these filters.
+                            <div className={styles.empty}>
+                              {result.total > 0 ? (
+                                <>
+                                  <p>No events on this page</p>
+                                  <Button
+                                    onClick={() => filters && navigate({ ...filters, page: 1 })}
+                                  >
+                                    Return to first page
+                                  </Button>
+                                </>
+                              ) : hasFilters ? (
+                                <>
+                                  <p>No events match your filters</p>
+                                  <Button onClick={clearFilters}>Clear filters</Button>
+                                </>
+                              ) : (
+                                <>
+                                  <p>No administrative activity recorded yet</p>
+                                  <p>
+                                    Client updates and Global Admin access changes appear here, with
+                                    who made each change and why.
+                                  </p>
+                                </>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       </tbody>

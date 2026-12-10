@@ -334,6 +334,14 @@
   padding: 24px 20px;
   color: var(--muted);
 }
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--ui-space-3);
+}
+.empty p {
+  margin: 0;
+}
 .pagination {
   display: flex;
   align-items: center;

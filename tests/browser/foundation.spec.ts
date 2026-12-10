@@ -291,8 +291,11 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await expect(page.getByRole('table')).toContainText('platform.client.created');
   await page.getByLabel('Search reason or target').fill('no-event-matches-this-filter');
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
-  await expect(page.getByRole('table')).toContainText('No administrative events match');
-  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(page.getByRole('table')).toContainText('No events match your filters');
+  await page
+    .getByRole('region', { name: 'Administrative audit', exact: true })
+    .getByRole('button', { name: 'Clear filters', exact: true })
+    .click();
   await expect(page.getByRole('table')).toContainText('platform.client.created');
   await page
     .getByRole('combobox', { name: 'Action', exact: true })
