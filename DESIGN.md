@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## People mobile account metadata — 10 December 2026
+
+In the People account-card layout (up to 800px), use `--ui-text-body` (14px) and 20px line height for names, emails, membership information, client-role badges, platform-role labels and row actions. Keep client roles beside the name or associated with each client; keep platform roles in the separately labelled Platform role section. Let long values and badges wrap, with avatars aligned to the name. At widths up to 360px, stack metadata labels above their values to avoid long narrow text columns. Separate multiple memberships with existing spacing tokens; do not truncate account information or change desktop typography. Evidence: `docs/implementation/PEOPLE_MOBILE_METADATA_QA.md`.
+
 ## Global Admin mobile action targets — 10 December 2026
 
 Use the shared `--ui-touch-target: 44px` token for action minimum heights at viewport widths up to 1024px or on coarse-pointer devices. Apply the existing responsive action rules consistently across People, Clients, Audit, Settings, overview/shell and shared controls; pagination also keeps 44px-wide targets and wrapping gaps. Grow actual layout boxes, not overlapping pseudo-element hit regions. Retain current focus rings, action colours and labels. Above 1024px with a fine pointer, keep existing desktop density. Evidence: `docs/implementation/GLOBAL_ADMIN_TOUCH_TARGETS_QA.md`.

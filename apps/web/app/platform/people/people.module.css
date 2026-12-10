@@ -360,6 +360,28 @@
   }
 }
 @media (max-width: 800px) {
+  .table td,
+  .name strong,
+  .identity small,
+  .badge,
+  .clientRoles,
+  .adminBadge,
+  .manage {
+    font-size: var(--ui-text-body);
+    line-height: 20px;
+  }
+  .name > *,
+  .adminBadge {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .table td[data-label] > div > div + div {
+    margin-top: var(--ui-space-2);
+  }
+  .identity {
+    align-items: flex-start;
+  }
   .header {
     flex-direction: column;
     gap: 16px;
@@ -446,6 +468,12 @@
   .pagination nav {
     justify-content: flex-end;
     margin-left: auto;
+  }
+}
+@media (max-width: 360px) {
+  .table td[data-label] {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--ui-space-1);
   }
 }
 @media (max-width: 1024px), (pointer: coarse) {

@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## People mobile account metadata - 10 December 2026
+
+People account cards now use the existing 14px body token for names, emails, memberships, client roles, platform roles and row actions. Long values and badges wrap; labels stack below 361px and membership spacing stays compact. Isolated response-fixture checks passed at 320 and 390px for long/unbroken names and emails, multiple memberships, role distinctions, clipping/overflow, axe and keyboard access. Desktop typography remains unchanged; no mutations. Evidence: PEOPLE_MOBILE_METADATA_QA.md. Physical-device and human acceptance are not claimed.
+
 ## Global Admin mobile touch targets - 10 December 2026
 
 Shared 44px touch targets now apply at widths up to 1024px or on coarse pointers across shared controls and Global Admin action variants. People Manage access, Add account and pagination fit phone/tablet layouts without overlay hit areas. Isolated browser checks passed at 320, 390, 768 and 1024px across account cards, pagination, dialogs, Clients, Audit, Settings and Overview; focus/axe and no-overlap/overflow checks passed. At 1440px with a fine pointer, original 32px/36px People targets remain unchanged. Formatting and diff checks passed; no mutations. Evidence: GLOBAL_ADMIN_TOUCH_TARGETS_QA.md. Physical-device and human acceptance are not claimed.
