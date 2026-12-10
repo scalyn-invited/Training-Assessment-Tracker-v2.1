@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Platform Accounts summary destination - 10 December 2026
+
+Accounts now links explicitly to /platform/people?view=all. Accessible count wording and existing account eligibility remain unchanged; client-specific access remains available. Server/web types, formatting, diff checks and isolated browser assertions passed for count equality, Enter activation after Global admins, All accounts selection, refresh and the retained client-access section. Evidence: PLATFORM_ACCOUNTS_CARD_QA.md. No real account or permission changes, deployment or human acceptance claimed.
+
 ## Canonical Global Admin directory - 10 December 2026
 
 People & access Global admins is the canonical directory at /platform/people?view=admins. Legacy /platform/admins redirects; overview/settings links, URL tab/search/page history and active sidebar are aligned. Inventory retained existing-account appointment, confirmation, last-active protection, session invalidation and audit safeguards. Server/web types, isolated production build, 16 domain tests and focused desktop/mobile browser checks passed using disposable fictional fixtures only. Inventory, changed files, detailed verification and limitations: GLOBAL_ADMIN_DIRECTORY_CONSOLIDATION.md. No real permissions changed, commit, push, deployment or human acceptance claimed.

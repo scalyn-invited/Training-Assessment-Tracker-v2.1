@@ -175,7 +175,7 @@ export default function PlatformOverview() {
                   <Stat
                     title="Accounts"
                     value={accounts.data ? accounts.data.total : '—'}
-                    href="/platform/clients#client-account-access"
+                    href="/platform/people?view=all"
                     icon="accounts-stat"
                     description="Accounts — active accounts with active sign-in identities"
                   />
