@@ -14,6 +14,7 @@ import type { Context } from './auth-ui';
 import { Icon } from './workspace-icon';
 import { Button } from './ui/controls';
 import styles from '../platform/overview.module.css';
+import { globalAdminsHref } from './people-directory-navigation';
 import shared from './ui/application-shell.module.css';
 import loading from './ui/loading-state.module.css';
 
@@ -404,7 +405,9 @@ export function ApplicationShell({
             {context.user?.global_admin && (
               <>
                 <Link href="/platform/settings">Platform appearance</Link>
-                <Link href="/platform/admins">Global admins</Link>
+                <Link href={globalAdminsHref} onNavigate={() => settings.current?.close()}>
+                  Global admins
+                </Link>
               </>
             )}
             {canManageAccounts && <Link href="/accounts">Manage account access</Link>}

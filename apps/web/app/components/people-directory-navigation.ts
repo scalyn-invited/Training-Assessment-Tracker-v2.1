@@ -1,4 +1,5 @@
 export type PeopleFilter = { view: 'all' | 'admins'; search: string; page: number };
+export const globalAdminsHref = '/platform/people?view=admins';
 
 export function readPeopleFilter(params: URLSearchParams): PeopleFilter {
   const page = Number(params.get('page') ?? 1);

@@ -7,6 +7,7 @@ import { OverviewIcon, type OverviewIconName } from '../components/overview-icon
 import { Dialog } from '../components/ui/dialog';
 import { Button, PageHeader, Panel, Feedback } from '../components/ui/controls';
 import styles from './overview.module.css';
+import { globalAdminsHref } from '../components/people-directory-navigation';
 
 type Overview = {
   clients: number;
@@ -166,7 +167,7 @@ export default function PlatformOverview() {
                 <Stat
                   title="Global admins"
                   value={data.activeAdmins}
-                  href="/platform/admins"
+                  href={globalAdminsHref}
                   icon="admins-stat"
                   description="Review Global Admin access"
                 />
@@ -212,7 +213,7 @@ export default function PlatformOverview() {
                         icon="warning"
                         title="Only one active Global Admin"
                         action={
-                          <Link className={styles.textAction} href="/platform/admins">
+                          <Link className={styles.textAction} href={globalAdminsHref}>
                             <Action>Review access</Action>
                           </Link>
                         }

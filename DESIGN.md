@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Canonical Global Admin directory — 10 December 2026
+
+People & access → Global admins (`/platform/people?view=admins`) owns platform access management; `/platform/admins` redirects there. This user-authorized consolidation supersedes the separate legacy-admin layout below. Preserve the existing People table/mobile entries, Manage access dialog and server safeguards. The Global admins tab shows the active count and a secondary Appoint Global Admin action leading to All accounts with search focus; explanatory copy identifies Manage access → Global Admin access. Tab/search/page follow the URL, including same-route links and browser history. Reuse shared controls and spacing tokens. Inventory and evidence: `docs/implementation/GLOBAL_ADMIN_DIRECTORY_CONSOLIDATION.md`.
+
 ## Platform Appearance unsaved changes — 9 December 2026
 
 Platform Appearance compares editable text, colour, theme, reason, selected logo and logo removal with the saved baseline. Reverted values are clean. Use the shared Dialog and semantic buttons for navigation confirmation: Keep editing receives initial focus; Discard changes uses the danger variant. Escape cancels, focus stays within the dialog and returns to the initiating control. Native beforeunload warnings cover refresh/close. Drafts stay in page memory only. Keep existing pending-operation protection, versioned saves, logo checks and audit reasons; failed saves retain inputs. Successful saves establish a new baseline before editing resumes. Evidence: `docs/implementation/PLATFORM_APPEARANCE_DIRTY_QA.md`.

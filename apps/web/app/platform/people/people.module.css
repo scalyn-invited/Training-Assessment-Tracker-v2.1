@@ -74,6 +74,17 @@
   border-radius: 16px;
   overflow: hidden;
 }
+.appointment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+}
+.appointment p + p {
+  margin-top: var(--ui-space-2);
+  color: var(--muted);
+}
 .filters {
   display: flex;
   flex-wrap: wrap;

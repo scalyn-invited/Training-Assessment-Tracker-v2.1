@@ -141,8 +141,11 @@ test('Overview design uses live scoped data, preserves access, and works on desk
   await page.keyboard.press('Escape');
   await expect(status).toBeFocused();
   await main.getByRole('link', { name: 'Review access', exact: true }).click();
-  await expect(page).toHaveURL(/\/platform\/admins$/);
-  await expect(page.getByRole('heading', { name: 'Global admins', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/platform\/people\?view=admins$/);
+  await expect(page.getByRole('button', { name: 'Global admins' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await page.goto('/platform');
   await page
     .getByRole('navigation', { name: 'Main navigation', exact: true })

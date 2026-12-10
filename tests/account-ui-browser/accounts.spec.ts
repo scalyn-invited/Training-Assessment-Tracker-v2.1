@@ -55,42 +55,59 @@ test('shared shell and account pages preserve guarded access, private links and 
   await post('/auth/login', { email: 'account-ui@example.invalid', password });
   await login(page, 'account-ui@example.invalid', password);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.route('**/api/platform/admins?*', (route) =>
+  await page.route('**/api/platform/client-accounts?*', (route) =>
     route.fulfill({ status: 503, json: { message: 'Isolated directory outage' } }),
   );
   await page.goto('/platform/admins');
   await expect(page.getByText('Isolated directory outage')).toBeVisible();
-  await page.unroute('**/api/platform/admins?*');
-  await page.getByRole('button', { name: 'Retry administrators' }).click();
+  await page.unroute('**/api/platform/client-accounts?*');
+  await page.getByRole('button', { name: 'Retry accounts' }).click();
   await expect(page.locator('[data-application-shell="platform"]')).toBeVisible();
-  await expect(page.getByText('Protected: last active Global Admin.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Manage access', exact: true })).toBeDisabled();
+  await page
+    .getByRole('button', { name: 'Manage access for Account UI reviewer', exact: true })
+    .click();
+  await expect(
+    page.getByText('Protected: the last active Global Admin cannot be removed.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm revocation' })).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await a11y();
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await a11y();
   await page.screenshot({ path: `${screenshots}/admins-desktop.png`, fullPage: true });
   await narrowLayouts();
+  await page.getByRole('button', { name: 'Appoint Global Admin', exact: true }).click();
   await page.getByLabel('Search name or email').fill('no-match@example.invalid');
-  await page.getByRole('button', { name: 'Search accounts' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'matching accounts' })).toHaveText(
-    '0 matching accounts',
-  );
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(
+    page.getByText('No accounts match this search. Clear filters or try another name or email.'),
+  ).toBeVisible();
   await page.getByLabel('Search name or email').fill('demo.1.3@example.invalid');
-  await page.getByRole('button', { name: 'Search accounts' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'matching accounts' })).toHaveText(
-    '1 matching accounts',
-  );
-  const appoint = page.getByRole('button', { name: 'Appoint Global Admin', exact: true });
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(
+    page.getByRole('table', { name: 'All accounts', exact: true }).locator('tbody tr'),
+  ).toHaveCount(1);
+  const appoint = page.getByRole('button', {
+    name: 'Manage access for Demo Member 1.3',
+    exact: true,
+  });
   await appoint.click();
-  const dialog = page.getByRole('dialog', { name: 'Appoint Global Admin', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Manage access', exact: true });
+  const globalForm = dialog.getByRole('form', {
+    name: 'Manage Global Admin access for demo.1.3@example.invalid',
+  });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).focus();
-  await page.keyboard.press('Tab');
-  await expect(dialog.getByLabel('Reason', { exact: true })).toBeFocused();
-  await dialog
+  await dialog.getByRole('button', { name: 'Close', exact: true }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(globalForm.getByRole('button', { name: 'Confirm appointment' })).toBeFocused();
+  await globalForm
     .getByLabel('Reason', { exact: true })
     .fill('Preserve guarded administrator appointment');
+  await globalForm.getByRole('checkbox').check();
   await page.route('**/api/platform/admins/appoint', (route) =>
     route.fulfill({
       status: 409,
@@ -99,33 +116,32 @@ test('shared shell and account pages preserve guarded access, private links and 
   );
   await dialog.getByRole('button', { name: 'Confirm appointment' }).click();
   await expect(dialog.getByRole('button', { name: 'Confirm appointment' })).toBeDisabled();
-  await expect(dialog.getByLabel('Reason', { exact: true })).toHaveValue(
+  await expect(globalForm.getByLabel('Reason', { exact: true })).toHaveValue(
     'Preserve guarded administrator appointment',
   );
   await page.unroute('**/api/platform/admins/appoint');
   await dialog.getByRole('button', { name: 'Reload accounts' }).click();
   await appoint.click();
-  await dialog
+  await globalForm
     .getByLabel('Reason', { exact: true })
     .fill('Preserve guarded administrator appointment');
+  await globalForm.getByRole('checkbox').check();
   await dialog.getByRole('button', { name: 'Confirm appointment' }).click();
-  await expect(
-    page.getByText('Global Admin appointed. Their existing sessions have ended.'),
-  ).toBeVisible();
-  const current = page.getByRole('table', { name: 'Current global administrators' });
+  await expect(page.getByText(/Access updated for .*Affected sessions have ended\./)).toBeVisible();
+  await page.getByRole('button', { name: 'Global admins' }).click();
+  const current = page.getByRole('table', { name: 'Global admins', exact: true });
   await current
     .getByRole('row')
     .filter({ hasText: 'demo.1.3@example.invalid' })
-    .getByRole('button', { name: 'Manage access' })
+    .getByRole('button', { name: 'Manage access for Demo Member 1.3' })
     .click();
-  const revoke = page.getByRole('dialog', { name: 'Revoke Global Admin', exact: true });
+  const revoke = globalForm;
   await revoke
     .getByLabel('Reason', { exact: true })
     .fill('Restore synthetic member after UI verification');
+  await revoke.getByRole('checkbox').check();
   await revoke.getByRole('button', { name: 'Confirm revocation' }).click();
-  await expect(
-    page.getByText('Global Admin access revoked. Their existing sessions have ended.'),
-  ).toBeVisible();
+  await expect(page.getByText(/Access updated for .*Affected sessions have ended\./)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await a11y();
   await page.screenshot({ path: `${screenshots}/admins-mobile.png`, fullPage: true });

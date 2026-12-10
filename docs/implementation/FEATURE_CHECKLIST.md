@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Canonical Global Admin directory - 10 December 2026
+
+People & access Global admins is the canonical directory at /platform/people?view=admins. Legacy /platform/admins redirects; overview/settings links, URL tab/search/page history and active sidebar are aligned. Inventory retained existing-account appointment, confirmation, last-active protection, session invalidation and audit safeguards. Server/web types, isolated production build, 16 domain tests and focused desktop/mobile browser checks passed using disposable fictional fixtures only. Inventory, changed files, detailed verification and limitations: GLOBAL_ADMIN_DIRECTORY_CONSOLIDATION.md. No real permissions changed, commit, push, deployment or human acceptance claimed.
+
 ## Platform Appearance unsaved changes - 9 December 2026
 
 Platform Appearance now tracks values against the saved baseline, including reason and logo changes. Settings/internal navigation offers Keep editing or Discard changes; refresh/close uses native warnings. Failed saves preserve drafts, reverted values are clean, successful saves and discard reset dirty state, and baseline-read failures recover explicitly. Server/web types, six branding domain tests and isolated browser checks passed, including history/sidebar/sign-out, pending saves, keyboard focus, native unload cancellation and desktop/mobile axe. Evidence and limits: PLATFORM_APPEARANCE_DIRTY_QA.md. No commit, push, deployment or human acceptance claimed.
