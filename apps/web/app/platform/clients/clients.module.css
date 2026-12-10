@@ -282,6 +282,19 @@
 .dialog {
   composes: dialog from '../../components/ui/form-layout.module.css';
 }
+.required {
+  composes: required from '../settings/settings.module.css';
+}
+.help {
+  composes: help from '../settings/settings.module.css';
+  margin-top: var(--ui-space-2);
+}
+.fieldError {
+  display: block;
+  margin-top: var(--ui-space-2);
+  color: var(--ui-danger);
+  font-size: var(--ui-text-label);
+}
 .dialog p {
   margin: var(--ui-space-3) 0;
   overflow-wrap: anywhere;

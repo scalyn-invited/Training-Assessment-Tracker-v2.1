@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Create client validation guidance - 10 December 2026
+
+Clients now explains required fields and Creation reason minimum/maximum guidance using Platform Appearance conventions. Create client shows associated field errors and preserves drafts on failure, matching existing trimmed minimum and raw maximum server rules. Server/web types, 12 isolated platform tests and desktop/mobile browser checks passed for empty, short, whitespace, valid and length boundaries, 422/503 failures, keyboard and axe. Browser saves were intercepted; server fixtures were disposable. Evidence: CREATE_CLIENT_VALIDATION_QA.md. No real client records, business-rule changes or human acceptance claimed.
+
 ## Platform Accounts summary destination - 10 December 2026
 
 Accounts now links explicitly to /platform/people?view=all. Accessible count wording and existing account eligibility remain unchanged; client-specific access remains available. Server/web types, formatting, diff checks and isolated browser assertions passed for count equality, Enter activation after Global admins, All accounts selection, refresh and the retained client-access section. Evidence: PLATFORM_ACCOUNTS_CARD_QA.md. No real account or permission changes, deployment or human acceptance claimed.

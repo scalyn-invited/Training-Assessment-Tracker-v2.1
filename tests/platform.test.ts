@@ -294,6 +294,24 @@ describe('platform administration authority and version guards', () => {
     });
   });
 
+  it('keeps Create client name and reason boundaries aligned with form guidance', async () => {
+    const before = (await platform.directory(session.token)).total;
+    for (const name of ['', '   ', 'N'.repeat(161)]) {
+      await expect(
+        platform.client(session.token, session.csrf, null, name, 0, '12345678'),
+      ).rejects.toMatchObject({ status: 422, code: 'invalid_client' });
+    }
+    for (const reason of ['', '        ', '1234567', ' 1234567 ', 'R'.repeat(2001)]) {
+      await expect(
+        platform.client(session.token, session.csrf, null, 'Boundary client', 0, reason),
+      ).rejects.toMatchObject({ status: 422, code: 'reason_required' });
+    }
+    expect((await platform.directory(session.token)).total).toBe(before);
+    await platform.client(session.token, session.csrf, null, 'N'.repeat(160), 0, 'R'.repeat(2000));
+    await platform.client(session.token, session.csrf, null, ' Q ', 0, ' 12345678 ');
+    expect((await platform.directory(session.token)).total).toBe(before + 2);
+  });
+
   it('denies audit history to a standard client account', async () => {
     const guest = await auth.context();
     const member = await auth.login(

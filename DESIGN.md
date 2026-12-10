@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Create client guidance — 10 December 2026
+
+The existing Clients dialog uses Platform Appearance's required markers and help styles. Explain required markers, show “At least 8 characters” below Creation reason, associate help and field errors with inputs, and focus the first invalid field on Create client submission. Preserve nonblank directory names (maximum 160 raw characters) and reasons (minimum 8 trimmed, maximum 2000 raw characters), failure drafts, server authority and existing edit/suspension confirmation. Evidence: `docs/implementation/CREATE_CLIENT_VALIDATION_QA.md`.
+
 ## Canonical Global Admin directory — 10 December 2026
 
 People & access → Global admins (`/platform/people?view=admins`) owns platform access management; `/platform/admins` redirects there. This user-authorized consolidation supersedes the separate legacy-admin layout below. Preserve the existing People table/mobile entries, Manage access dialog and server safeguards. The Global admins tab shows the active count and a secondary Appoint Global Admin action leading to All accounts with search focus; explanatory copy identifies Manage access → Global Admin access. Tab/search/page follow the URL, including same-route links and browser history. Reuse shared controls and spacing tokens. Inventory and evidence: `docs/implementation/GLOBAL_ADMIN_DIRECTORY_CONSOLIDATION.md`.

@@ -113,6 +113,7 @@ export default function ClientDirectory() {
     [saving, setSaving] = useState(false),
     [formError, setFormError] = useState(''),
     [confirm, setConfirm] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; reason?: string }>({});
   const dialog = useRef<HTMLDialogElement>(null),
     form = useRef<HTMLFormElement>(null),
     requestId = useRef(0),
@@ -153,6 +154,7 @@ export default function ClientDirectory() {
   function open(client: Client | 'new') {
     opener.current = document.activeElement as HTMLElement;
     setFormError('');
+    setFieldErrors({});
     setConfirm(false);
     setSelected(client);
   }
@@ -168,6 +170,32 @@ export default function ClientDirectory() {
     const values = new FormData(event.currentTarget),
       name = String(values.get('name')),
       reason = String(values.get('reason'));
+    setFormError('');
+    if (selected === 'new') {
+      const errors = {
+        name: !name.trim()
+          ? 'Enter a directory name.'
+          : name.length > 160
+            ? 'Use no more than 160 characters for the directory name.'
+            : undefined,
+        reason: !reason.trim()
+          ? 'Enter a creation reason.'
+          : reason.trim().length < 8
+            ? 'Enter at least 8 characters, excluding leading and trailing spaces.'
+            : reason.length > 2000
+              ? 'Use no more than 2000 characters for the creation reason.'
+              : undefined,
+      };
+      setFieldErrors(errors);
+      if (errors.name || errors.reason) {
+        (
+          event.currentTarget.elements.namedItem(
+            errors.name ? 'name' : 'reason',
+          ) as HTMLInputElement
+        )?.focus();
+        return;
+      }
+    }
     setSaving(true);
     setFormError('');
     try {
@@ -191,7 +219,19 @@ export default function ClientDirectory() {
       setSelected(null);
       await refresh();
     } catch (e) {
-      setFormError((e as Error).message);
+      const failure = e as Error & { code?: string };
+      if (selected === 'new' && failure.code === 'reason_required') {
+        setFieldErrors({
+          reason:
+            'Enter at least 8 characters (excluding leading and trailing spaces) and no more than 2000 characters.',
+        });
+        (form.current?.elements.namedItem('reason') as HTMLInputElement)?.focus();
+      } else if (selected === 'new' && failure.code === 'invalid_client') {
+        setFieldErrors({
+          name: 'Enter a directory name of no more than 160 characters; spaces alone are not accepted.',
+        });
+        (form.current?.elements.namedItem('name') as HTMLInputElement)?.focus();
+      } else setFormError(failure.message);
     } finally {
       setSaving(false);
     }
@@ -463,22 +503,66 @@ export default function ClientDirectory() {
                   </p>
                 </>
               )}
-              <form ref={form} onSubmit={save} aria-busy={saving}>
+              <form ref={form} onSubmit={save} aria-busy={saving} noValidate={selected === 'new'}>
                 <Feedback error={formError} />
-                <label>
-                  Directory name
+                <p>Fields marked * are required.</p>
+                <div>
+                  <label htmlFor="client-directory-name">
+                    Directory name{' '}
+                    <span className={styles.required} aria-hidden="true">
+                      *
+                    </span>
+                  </label>
                   <Input
+                    id="client-directory-name"
+                    aria-label="Directory name"
                     name="name"
                     defaultValue={selected === 'new' ? '' : selected.name}
                     required
                     maxLength={160}
                     readOnly={confirm}
+                    aria-invalid={fieldErrors.name ? true : undefined}
+                    aria-describedby={`client-name-help${fieldErrors.name ? ' client-name-error' : ''}`}
+                    onChange={() => setFieldErrors((errors) => ({ ...errors, name: undefined }))}
                   />
-                </label>
-                <label>
-                  {selected === 'new' ? 'Creation reason' : 'Client change reason'}
-                  <Input name="reason" required minLength={8} maxLength={2000} readOnly={confirm} />
-                </label>
+                  <span id="client-name-help" className={styles.help}>
+                    Maximum 160 characters.
+                  </span>
+                  {fieldErrors.name && (
+                    <span id="client-name-error" className={styles.fieldError} role="alert">
+                      {fieldErrors.name}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="client-creation-reason">
+                    {selected === 'new' ? 'Creation reason' : 'Client change reason'}{' '}
+                    <span className={styles.required} aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <Input
+                    id="client-creation-reason"
+                    aria-label={selected === 'new' ? 'Creation reason' : 'Client change reason'}
+                    name="reason"
+                    required
+                    minLength={8}
+                    maxLength={2000}
+                    readOnly={confirm}
+                    aria-invalid={fieldErrors.reason ? true : undefined}
+                    aria-describedby={`client-reason-help${fieldErrors.reason ? ' client-reason-error' : ''}`}
+                    onChange={() => setFieldErrors((errors) => ({ ...errors, reason: undefined }))}
+                  />
+                  <span id="client-reason-help" className={styles.help}>
+                    At least 8 characters. Maximum 2000 characters. Leading and trailing spaces do
+                    not count toward the minimum. Recorded in the audit log.
+                  </span>
+                  {fieldErrors.reason && (
+                    <span id="client-reason-error" className={styles.fieldError} role="alert">
+                      {fieldErrors.reason}
+                    </span>
+                  )}
+                </div>
                 {!confirm ? (
                   <>
                     <Button type="submit" variant="primary" disabled={saving}>
