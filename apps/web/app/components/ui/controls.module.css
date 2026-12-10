@@ -190,15 +190,18 @@
     font-size: var(--ui-text-control-mobile);
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
+  .button.button {
+    min-width: var(--ui-touch-target);
+  }
   .button.button,
   .tabs a {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
   .input.input:is(input, select, textarea):not([type='checkbox']):not([type='radio']):not(
       [type='file']
     ):not([type='color']):not([type='hidden']) {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
 }
 @media print {

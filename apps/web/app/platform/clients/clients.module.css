@@ -368,20 +368,20 @@
     padding: 14px 16px;
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   .page {
-    --client-control-size: 44px;
+    --client-control-size: var(--ui-touch-target);
   }
   .create,
   .manage,
   .open,
   .mobileSort,
   .sort {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
   .search input,
   .statusFilter {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
   .search > img {
     top: 13px;

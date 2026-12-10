@@ -377,10 +377,10 @@
     justify-content: flex-start;
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   .actions button,
   .fields .fileButton,
   .fields :is(input:not([type='checkbox']), select) {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
 }

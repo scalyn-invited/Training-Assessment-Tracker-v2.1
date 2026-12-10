@@ -45,7 +45,7 @@
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
-  min-height: 44px;
+  min-height: var(--ui-touch-target);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -448,11 +448,15 @@
     margin-left: auto;
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
+  .pagination nav,
+  .pagination nav > span {
+    gap: var(--ui-space-2);
+  }
   .page :is(button, .add) {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
   .pagination button {
-    min-width: 44px;
+    min-width: var(--ui-touch-target);
   }
 }

@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Global Admin mobile action targets — 10 December 2026
+
+Use the shared `--ui-touch-target: 44px` token for action minimum heights at viewport widths up to 1024px or on coarse-pointer devices. Apply the existing responsive action rules consistently across People, Clients, Audit, Settings, overview/shell and shared controls; pagination also keeps 44px-wide targets and wrapping gaps. Grow actual layout boxes, not overlapping pseudo-element hit regions. Retain current focus rings, action colours and labels. Above 1024px with a fine pointer, keep existing desktop density. Evidence: `docs/implementation/GLOBAL_ADMIN_TOUCH_TARGETS_QA.md`.
+
 ## Create client guidance — 10 December 2026
 
 The existing Clients dialog uses Platform Appearance's required markers and help styles. Explain required markers, show “At least 8 characters” below Creation reason, associate help and field errors with inputs, and focus the first invalid field on Create client submission. Preserve nonblank directory names (maximum 160 raw characters) and reasons (minimum 8 trimmed, maximum 2000 raw characters), failure drafts, server authority and existing edit/suspension confirmation. Evidence: `docs/implementation/CREATE_CLIENT_VALIDATION_QA.md`.

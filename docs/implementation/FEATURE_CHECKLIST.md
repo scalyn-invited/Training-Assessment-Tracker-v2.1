@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Global Admin mobile touch targets - 10 December 2026
+
+Shared 44px touch targets now apply at widths up to 1024px or on coarse pointers across shared controls and Global Admin action variants. People Manage access, Add account and pagination fit phone/tablet layouts without overlay hit areas. Isolated browser checks passed at 320, 390, 768 and 1024px across account cards, pagination, dialogs, Clients, Audit, Settings and Overview; focus/axe and no-overlap/overflow checks passed. At 1440px with a fine pointer, original 32px/36px People targets remain unchanged. Formatting and diff checks passed; no mutations. Evidence: GLOBAL_ADMIN_TOUCH_TARGETS_QA.md. Physical-device and human acceptance are not claimed.
+
 ## Create client validation guidance - 10 December 2026
 
 Clients now explains required fields and Creation reason minimum/maximum guidance using Platform Appearance conventions. Create client shows associated field errors and preserves drafts on failure, matching existing trimmed minimum and raw maximum server rules. Server/web types, 12 isolated platform tests and desktop/mobile browser checks passed for empty, short, whitespace, valid and length boundaries, 422/503 failures, keyboard and axe. Browser saves were intercepted; server fixtures were disposable. Evidence: CREATE_CLIENT_VALIDATION_QA.md. No real client records, business-rule changes or human acceptance claimed.
