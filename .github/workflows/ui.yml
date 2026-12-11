@@ -6,7 +6,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [overview, coordinator, client-admin, shell, clients, history, accounts, accounts-mock, people, audit, settings]
+        suite: [overview, coordinator, client-admin, shell, clients, history, accounts, accounts-mock, people, audit, settings, dev-user-switch]
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       PLAYWRIGHT_BROWSERS_PATH: .runtime/browsers
@@ -28,7 +28,9 @@ jobs:
         env:
           CLIENT_ADMIN_QA_SUITE: workspace
         run: npx playwright test --config playwright.client-admin-ui.config.ts
-      - if: matrix.suite != 'client-admin' && matrix.suite != 'overview' && matrix.suite != 'shell' && matrix.suite != 'coordinator'
+      - if: matrix.suite == 'dev-user-switch'
+        run: npx playwright test --config playwright.dev-user-switch.config.ts
+      - if: matrix.suite != 'client-admin' && matrix.suite != 'overview' && matrix.suite != 'shell' && matrix.suite != 'coordinator' && matrix.suite != 'dev-user-switch'
         run: npx playwright test --config playwright.clients.config.ts
       - uses: actions/upload-artifact@v4
         if: always()
