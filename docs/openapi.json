@@ -8918,7 +8918,7 @@
     "/auth/dev-users": {
       "get": {
         "summary": "List eligible test accounts for development user switching",
-        "description": "Requires an authenticated test session, TRAINING_DEV_USER_SWITCH_ENABLED=true and an explicit development/test runtime. Blocked in production and local-production. Literal name/email search, role and client filters combine before pagination. Client roles must match within the selected active, unsuspended test client. Client options are independent of filters. Unknown or unavailable client UUIDs return zero matches. Limited to 120 requests per minute per IP.",
+        "description": "Requires an authenticated test session, TRAINING_DEV_USER_SWITCH_ENABLED=true and an explicit development/test runtime. Blocked in production and local-production. Literal name/email search, role and client filters combine before pagination. Client roles must match within the selected active, unsuspended test client. Team-scoped assignments are included in filtering and displayed roles only when the referenced team is active and matches the assignment organisation and environment. Client options are independent of filters. Unknown or unavailable client UUIDs return zero matches. Limited to 120 requests per minute per IP.",
         "security": [
           {
             "sessionCookie": []

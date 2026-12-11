@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Development switcher inactive-team review fix - 12 December 2026
+
+PR #24 P2: filter and displayed roles now exclude team assignments unless the referenced team is active, kind team, and matches organisation/environment. Regression reproduced the inactive-team false positives, then passed alongside client-wide-role preservation and team reactivation. Focused authentication/switcher/mock/API-contract suites: 25 tests passed; server/web types and diff checks passed. Evidence: `DEV_USER_SWITCHER_QA.md`. No live data or migration changes.
+
 ## Development switcher client filter - 11 December 2026
 
 Added Client alongside Role and search with All clients default, available test-client options and same-client role matching before pagination. Active membership/client safeguards, page reset, combined empty states and Reset filters retained. 23 domain/authentication tests, expanded isolated browser assertions, responsive axe/44px/overflow checks, visual inspection, server/web types, formatting and diff checks passed. Evidence: `DEV_USER_SWITCHER_QA.md`. No owner app restart, migration, commit or push.

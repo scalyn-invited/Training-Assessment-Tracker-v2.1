@@ -191,6 +191,10 @@ export class Auth {
              SELECT 1 FROM role_assignments r WHERE r.user_id=u.id AND r.environment='test'
              AND r.role=CASE WHEN $2 IN ('global_admin','client_admin') THEN 'admin' ELSE $2 END
              AND r.starts_at<=now() AND (r.ends_at IS NULL OR r.ends_at>now())
+             AND (r.scope_type<>'team' OR EXISTS (
+               SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.organisation_id=r.organisation_id
+               AND g.environment=r.environment AND g.active AND g.kind='team'
+             ))
              AND (($2='global_admin' AND r.scope_type='platform') OR
                ($2<>'global_admin' AND r.scope_type IN ('client','team') AND EXISTS (
                  SELECT 1 FROM client_memberships cm JOIN organisations o ON o.id=cm.organisation_id
@@ -212,7 +216,11 @@ export class Auth {
           await sql.query<{ name: string; roles: string[] }>(
             `SELECT o.name, ARRAY(SELECT DISTINCT r.role FROM role_assignments r
             WHERE r.user_id=cm.user_id AND r.client_membership_id=cm.id AND r.environment='test'
-            AND r.starts_at<=now() AND (r.ends_at IS NULL OR r.ends_at>now()) ORDER BY r.role) AS roles
+            AND r.starts_at<=now() AND (r.ends_at IS NULL OR r.ends_at>now())
+            AND (r.scope_type<>'team' OR EXISTS (
+              SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.organisation_id=r.organisation_id
+              AND g.environment=r.environment AND g.active AND g.kind='team'
+            )) ORDER BY r.role) AS roles
            FROM client_memberships cm JOIN organisations o ON o.id=cm.organisation_id
            JOIN platform_client_states s ON s.organisation_id=o.id AND s.environment=cm.environment
            WHERE cm.user_id=$1 AND cm.environment='test' AND cm.status='active'

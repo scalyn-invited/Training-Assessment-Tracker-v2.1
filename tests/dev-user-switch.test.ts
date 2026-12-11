@@ -172,6 +172,79 @@ describe('development user switching', () => {
       );
     }
   });
+  it('excludes inactive team roles from filtering and labels consistently with session authority', async () => {
+    const coordinator = (
+      await instance.db.pool.query("SELECT * FROM users WHERE email='demo.1.2@example.invalid'")
+    ).rows[0];
+    const assignment = (
+      await instance.db.pool.query(
+        "SELECT * FROM role_assignments WHERE user_id=$1 AND scope_type='team' AND role='coordinator'",
+        [coordinator.id],
+      )
+    ).rows[0];
+    const clientId = assignment.organisation_id;
+    const login = await auth.newSession(instance.db.pool, coordinator);
+    await instance.db.pool.query('UPDATE sessions SET organisation_id=$1 WHERE token_hash=$2', [
+      clientId,
+      digest(login.token),
+    ]);
+    await instance.db.pool.query(
+      "UPDATE role_assignments SET ends_at=now() WHERE user_id=$1 AND scope_type='client' AND role='coordinator'",
+      [coordinator.id],
+    );
+    try {
+      expect((await auth.context(login.token)).canCoordinate).toBe(true);
+      expect(
+        (await auth.devUsers(session.token, coordinator.email, 1, 'coordinator', clientId)).total,
+      ).toBe(1);
+      await instance.db.pool.query('UPDATE groups SET active=false WHERE id=$1', [
+        assignment.group_id,
+      ]);
+      expect((await auth.context(login.token)).canCoordinate).toBe(false);
+      expect
+        .soft((await auth.devUsers(session.token, coordinator.email, 1, 'coordinator')).total)
+        .toBe(0);
+      expect
+        .soft(
+          (await auth.devUsers(session.token, coordinator.email, 1, 'coordinator', clientId)).total,
+        )
+        .toBe(0);
+      const unfiltered = await auth.devUsers(session.token, coordinator.email, 1, 'all', clientId);
+      expect(unfiltered.total).toBe(1);
+      expect.soft(unfiltered.users[0].memberships[0].roles).not.toContain('coordinator');
+      // The other coordinator retains a client-wide assignment despite the inactive team.
+      const clientScoped = await auth.devUsers(
+        session.token,
+        'demo.1.1@',
+        1,
+        'coordinator',
+        clientId,
+      );
+      expect(clientScoped.total).toBe(1);
+      expect(clientScoped.users[0].memberships[0].roles).toContain('coordinator');
+      await instance.db.pool.query('UPDATE groups SET active=true WHERE id=$1', [
+        assignment.group_id,
+      ]);
+      const restored = await auth.devUsers(
+        session.token,
+        coordinator.email,
+        1,
+        'coordinator',
+        clientId,
+      );
+      expect(restored.total).toBe(1);
+      expect(restored.users[0].memberships[0].roles).toContain('coordinator');
+      expect((await auth.context(login.token)).canCoordinate).toBe(true);
+    } finally {
+      await instance.db.pool.query('UPDATE groups SET active=true WHERE id=$1', [
+        assignment.group_id,
+      ]);
+      await instance.db.pool.query(
+        "UPDATE role_assignments SET ends_at=NULL WHERE user_id=$1 AND scope_type='client' AND role='coordinator'",
+        [coordinator.id],
+      );
+    }
+  });
   it('rotates session and CSRF, resets client and permits learner-to-admin switching with audit attribution', async () => {
     await instance.db.pool.query(
       'UPDATE sessions SET organisation_id=(SELECT organisation_id FROM client_memberships WHERE user_id=$1 LIMIT 1) WHERE token_hash=$2',

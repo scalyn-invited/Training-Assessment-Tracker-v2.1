@@ -2,6 +2,12 @@
 
 Branch: `feat/user-switcher-dev`.
 
+## PR #24 P2: inactive-team coordinator roles — 12 December 2026
+
+Both the role filter and returned membership roles now require team-scoped assignments to reference an active team of kind `team` in the same organisation and environment, matching session coordinator authority. Client-wide and platform assignments remain unaffected. No permission grants or session rules changed.
+
+The new isolated regression reproduced three failures before the fix: Coordinator results with and without a client filter, and an incorrect displayed Coordinator role while session `canCoordinate` was false. After the fix it passes, retains the account in unfiltered results without that role, preserves client-wide Coordinator assignments and restores team roles when the team is reactivated. Focused switcher/auth/mock/API-contract suites: 25 tests passed. Server/web typechecks and diff checks passed. CI will verify the updated PR head; no live data, migration, deployment or owner acceptance changes.
+
 ## Client filter follow-up — 11 December 2026
 
 Added Client alongside search and Role, defaulting to All clients. Options list active, unsuspended test clients independently of the current results. Filters combine before pagination; choosing a client resets the page and Reset filters clears all three controls. Client-role combinations match within the chosen client, not a different membership. Selecting a filter does not select a workspace or change identity.
