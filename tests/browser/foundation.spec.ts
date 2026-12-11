@@ -77,7 +77,7 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await expect(page.getByText('Client suspended.', { exact: true })).toBeVisible();
   await page.getByLabel('Search clients', { exact: true }).fill('No matching client');
   await expect(page.getByText('No clients found', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Manage Browser parity client', exact: true }),
   ).toBeVisible();

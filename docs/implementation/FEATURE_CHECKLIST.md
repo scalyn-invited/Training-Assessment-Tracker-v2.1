@@ -1,5 +1,13 @@
 # V2.1 migration checklist
 
+## Global Admin search regression alignment - 11 December 2026
+
+Updated five existing browser suites for Search/Clear search and current empty-state copy. Retained-account failure testing changes the query before submission; People clears its retained query explicitly when restoring the full directory. Focused People, retained-account and mock retained-account assertions passed on disposable fixtures; type, formatting and diff checks passed. Foundation and account/MFA full journeys were not rerun. Evidence: GLOBAL_ADMIN_SEARCH_QA.md. Application code and live data are unchanged by this follow-up.
+
+## Global Admin live directory search - 10 December 2026
+
+User-approved 300 ms live search now covers Clients, People & access and retained Client account access. Enter/Search and Clear search apply immediately; URL tab/filter/page state, pagination reset, history restoration and stale-response guards are preserved. Isolated browser fixtures passed typing, rapid input, clear/focus, pagination, back/forward, refresh, delayed responses, desktop axe and 320/390/768px overflow checks. Server/web types passed. No real record or permission changes. Evidence: GLOBAL_ADMIN_SEARCH_QA.md. Human acceptance and live deployment are not claimed.
+
 ## Audit log empty states - 10 December 2026
 
 Unfiltered zero-total logs explain that no administrative activity is recorded yet; filtered empty results offer Clear filters. Applied filters, not drafts or pagination, determine the message. Loading/error branches and exact-filter retry are retained; announcements distinguish administrative/matching events and singular counts. Isolated browser fixtures passed for all six filters, populated/loading/error/empty states, keyboard clear, out-of-range page recovery and desktop/mobile axe/overflow. Server/web types passed; no mutations. Evidence: AUDIT_EMPTY_STATES_QA.md. No human acceptance or live-service changes claimed.

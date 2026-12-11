@@ -84,7 +84,7 @@ test('shared shell and account pages preserve guarded access, private links and 
   await page.getByLabel('Search name or email').fill('no-match@example.invalid');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(
-    page.getByText('No accounts match this search. Clear filters or try another name or email.'),
+    page.getByText('No accounts match this search. Clear search or try another name or email.'),
   ).toBeVisible();
   await page.getByLabel('Search name or email').fill('demo.1.3@example.invalid');
   await page.getByRole('button', { name: 'Search', exact: true }).click();

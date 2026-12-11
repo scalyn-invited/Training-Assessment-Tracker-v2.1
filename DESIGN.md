@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Global Admin directory search — 10 December 2026
+
+Clients, People & access and the retained Client account access directory use the user-approved 300 ms live-search debounce. Search/Enter applies immediately; Clear search clears only the query, retains other filters and returns focus to the search input. Reset pagination only when the applied query changes. Preserve applied searches, filters, tabs and pages in the URL, cancel pending typing on history navigation, and ignore superseded responses. The retained account directory uses separate `account_search` and `account_page` parameters so it can coexist with Clients filters. Show accessible result counts for both People tabs, keep loading/error feedback distinct from empty results, and retain the existing controls, responsive styling and access-management safeguards.
+
 ## Audit log empty states — 10 December 2026
 
 For an unfiltered zero-total audit log, show “No administrative activity recorded yet” and explain that client updates and Global Admin access changes appear with their actor and reason. For zero matching events with applied filters, show “No events match your filters” and a shared Clear filters button. Evaluate applied filters, not draft input or unrelated URL parameters; pagination alone is not a filter. An empty out-of-range page with a nonzero total offers Return to first page. Preserve separate loading/error states, filter-preserving retry, result announcements and keyboard focus after clearing. Evidence: `docs/implementation/AUDIT_EMPTY_STATES_QA.md`.

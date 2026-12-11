@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { useDirectorySearch } from '../../components/use-directory-search';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { PlatformAccounts } from '../../components/platform-accounts';
 import { ClientsIcon } from '../../components/clients-icon';
@@ -25,6 +26,14 @@ export default function ClientDirectory() {
   const [data, setData] = useState<Directory | null>(null);
   const [filters, setFilters] = useState({ search: '', status: '', sort: 'asc', page: 1 });
   const { search, status, sort, page } = filters;
+  const urlQuery = useSearchParams().toString();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const liveSearch = useDirectorySearch(
+    search,
+    urlQuery,
+    (value) => updateFilters({ search: value, page: 1 }),
+    'client_search',
+  );
   const [urlReady, setUrlReady] = useState(false);
   const accountAccess = useRef<HTMLDetailsElement>(null);
   const bindAccountAccess = useCallback((node: HTMLDetailsElement | null) => {
@@ -62,10 +71,8 @@ export default function ClientDirectory() {
       setOpening(null);
     }
   }
-  const historyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const restore = () => {
-      if (historyTimer.current) clearTimeout(historyTimer.current);
       const params = new URLSearchParams(window.location.search),
         rawPage = Number(params.get('page') ?? 1);
       setFilters({
@@ -82,13 +89,11 @@ export default function ClientDirectory() {
     window.addEventListener('popstate', restore);
     return () => {
       window.removeEventListener('popstate', restore);
-      if (historyTimer.current) clearTimeout(historyTimer.current);
     };
-  }, []);
-  function updateFilters(change: Partial<typeof filters>, debounce = false) {
+  }, [urlQuery]);
+  function updateFilters(change: Partial<typeof filters>) {
     const next = { ...filters, ...change };
     setFilters(next);
-    if (historyTimer.current) clearTimeout(historyTimer.current);
     const write = () => {
       const url = new URL(window.location.href);
       for (const [key, value] of Object.entries({
@@ -103,8 +108,7 @@ export default function ClientDirectory() {
       if (url.href !== window.location.href)
         window.history.pushState(null, '', url.pathname + url.search + url.hash);
     };
-    if (debounce) historyTimer.current = setTimeout(write, 300);
-    else write();
+    write();
   }
   const [loading, setLoading] = useState(false),
     [failure, setFailure] = useState(''),
@@ -140,8 +144,10 @@ export default function ClientDirectory() {
     if (!context?.user?.global_admin || !urlReady) return;
     ++requestId.current;
     setLoading(true);
-    const timer = setTimeout(() => void refresh(), 300);
-    return () => clearTimeout(timer);
+    void refresh();
+    return () => {
+      ++requestId.current;
+    };
   }, [context, refresh, urlReady]);
   useEffect(() => {
     if (selected) {
@@ -274,7 +280,7 @@ export default function ClientDirectory() {
           aria-label="Find clients"
           onSubmit={(e) => {
             e.preventDefault();
-            void refresh();
+            liveSearch.submit();
           }}
         >
           <label className={styles.search}>
@@ -284,8 +290,9 @@ export default function ClientDirectory() {
               type="search"
               placeholder="Search clients by name"
               maxLength={120}
-              value={search}
-              onChange={(e) => updateFilters({ search: e.target.value, page: 1 }, true)}
+              ref={searchInput}
+              value={liveSearch.draft}
+              onChange={(e) => liveSearch.change(e.target.value)}
               enterKeyHint="search"
             />
           </label>
@@ -313,7 +320,20 @@ export default function ClientDirectory() {
               <option value="inactive">Directory inactive</option>
             </select>
           </label>
-          {(search || status) && (
+          <button type="submit" className={styles.manage}>
+            Search
+          </button>
+          <button
+            type="button"
+            className={styles.manage}
+            onClick={() => {
+              liveSearch.clear();
+              searchInput.current?.focus();
+            }}
+          >
+            Clear search
+          </button>
+          {status && (
             <button type="button" className={styles.manage} onClick={clear}>
               Clear filters
             </button>
@@ -422,7 +442,7 @@ export default function ClientDirectory() {
                   </td>
                 </tr>
               ))}
-              {data?.clients.length === 0 && (
+              {!loading && !failure && data?.clients.length === 0 && (
                 <tr>
                   <td className={styles.empty} colSpan={5}>
                     <strong>No clients found</strong>
@@ -439,12 +459,13 @@ export default function ClientDirectory() {
           </DirectoryTable>
           <div className={styles.directoryFooter}>
             <p role="status">
-              {data
-                ? data.total + ' of ' + data.all + ' clients'
+              {loading
+                ? 'Loading client directory…'
                 : failure
                   ? 'Client directory unavailable.'
-                  : 'Loading client directory?'}
-              {loading && data ? ' ? Updating?' : ''}
+                  : data
+                    ? data.total + ' matching clients (' + data.all + ' total)'
+                    : 'Loading client directory…'}
             </p>
             {data && data.total > 20 && (
               <Pagination aria-label="Directory pages">

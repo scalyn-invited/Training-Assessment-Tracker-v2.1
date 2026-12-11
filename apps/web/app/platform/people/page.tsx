@@ -10,6 +10,7 @@ import { AccountAccess } from '../../components/platform-accounts';
 import { PeopleIcon } from '../../components/people-icon';
 import shell from '../overview.module.css';
 import styles from './people.module.css';
+import { useDirectorySearch } from '../../components/use-directory-search';
 import { useWorkGuard } from '../../components/use-work-guard';
 import {
   readPeopleFilter,
@@ -47,8 +48,10 @@ export default function PeoplePage() {
   const { context, error: contextError, load } = useContext(),
     router = useRouter();
   const query = useSearchParams().toString();
-  const [filter, setFilter] = useState<Filter | null>(null),
-    [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<Filter | null>(null);
+  const search = useDirectorySearch(filter?.search ?? '', query, (value) => {
+    if (filter) navigate({ ...filter, search: value, page: 1 });
+  });
   const [data, setData] = useState<Directory | null>(null),
     [error, setError] = useState('');
   const [revision, setRevision] = useState(0),
@@ -59,9 +62,11 @@ export default function PeoplePage() {
   const searchInput = useRef<HTMLInputElement>(null);
   useWorkGuard({ dirty: false, pending: accessPending });
   useEffect(() => {
-    const next = readPeopleFilter(new URLSearchParams(query));
-    setFilter(next);
-    setSearch(next.search);
+    // Read the current location: a rapid Back can overtake Next's URL render.
+    const restore = () => setFilter(readPeopleFilter(new URLSearchParams(window.location.search)));
+    restore();
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
   }, [query]);
   useEffect(() => {
     if (context && !context.user) router.replace('/login');
@@ -89,14 +94,14 @@ export default function PeoplePage() {
   }, [selected]);
   function navigate(next: Filter) {
     setSuccess('');
-    setSearch(next.search);
     const url = new URL(window.location.href);
     for (const [key, value] of Object.entries(next)) {
       if ((key === 'view' && value === 'all') || (key === 'page' && value === 1) || value === '')
         url.searchParams.delete(key);
       else url.searchParams.set(key, String(value));
     }
-    window.history.pushState(null, '', url.pathname + url.search + url.hash);
+    if (url.href !== window.location.href)
+      window.history.pushState(null, '', url.pathname + url.search + url.hash);
   }
   function close() {
     if (accessPending) return;
@@ -150,14 +155,14 @@ export default function PeoplePage() {
             <button
               type="button"
               aria-current={filter?.view === 'all' ? 'page' : undefined}
-              onClick={() => navigate({ view: 'all', search: '', page: 1 })}
+              onClick={() => navigate({ view: 'all', search: filter?.search ?? '', page: 1 })}
             >
               All accounts {data && <span>{data.accountTotal}</span>}
             </button>
             <button
               type="button"
               aria-current={filter?.view === 'admins' ? 'page' : undefined}
-              onClick={() => navigate({ view: 'admins', search: '', page: 1 })}
+              onClick={() => navigate({ view: 'admins', search: filter?.search ?? '', page: 1 })}
             >
               Global admins {data && <span>{data.adminTotal}</span>}
             </button>
@@ -201,7 +206,7 @@ export default function PeoplePage() {
               aria-label="Find people"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (filter) navigate({ ...filter, search, page: 1 });
+                search.submit();
               }}
             >
               <label className={styles.search}>
@@ -212,8 +217,9 @@ export default function PeoplePage() {
                   type="search"
                   placeholder="Search name or email"
                   maxLength={120}
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  value={search.draft}
+                  onChange={(event) => search.change(event.target.value)}
+                  enterKeyHint="search"
                 />
               </label>
               <button className={styles.searchButton} disabled={!filter}>
@@ -223,9 +229,12 @@ export default function PeoplePage() {
                 type="button"
                 className={styles.clear}
                 disabled={!filter}
-                onClick={() => filter && navigate({ ...filter, search: '', page: 1 })}
+                onClick={() => {
+                  search.clear();
+                  searchInput.current?.focus();
+                }}
               >
-                Clear filters
+                Clear search
               </button>
             </form>
             {error ? (
@@ -344,7 +353,7 @@ export default function PeoplePage() {
                 </table>
                 {!data.accounts.length && (
                   <p className={styles.message}>
-                    No accounts match this search. Clear filters or try another name or email.
+                    No accounts match this search. Clear search or try another name or email.
                   </p>
                 )}
                 {filter?.view === 'admins' && (
@@ -353,7 +362,7 @@ export default function PeoplePage() {
                     The last active Global Admin cannot be removed.
                   </p>
                 )}
-                {(filter?.view === 'all' || pages > 1 || (filter?.page ?? 1) > 1) && filter && (
+                {filter && (
                   <footer className={styles.pagination}>
                     <span role="status">
                       Showing {data.accounts.length ? (filter.page - 1) * 20 + 1 : 0}–

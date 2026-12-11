@@ -73,7 +73,10 @@ test('People directory preserves account and Global Admin safeguards on desktop 
   ).toHaveAttribute('aria-current', 'page');
   await a11y();
   await page.screenshot({ path: `${screenshots}/people-light-desktop.png`, fullPage: true });
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await a11y();
@@ -114,10 +117,10 @@ test('People directory preserves account and Global Admin safeguards on desktop 
   await all.click();
   await find('not-a-real-person');
   await expect(
-    page.getByText('No accounts match this search. Clear filters or try another name or email.'),
+    page.getByText('No accounts match this search. Clear search or try another name or email.'),
   ).toBeVisible();
   await expect(all).toHaveText('All accounts 31');
-  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(main.getByRole('status')).toHaveText('Showing 1–20 of 31');
   await page.route('**/api/platform/client-accounts?*', (route) =>
     route.fulfill({ status: 503, json: { message: 'People temporarily unavailable.' } }),
@@ -229,6 +232,8 @@ test('People directory preserves account and Global Admin safeguards on desktop 
   }
 
   await all.click();
+  // Directory tabs retain the applied query; explicitly restore the full directory.
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click();
   await expect(main.getByRole('status')).toHaveText('Showing 1–20 of 31');
   await page.setViewportSize({ width: 390, height: 900 });
   await a11y();

@@ -1,5 +1,7 @@
 'use client';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useDirectorySearch } from './use-directory-search';
 import { api } from './auth-ui';
 import { Button, Input, Select, Panel, Feedback } from './ui/controls';
 import { Pagination } from './ui/directory';
@@ -23,9 +25,36 @@ type Directory = {
 };
 export function PlatformAccounts({ csrf, onChanged }: { csrf: string; onChanged: () => void }) {
   const [data, setData] = useState<Directory | null>(null),
-    [query, setQuery] = useState(''),
-    [page, setPage] = useState(1),
     [revision, setRevision] = useState(0);
+  const urlQuery = useSearchParams().toString();
+  const [locationQuery, setLocationQuery] = useState(urlQuery);
+  useEffect(() => {
+    const restore = () => setLocationQuery(window.location.search);
+    restore();
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, [urlQuery]);
+  const params = new URLSearchParams(locationQuery);
+  const query = (params.get('account_search') ?? '').slice(0, 120);
+  const rawPage = Number(params.get('account_page') ?? 1);
+  const page = Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= 100000 ? rawPage : 1;
+  const searchInput = useRef<HTMLInputElement>(null);
+  function navigate(search: string, nextPage: number) {
+    const url = new URL(window.location.href);
+    url.hash = 'client-account-access';
+    if (search) url.searchParams.set('account_search', search);
+    else url.searchParams.delete('account_search');
+    if (nextPage > 1) url.searchParams.set('account_page', String(nextPage));
+    else url.searchParams.delete('account_page');
+    if (url.href !== window.location.href)
+      window.history.pushState(null, '', url.pathname + url.search + url.hash);
+  }
+  const search = useDirectorySearch(
+    query,
+    params.toString(),
+    (value) => navigate(value, 1),
+    'account_search',
+  );
   const [loading, setLoading] = useState(true),
     [error, setError] = useState(''),
     [success, setSuccess] = useState('');
@@ -68,27 +97,39 @@ export function PlatformAccounts({ csrf, onChanged }: { csrf: string; onChanged:
         aria-label="Find client accounts"
         onSubmit={(e) => {
           e.preventDefault();
-          setQuery(String(new FormData(e.currentTarget).get('search')));
-          setPage(1);
-          reload();
+          search.submit();
         }}
       >
         <label>
           Search accounts
-          <Input type="search" name="search" maxLength={120} />
+          <Input
+            ref={searchInput}
+            type="search"
+            name="search"
+            maxLength={120}
+            value={search.draft}
+            onChange={(event) => search.change(event.target.value)}
+            enterKeyHint="search"
+          />
         </label>
-        <Button type="submit" disabled={loading}>
-          Search accounts
+        <Button type="submit">Search</Button>
+        <Button
+          onClick={() => {
+            search.clear();
+            searchInput.current?.focus();
+          }}
+        >
+          Clear search
         </Button>
       </form>
       <Feedback error={error} success={success} />
       {error && <Button onClick={reload}>Reload accounts</Button>}
       {loading && <p role="status">Loading accounts...</p>}
-      {data && !loading && (
+      {data && !loading && !error && (
         <>
-          <p>{data.total} matching accounts</p>
+          <p role="status">{data.total} matching accounts</p>
           {!data.accounts.length && (
-            <p>No accounts match this search. Change the search to try again.</p>
+            <p>No accounts match this search. Clear search or try another name or email.</p>
           )}
           {data.accounts.map((account) => (
             <AccountAccess
@@ -106,11 +147,11 @@ export function PlatformAccounts({ csrf, onChanged }: { csrf: string; onChanged:
             />
           ))}
           <Pagination aria-label="Client account pages">
-            <Button disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>
+            <Button disabled={page <= 1} onClick={() => navigate(query, page - 1)}>
               Previous accounts
             </Button>
             <span>Page {page}</span>
-            <Button disabled={page * 20 >= data.total} onClick={() => setPage((n) => n + 1)}>
+            <Button disabled={page * 20 >= data.total} onClick={() => navigate(query, page + 1)}>
               Next accounts
             </Button>
           </Pagination>

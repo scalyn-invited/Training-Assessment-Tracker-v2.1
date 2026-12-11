@@ -42,20 +42,22 @@ test('platform account forms preserve selections and require fresh access confir
   await pagination.getByRole('button', { name: 'Previous accounts' }).click();
   await expect(pagination.getByText('Page 1', { exact: true })).toBeVisible();
   await section.getByLabel('Search accounts', { exact: true }).fill('no-such-account');
-  await section.getByRole('button', { name: 'Search accounts', exact: true }).click();
+  await section.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(
-    section.getByText('No accounts match this search. Change the search to try again.'),
+    section.getByText('No accounts match this search. Clear search or try another name or email.'),
   ).toBeVisible();
   await page.route('**/api/platform/client-accounts?*', (route) =>
     route.fulfill({ status: 503, json: { message: 'Account directory temporarily unavailable.' } }),
   );
-  await section.getByRole('button', { name: 'Search accounts', exact: true }).click();
+  // An unchanged query is a no-op; change it to exercise the request failure.
+  await section.getByLabel('Search accounts', { exact: true }).fill('directory-outage');
+  await section.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(section.getByRole('alert')).toHaveText('Account directory temporarily unavailable.');
   await page.unroute('**/api/platform/client-accounts?*');
   await section.getByRole('button', { name: 'Reload accounts' }).click();
   await expect(section.getByRole('alert')).toHaveCount(0);
   await section.getByLabel('Search accounts', { exact: true }).fill('demo.1.3@example.invalid');
-  await section.getByRole('button', { name: 'Search accounts', exact: true }).click();
+  await section.getByRole('button', { name: 'Search', exact: true }).click();
   const open = async () => {
     await expect(section.getByText('1 matching accounts', { exact: true })).toBeVisible();
     await expect(section.getByText('Loading accounts...', { exact: true })).toHaveCount(0);
@@ -69,7 +71,10 @@ test('platform account forms preserve selections and require fresh access confir
   const form = section.getByRole('form', {
     name: 'Manage client access for demo.1.3@example.invalid',
   });
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   expect(
@@ -77,7 +82,10 @@ test('platform account forms preserve selections and require fresh access confir
       .violations,
   ).toEqual([]);
   await section.screenshot({ path: `${screenshots}/client-access-light-desktop.png` });
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await section.screenshot({ path: `${screenshots}/client-access-dark-desktop.png` });
