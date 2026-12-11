@@ -153,6 +153,10 @@ test('Settings preserves versioned branding, previews, status and permissions on
   await expect(name).toHaveValue('Stale draft');
   expect((await (await request.get('/api/branding')).json()).displayName).toBe('Concurrent edit');
   await page.getByRole('button', { name: 'Reload appearance', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Discard unsaved changes?' })
+    .getByRole('button', { name: 'Discard changes', exact: true })
+    .click();
   await expect(name).toHaveValue('Concurrent edit');
   await form.getByLabel('Remove custom logo').check();
   await reason.fill('Remove synthetic test logo');

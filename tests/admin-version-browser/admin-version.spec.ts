@@ -26,11 +26,21 @@ test('stale Global Admin confirmation cannot grant access and offers explicit re
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Platform overview', exact: true })).toBeVisible();
   await page.goto('/platform/admins');
-  await page.locator('input[name="search"]').fill('demo.1.0@example.invalid');
-  await page.getByRole('button', { name: 'Search accounts', exact: true }).click();
   await page.getByRole('button', { name: 'Appoint Global Admin', exact: true }).click();
+  await page
+    .getByRole('searchbox', { name: 'Search name or email' })
+    .fill('demo.1.0@example.invalid');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const manage = page.getByRole('button', {
+    name: 'Manage access for Demo Client Admin 1.0',
+    exact: true,
+  });
+  await manage.click();
   const dialog = page.getByRole('dialog');
-  await dialog
+  const globalForm = dialog.getByRole('form', {
+    name: 'Manage Global Admin access for demo.1.0@example.invalid',
+  });
+  await globalForm
     .getByLabel('Reason', { exact: true })
     .fill('Verify the account before granting global access');
   const db = new Database('postgresql://postgres:postgres@127.0.0.1:55432/postgres');
@@ -43,6 +53,7 @@ test('stale Global Admin confirmation cannot grant access and offers explicit re
     await db.pool.query('UPDATE users SET permission_version=permission_version+1 WHERE id=$1', [
       target.id,
     ]);
+    await globalForm.getByRole('checkbox').check();
     await dialog.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
     await expect(
       dialog.getByText('This account changed. Reload accounts and review access again.', {
@@ -71,15 +82,14 @@ test('stale Global Admin confirmation cannot grant access and offers explicit re
     await page.screenshot({ path: 'output/playwright/admin-version-mobile.png', fullPage: true });
     await dialog.getByRole('button', { name: 'Reload accounts', exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    await page.getByRole('button', { name: 'Appoint Global Admin', exact: true }).click();
-    await dialog
+    await manage.click();
+    await globalForm
       .getByLabel('Reason', { exact: true })
       .fill('Reviewed refreshed account permissions for appointment');
+    await globalForm.getByRole('checkbox').check();
     await dialog.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
     await expect(
-      page.getByText('Global Admin appointed. Their existing sessions have ended.', {
-        exact: true,
-      }),
+      page.getByText(/Access updated for .*Affected sessions have ended\./),
     ).toBeVisible();
     expect(
       (

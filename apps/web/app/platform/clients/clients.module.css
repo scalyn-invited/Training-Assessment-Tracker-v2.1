@@ -282,6 +282,19 @@
 .dialog {
   composes: dialog from '../../components/ui/form-layout.module.css';
 }
+.required {
+  composes: required from '../settings/settings.module.css';
+}
+.help {
+  composes: help from '../settings/settings.module.css';
+  margin-top: var(--ui-space-2);
+}
+.fieldError {
+  display: block;
+  margin-top: var(--ui-space-2);
+  color: var(--ui-danger);
+  font-size: var(--ui-text-label);
+}
 .dialog p {
   margin: var(--ui-space-3) 0;
   overflow-wrap: anywhere;
@@ -355,20 +368,20 @@
     padding: 14px 16px;
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   .page {
-    --client-control-size: 44px;
+    --client-control-size: var(--ui-touch-target);
   }
   .create,
   .manage,
   .open,
   .mobileSort,
   .sort {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
   .search input,
   .statusFilter {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
   .search > img {
     top: 13px;

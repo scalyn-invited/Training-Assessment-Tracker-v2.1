@@ -1,5 +1,45 @@
 # V2.1 migration checklist
 
+## Global Admin search regression alignment - 11 December 2026
+
+Updated five existing browser suites for Search/Clear search and current empty-state copy. Retained-account failure testing changes the query before submission; People clears its retained query explicitly when restoring the full directory. Focused People, retained-account and mock retained-account assertions passed on disposable fixtures; type, formatting and diff checks passed. Foundation and account/MFA full journeys were not rerun. Evidence: GLOBAL_ADMIN_SEARCH_QA.md. Application code and live data are unchanged by this follow-up.
+
+## Global Admin live directory search - 10 December 2026
+
+User-approved 300 ms live search now covers Clients, People & access and retained Client account access. Enter/Search and Clear search apply immediately; URL tab/filter/page state, pagination reset, history restoration and stale-response guards are preserved. Isolated browser fixtures passed typing, rapid input, clear/focus, pagination, back/forward, refresh, delayed responses, desktop axe and 320/390/768px overflow checks. Server/web types passed. No real record or permission changes. Evidence: GLOBAL_ADMIN_SEARCH_QA.md. Human acceptance and live deployment are not claimed.
+
+## Audit log empty states - 10 December 2026
+
+Unfiltered zero-total logs explain that no administrative activity is recorded yet; filtered empty results offer Clear filters. Applied filters, not drafts or pagination, determine the message. Loading/error branches and exact-filter retry are retained; announcements distinguish administrative/matching events and singular counts. Isolated browser fixtures passed for all six filters, populated/loading/error/empty states, keyboard clear, out-of-range page recovery and desktop/mobile axe/overflow. Server/web types passed; no mutations. Evidence: AUDIT_EMPTY_STATES_QA.md. No human acceptance or live-service changes claimed.
+
+## People mobile account metadata - 10 December 2026
+
+People account cards now use the existing 14px body token for names, emails, memberships, client roles, platform roles and row actions. Long values and badges wrap; labels stack below 361px and membership spacing stays compact. Isolated response-fixture checks passed at 320 and 390px for long/unbroken names and emails, multiple memberships, role distinctions, clipping/overflow, axe and keyboard access. Desktop typography remains unchanged; no mutations. Evidence: PEOPLE_MOBILE_METADATA_QA.md. Physical-device and human acceptance are not claimed.
+
+## Global Admin mobile touch targets - 10 December 2026
+
+Shared 44px touch targets now apply at widths up to 1024px or on coarse pointers across shared controls and Global Admin action variants. People Manage access, Add account and pagination fit phone/tablet layouts without overlay hit areas. Isolated browser checks passed at 320, 390, 768 and 1024px across account cards, pagination, dialogs, Clients, Audit, Settings and Overview; focus/axe and no-overlap/overflow checks passed. At 1440px with a fine pointer, original 32px/36px People targets remain unchanged. Formatting and diff checks passed; no mutations. Evidence: GLOBAL_ADMIN_TOUCH_TARGETS_QA.md. Physical-device and human acceptance are not claimed.
+
+## Create client validation guidance - 10 December 2026
+
+Clients now explains required fields and Creation reason minimum/maximum guidance using Platform Appearance conventions. Create client shows associated field errors and preserves drafts on failure, matching existing trimmed minimum and raw maximum server rules. Server/web types, 12 isolated platform tests and desktop/mobile browser checks passed for empty, short, whitespace, valid and length boundaries, 422/503 failures, keyboard and axe. Browser saves were intercepted; server fixtures were disposable. Evidence: CREATE_CLIENT_VALIDATION_QA.md. No real client records, business-rule changes or human acceptance claimed.
+
+## Platform Accounts summary destination - 10 December 2026
+
+Accounts now links explicitly to /platform/people?view=all. Accessible count wording and existing account eligibility remain unchanged; client-specific access remains available. Server/web types, formatting, diff checks and isolated browser assertions passed for count equality, Enter activation after Global admins, All accounts selection, refresh and the retained client-access section. Evidence: PLATFORM_ACCOUNTS_CARD_QA.md. No real account or permission changes, deployment or human acceptance claimed.
+
+## Canonical Global Admin directory - 10 December 2026
+
+People & access Global admins is the canonical directory at /platform/people?view=admins. Legacy /platform/admins redirects; overview/settings links, URL tab/search/page history and active sidebar are aligned. Inventory retained existing-account appointment, confirmation, last-active protection, session invalidation and audit safeguards. Server/web types, isolated production build, 16 domain tests and focused desktop/mobile browser checks passed using disposable fictional fixtures only. Inventory, changed files, detailed verification and limitations: GLOBAL_ADMIN_DIRECTORY_CONSOLIDATION.md. No real permissions changed, commit, push, deployment or human acceptance claimed.
+
+## Platform Appearance unsaved changes - 9 December 2026
+
+Platform Appearance now tracks values against the saved baseline, including reason and logo changes. Settings/internal navigation offers Keep editing or Discard changes; refresh/close uses native warnings. Failed saves preserve drafts, reverted values are clean, successful saves and discard reset dirty state, and baseline-read failures recover explicitly. Server/web types, six branding domain tests and isolated browser checks passed, including history/sidebar/sign-out, pending saves, keyboard focus, native unload cancellation and desktop/mobile axe. Evidence and limits: PLATFORM_APPEARANCE_DIRTY_QA.md. No commit, push, deployment or human acceptance claimed.
+
+## Global Admin onboarding navigation - 9 December 2026
+
+People & access Add account now uses /platform/people/add-account in Platform administration, with People selected and an explicit return preserving the applied tab/search/page across reload and browser history. The shared account component keeps /accounts and service mutations/guards unchanged. Server/web types, isolated production build, 13 account/platform domain tests and both Platform/client browser checks passed, including desktop/mobile axe/overflow and zero browser account mutations. Evidence and limits: GLOBAL_ADMIN_ONBOARDING_QA.md. No real accounts, invitations sent, commit, push, deployment or human acceptance claimed.
+
 ## Client Settings Figma screens 6, 7 and 8 - 7 December 2026
 
 Client Appearance and AI providers now follow their Figma cards, tabs, compact themes, previews and registry/routing layouts. /settings/password implements the existing password-change workflow. Current tasks, per-task routing versions, budget/reconciliation rules, theme precedence, logo safeguards and permissions remain authoritative. Authentication/branding domain tests: 17 passed; server/web typechecks and isolated production build passed. Appearance, AI and Password browser scenarios passed, with responsive axe/overflow, real saves, stale versions, role boundaries, failure recovery and password session revocation. Screenshots and original asset geometry checked; Windows teardown required interruption after reported success. New settings work remains uncommitted; preceding People/migration changes committed as 5f7a752. Evidence and limits: CLIENT_SETTINGS_FIGMA_QA.md. No push, deployment or human acceptance claimed.

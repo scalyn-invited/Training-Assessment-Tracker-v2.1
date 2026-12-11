@@ -33,7 +33,10 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Platform overview', exact: true })).toBeVisible();
-  await page.getByRole('complementary').getByRole('button', { name: /^(Workspace|Client) / }).click();
+  await page
+    .getByRole('complementary')
+    .getByRole('button', { name: /^(Workspace|Client) / })
+    .click();
   await page.getByRole('link', { name: 'Choose your client', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Choose your client' })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
@@ -44,9 +47,9 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   ).toEqual([]);
   await page.screenshot({ path: 'output/playwright/clients-mobile.png', fullPage: true });
   await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
-  await expect(
-    page.getByRole('complementary').locator('button strong'),
-  ).toHaveText('Demo Client 1');
+  await expect(page.getByRole('complementary').locator('button strong')).toHaveText(
+    'Demo Client 1',
+  );
 
   await page.goto('/platform');
   await page.getByRole('link', { name: 'Manage clients', exact: true }).click();
@@ -74,7 +77,7 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await expect(page.getByText('Client suspended.', { exact: true })).toBeVisible();
   await page.getByLabel('Search clients', { exact: true }).fill('No matching client');
   await expect(page.getByText('No clients found', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Manage Browser parity client', exact: true }),
   ).toBeVisible();
@@ -91,7 +94,10 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await page.screenshot({ path: 'output/playwright/directory-mobile.png', fullPage: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: 'output/playwright/directory-desktop.png', fullPage: true });
-  await page.getByRole('complementary').getByRole('button', { name: /^(Workspace|Client) / }).click();
+  await page
+    .getByRole('complementary')
+    .getByRole('button', { name: /^(Workspace|Client) / })
+    .click();
   await page.getByRole('link', { name: 'Learning workspace', exact: true }).click();
 
   const current = await (await page.request.get('/api/auth/context')).json();
@@ -143,7 +149,10 @@ test('fresh setup, password login and optional authenticator recovery', async ({
     const data = await response.json();
     await route.fulfill({ response, json: { ...data, accountMailAvailable: true } });
   });
-  await page.getByRole('complementary').getByRole('button', { name: /^(Workspace|Client) / }).click();
+  await page
+    .getByRole('complementary')
+    .getByRole('button', { name: /^(Workspace|Client) / })
+    .click();
   await page.getByRole('link', { name: 'Manage account access', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
   const createAccount = page;
@@ -282,8 +291,11 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await expect(page.getByRole('table')).toContainText('platform.client.created');
   await page.getByLabel('Search reason or target').fill('no-event-matches-this-filter');
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
-  await expect(page.getByRole('table')).toContainText('No administrative events match');
-  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(page.getByRole('table')).toContainText('No events match your filters');
+  await page
+    .getByRole('region', { name: 'Administrative audit', exact: true })
+    .getByRole('button', { name: 'Clear filters', exact: true })
+    .click();
   await expect(page.getByRole('table')).toContainText('platform.client.created');
   await page
     .getByRole('combobox', { name: 'Action', exact: true })
@@ -309,39 +321,47 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await page.screenshot({ path: 'output/playwright/audit-mobile.png', fullPage: true });
 
   await page.goto('/platform/admins');
-  await expect(page.getByRole('heading', { name: 'Global admins', exact: true })).toBeVisible();
-  await expect(page.getByText('Protected: last active Global Admin.')).toBeVisible();
+  await expect(page).toHaveURL(/\/platform\/people\?view=admins$/);
+  await expect(page.getByRole('heading', { name: 'People & access', exact: true })).toBeVisible();
+  await expect(
+    page.getByText('The last active Global Admin cannot be removed.', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Appoint Global Admin', exact: true }).click();
   await page
     .getByRole('searchbox', { name: 'Search name or email' })
     .fill('demo.1.0@example.invalid');
-  await page.getByRole('button', { name: 'Search accounts', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Appoint Global Admin', exact: true }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Appoint Global Admin', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const manageAdmin = page.getByRole('button', {
+    name: 'Manage access for Demo Client Admin 1.0',
+    exact: true,
+  });
+  await manageAdmin.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
-  await page.getByRole('button', { name: 'Appoint Global Admin', exact: true }).click();
-  await page
-    .getByRole('dialog')
+  await manageAdmin.click();
+  const globalForm = page.getByRole('form', {
+    name: 'Manage Global Admin access for demo.1.0@example.invalid',
+  });
+  await globalForm
     .getByLabel('Reason', { exact: true })
     .fill('Synthetic administrator continuity check');
+  await globalForm.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Confirm appointment', exact: true }).click();
-  await expect(page.getByText('2 active Global Admins.', { exact: false })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Account access' })).toContainText(
-    'Already appointed',
-  );
+  await page.getByRole('button', { name: 'Global admins' }).click();
+  await expect(page.getByText('2 active Global Admins.', { exact: true })).toBeVisible();
   const appointedRow = page
-    .getByRole('table', { name: 'Current global administrators' })
+    .getByRole('table', { name: 'Global admins', exact: true })
     .getByRole('row')
     .filter({ hasText: 'demo.1.0@example.invalid' });
-  await appointedRow.getByRole('button', { name: 'Manage access', exact: true }).click();
-  await page
-    .getByRole('dialog')
+  await appointedRow
+    .getByRole('button', { name: 'Manage access for Demo Client Admin 1.0', exact: true })
+    .click();
+  await globalForm
     .getByLabel('Reason', { exact: true })
     .fill('Synthetic administrator revocation check');
+  await globalForm.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Confirm revocation', exact: true }).click();
-  await expect(page.getByText('Protected: last active Global Admin.')).toBeVisible();
+  await expect(page.getByText('1 active Global Admins.', { exact: true })).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();
@@ -600,7 +620,9 @@ test('fresh setup, password login and optional authenticator recovery', async ({
   await expect(
     clientAdmin.getByRole('heading', { name: 'Provider registry', exact: true }),
   ).toBeVisible();
-  await clientAdmin.getByRole('button', { name: 'Save routing for Assess initial', exact: true }).click();
+  await clientAdmin
+    .getByRole('button', { name: 'Save routing for Assess initial', exact: true })
+    .click();
   await expect(
     clientAdmin.getByText(
       'Routing version 1 saved. Existing requests retain their configuration.',

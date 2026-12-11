@@ -167,9 +167,9 @@
 .workspaceMenu:popover-open {
   display: flex;
 }
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   .workspaceMenu a {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
 }
 .workspaceMenu a,
@@ -295,10 +295,10 @@
   font-size: 12px;
   font-weight: 600;
 }
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   button.avatar {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--ui-touch-target);
+    min-height: var(--ui-touch-target);
   }
 }
 .profileCopy {
@@ -700,15 +700,15 @@
     flex-wrap: wrap;
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   .logout {
-    width: 44px;
-    height: 44px;
+    width: var(--ui-touch-target);
+    height: var(--ui-touch-target);
   }
   .textAction,
   .navigation > :is(a, button),
   .desktopTheme :global(summary) {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
 }
 @media print {

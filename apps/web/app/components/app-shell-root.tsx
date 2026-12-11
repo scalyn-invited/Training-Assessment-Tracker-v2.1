@@ -25,7 +25,7 @@ import { LoadingState } from './loading-state';
 import { Button, Feedback } from './ui/controls';
 import styles from '../platform/overview.module.css';
 import loadingStyles from './ui/loading-state.module.css';
-import { confirmWorkLeave, leaveAfterConfirmedMutation } from './work-guard';
+import { requestWorkLeave, leaveAfterConfirmedMutation } from './work-guard';
 
 type Client = { id: string; name: string };
 type Lease = { token: object; pathname: string; recovery: boolean };
@@ -245,7 +245,7 @@ export function AppShellRoot({ children }: { children: React.ReactNode }) {
     router,
   ]);
   async function logout() {
-    if (!context || busy || !confirmWorkLeave()) return;
+    if (!context || busy || !(await requestWorkLeave())) return;
     setBusy('logout');
     setError('');
     try {
@@ -288,7 +288,7 @@ export function AppShellRoot({ children }: { children: React.ReactNode }) {
             ? 'settings'
             : pathname === '/platform/audit'
               ? 'audit'
-              : pathname === '/platform/people' || pathname === '/platform/admins'
+              : pathname === '/platform/people' || pathname.startsWith('/platform/people/')
                 ? 'people'
                 : pathname === '/platform/clients'
                   ? 'clients'

@@ -8,6 +8,7 @@ import styles from './ui/client-settings.module.css';
 import { ClientSettingsHeader } from './client-settings';
 import { ClientAppearanceForm } from './client-appearance-form';
 import { SettingsLayout, PlatformAppearanceForm } from './platform-settings';
+import { requestWorkLeave } from './work-guard';
 export type AppearanceBrand = {
   version: number;
   savedTheme: string;
@@ -31,6 +32,7 @@ export function Appearance({ platform = false }: { platform?: boolean }) {
     [failure, setFailure] = useState(''),
     [success, setSuccess] = useState(''),
     [busy, setBusy] = useState(false),
+    [needsReload, setNeedsReload] = useState(false),
     [revision, setRevision] = useState(0),
     [accent, setAccent] = useState('#1d4668');
   const client = platform ? null : context?.client?.id;
@@ -47,6 +49,7 @@ export function Appearance({ platform = false }: { platform?: boolean }) {
         if (!cancelled) {
           setBrand(data);
           setAccent(data.accent);
+          setNeedsReload(false);
         }
       })
       .catch((e) => {
@@ -81,7 +84,7 @@ export function Appearance({ platform = false }: { platform?: boolean }) {
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!context || !brand || busy) return;
+    if (!context || !brand || busy || (platform && needsReload)) return false;
     const values = new FormData(event.currentTarget);
     setBusy(true);
     setFailure('');
@@ -116,9 +119,25 @@ export function Appearance({ platform = false }: { platform?: boolean }) {
           ? 'Platform appearance saved.'
           : 'Client branding saved. Personal theme choices remain unchanged.',
       );
-      refresh();
+      if (platform) {
+        // Keep the form disabled until the saved baseline has been read. A failed read
+        // must not masquerade as a failed save or restore an older baseline.
+        try {
+          const saved = await api<AppearanceBrand>('/branding');
+          setBrand(saved);
+          setAccent(saved.accent);
+        } catch {
+          setNeedsReload(true);
+          setFailure(
+            'Appearance was saved, but the updated settings could not be loaded. Reload appearance before editing again.',
+          );
+        }
+        window.dispatchEvent(new Event('brandingchanged'));
+      } else refresh();
+      return true;
     } catch (e) {
       setFailure((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -128,24 +147,31 @@ export function Appearance({ platform = false }: { platform?: boolean }) {
       <SettingsLayout tab="appearance">
         <Feedback error={failure} success={success} />
         {failure && (
-          <Button variant="secondary" onClick={() => setRevision((n) => n + 1)}>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={async () => {
+              if (!(await requestWorkLeave())) return;
+              setBrand(null);
+              setRevision((n) => n + 1);
+            }}
+          >
             Reload appearance
           </Button>
         )}
         {!brand && !failure && <p role="status">Loading appearance settings...</p>}
         {brand?.canEdit && (
           <PlatformAppearanceForm
-            key={`${brand.version}:${revision}`}
+            key={brand.version}
             brand={brand}
             accent={accent}
             setAccent={setAccent}
             busy={busy}
+            locked={needsReload}
             save={save}
             discard={() => {
-              setBrand(null);
               setFailure('');
               setSuccess('');
-              setRevision((n) => n + 1);
             }}
           />
         )}

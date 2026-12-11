@@ -45,7 +45,7 @@
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
-  min-height: 44px;
+  min-height: var(--ui-touch-target);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -73,6 +73,17 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   overflow: hidden;
+}
+.appointment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+}
+.appointment p + p {
+  margin-top: var(--ui-space-2);
+  color: var(--muted);
 }
 .filters {
   display: flex;
@@ -349,6 +360,28 @@
   }
 }
 @media (max-width: 800px) {
+  .table td,
+  .name strong,
+  .identity small,
+  .badge,
+  .clientRoles,
+  .adminBadge,
+  .manage {
+    font-size: var(--ui-text-body);
+    line-height: 20px;
+  }
+  .name > *,
+  .adminBadge {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .table td[data-label] > div > div + div {
+    margin-top: var(--ui-space-2);
+  }
+  .identity {
+    align-items: flex-start;
+  }
   .header {
     flex-direction: column;
     gap: 16px;
@@ -437,11 +470,21 @@
     margin-left: auto;
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 360px) {
+  .table td[data-label] {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--ui-space-1);
+  }
+}
+@media (max-width: 1024px), (pointer: coarse) {
+  .pagination nav,
+  .pagination nav > span {
+    gap: var(--ui-space-2);
+  }
   .page :is(button, .add) {
-    min-height: 44px;
+    min-height: var(--ui-touch-target);
   }
   .pagination button {
-    min-width: 44px;
+    min-width: var(--ui-touch-target);
   }
 }

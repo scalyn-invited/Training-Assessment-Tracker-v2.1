@@ -1,14 +1,17 @@
 // Page-memory only: never persist private drafts in browser storage.
 export type WorkState = { dirty: boolean; pending?: boolean; uncertain?: boolean };
 type Source = () => WorkState;
+type WorkQuery = WorkState & { confirmLeave?: () => Promise<boolean> };
 const queryEvent = 'tat:query-work';
-export function workState(): WorkState {
-  const state: WorkState = { dirty: false, pending: false, uncertain: false };
+export function workState(): WorkQuery {
+  const state: WorkQuery = { dirty: false, pending: false, uncertain: false };
   window.dispatchEvent(new CustomEvent(queryEvent, { detail: state }));
   return state;
 }
-export function registerWorkGuard(source: Source) {
+export function registerWorkGuard(source: Source, confirmLeave?: () => Promise<boolean>) {
   let leaving = false;
+  let active = true;
+  let asking = false;
   const committed = () => {
     leaving = true;
   };
@@ -19,6 +22,17 @@ export function registerWorkGuard(source: Source) {
   const permitNavigation = () => {
     window.dispatchEvent(new Event('tat:leave-committed'));
     reset = setTimeout(() => window.dispatchEvent(new Event('tat:leave-reset')), 1000);
+  };
+  const ask = (proceed: () => void) => {
+    if (asking) return;
+    asking = true;
+    void requestWorkLeave().then((allowed) => {
+      asking = false;
+      if (active && allowed) {
+        permitNavigation();
+        proceed();
+      }
+    });
   };
   const link = (event: MouseEvent) => {
     const anchor = (event.target as Element).closest?.('a');
@@ -37,17 +51,29 @@ export function registerWorkGuard(source: Source) {
       anchor.getAttribute('href')?.startsWith('#')
     )
       return;
-    if (!confirmWorkLeave()) {
+    if (confirmLeave) {
+      const state = workState();
+      if (!state.dirty && !state.pending && !state.uncertain) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      ask(() => {
+        if (anchor.isConnected) anchor.click();
+      });
+    } else if (!confirmWorkLeave()) {
       event.preventDefault();
       event.stopImmediatePropagation();
     } else permitNavigation();
   };
   // Cancel history traversal before Next receives popstate and unmounts the editor.
-  const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+  const navigation = (
+    window as Window & {
+      navigation?: EventTarget & { traverseTo: (key: string) => unknown };
+    }
+  ).navigation;
   const navigate = (event: Event) => {
     const next = event as Event & {
       navigationType: string;
-      destination: { sameDocument: boolean };
+      destination: { sameDocument: boolean; key: string };
     };
     if (
       leaving ||
@@ -57,15 +83,21 @@ export function registerWorkGuard(source: Source) {
       !next.destination.sameDocument
     )
       return;
-    if (!confirmWorkLeave()) event.preventDefault();
+    if (confirmLeave) {
+      const state = workState();
+      if (!state.dirty && !state.pending && !state.uncertain) return;
+      event.preventDefault();
+      ask(() => navigation?.traverseTo(next.destination.key));
+    } else if (!confirmWorkLeave()) event.preventDefault();
     else permitNavigation();
   };
   const query = (event: Event) => {
-    const target = (event as CustomEvent<WorkState>).detail;
+    const target = (event as CustomEvent<WorkQuery>).detail;
     const value = source();
     target.dirty ||= value.dirty;
     target.pending ||= value.pending;
     target.uncertain ||= value.uncertain;
+    if (value.dirty && confirmLeave) target.confirmLeave ??= confirmLeave;
   };
   const unload = (event: BeforeUnloadEvent) => {
     const value = source();
@@ -82,6 +114,7 @@ export function registerWorkGuard(source: Source) {
   navigation?.addEventListener('navigate', navigate);
   window.addEventListener('beforeunload', unload);
   return () => {
+    active = false;
     window.removeEventListener(queryEvent, query);
     window.removeEventListener('tat:leave-committed', committed);
     window.removeEventListener('pageshow', restored);
@@ -91,6 +124,12 @@ export function registerWorkGuard(source: Source) {
     clearTimeout(reset);
     window.removeEventListener('beforeunload', unload);
   };
+}
+// Opt-in named dialog; existing editors retain their synchronous native confirmation.
+export async function requestWorkLeave() {
+  const state = workState();
+  if (state.pending || state.uncertain || !state.confirmLeave) return confirmWorkLeave();
+  return !state.dirty || state.confirmLeave();
 }
 export function confirmWorkLeave() {
   const state = workState();

@@ -1,5 +1,33 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Global Admin directory search — 10 December 2026
+
+Clients, People & access and the retained Client account access directory use the user-approved 300 ms live-search debounce. Search/Enter applies immediately; Clear search clears only the query, retains other filters and returns focus to the search input. Reset pagination only when the applied query changes. Preserve applied searches, filters, tabs and pages in the URL, cancel pending typing on history navigation, and ignore superseded responses. The retained account directory uses separate `account_search` and `account_page` parameters so it can coexist with Clients filters. Show accessible result counts for both People tabs, keep loading/error feedback distinct from empty results, and retain the existing controls, responsive styling and access-management safeguards.
+
+## Audit log empty states — 10 December 2026
+
+For an unfiltered zero-total audit log, show “No administrative activity recorded yet” and explain that client updates and Global Admin access changes appear with their actor and reason. For zero matching events with applied filters, show “No events match your filters” and a shared Clear filters button. Evaluate applied filters, not draft input or unrelated URL parameters; pagination alone is not a filter. An empty out-of-range page with a nonzero total offers Return to first page. Preserve separate loading/error states, filter-preserving retry, result announcements and keyboard focus after clearing. Evidence: `docs/implementation/AUDIT_EMPTY_STATES_QA.md`.
+
+## People mobile account metadata — 10 December 2026
+
+In the People account-card layout (up to 800px), use `--ui-text-body` (14px) and 20px line height for names, emails, membership information, client-role badges, platform-role labels and row actions. Keep client roles beside the name or associated with each client; keep platform roles in the separately labelled Platform role section. Let long values and badges wrap, with avatars aligned to the name. At widths up to 360px, stack metadata labels above their values to avoid long narrow text columns. Separate multiple memberships with existing spacing tokens; do not truncate account information or change desktop typography. Evidence: `docs/implementation/PEOPLE_MOBILE_METADATA_QA.md`.
+
+## Global Admin mobile action targets — 10 December 2026
+
+Use the shared `--ui-touch-target: 44px` token for action minimum heights at viewport widths up to 1024px or on coarse-pointer devices. Apply the existing responsive action rules consistently across People, Clients, Audit, Settings, overview/shell and shared controls; pagination also keeps 44px-wide targets and wrapping gaps. Grow actual layout boxes, not overlapping pseudo-element hit regions. Retain current focus rings, action colours and labels. Above 1024px with a fine pointer, keep existing desktop density. Evidence: `docs/implementation/GLOBAL_ADMIN_TOUCH_TARGETS_QA.md`.
+
+## Create client guidance — 10 December 2026
+
+The existing Clients dialog uses Platform Appearance's required markers and help styles. Explain required markers, show “At least 8 characters” below Creation reason, associate help and field errors with inputs, and focus the first invalid field on Create client submission. Preserve nonblank directory names (maximum 160 raw characters) and reasons (minimum 8 trimmed, maximum 2000 raw characters), failure drafts, server authority and existing edit/suspension confirmation. Evidence: `docs/implementation/CREATE_CLIENT_VALIDATION_QA.md`.
+
+## Canonical Global Admin directory — 10 December 2026
+
+People & access → Global admins (`/platform/people?view=admins`) owns platform access management; `/platform/admins` redirects there. This user-authorized consolidation supersedes the separate legacy-admin layout below. Preserve the existing People table/mobile entries, Manage access dialog and server safeguards. The Global admins tab shows the active count and a secondary Appoint Global Admin action leading to All accounts with search focus; explanatory copy identifies Manage access → Global Admin access. Tab/search/page follow the URL, including same-route links and browser history. Reuse shared controls and spacing tokens. Inventory and evidence: `docs/implementation/GLOBAL_ADMIN_DIRECTORY_CONSOLIDATION.md`.
+
+## Platform Appearance unsaved changes — 9 December 2026
+
+Platform Appearance compares editable text, colour, theme, reason, selected logo and logo removal with the saved baseline. Reverted values are clean. Use the shared Dialog and semantic buttons for navigation confirmation: Keep editing receives initial focus; Discard changes uses the danger variant. Escape cancels, focus stays within the dialog and returns to the initiating control. Native beforeunload warnings cover refresh/close. Drafts stay in page memory only. Keep existing pending-operation protection, versioned saves, logo checks and audit reasons; failed saves retain inputs. Successful saves establish a new baseline before editing resumes. Evidence: `docs/implementation/PLATFORM_APPEARANCE_DIRTY_QA.md`.
+
 ## Client People directory — 7 December 2026
 
 `/people` follows Client Admin Figma `6973:619`: 1040px content region, title/privacy copy, Add account action, section links with real counts, name/email search, assigned-role filter, avatar/name, role, status and Manage columns. Reuse the shared shell, controls, semantic theme tokens and original local 18px add/search/filter, 16px arrow and 6px status-dot exports. Keep 56px desktop rows with 44px action targets. The shared directory switches to labelled cards below 1270px; below 640px the toolbar stacks and inputs use 16px text. No dedicated People mobile frame was supplied.

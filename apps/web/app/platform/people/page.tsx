@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api, useContext, Guest, Pending } from '../../components/auth-ui';
 import { Button, Input, Feedback } from '../../components/ui/controls';
 import { Dialog } from '../../components/ui/dialog';
@@ -10,6 +10,13 @@ import { AccountAccess } from '../../components/platform-accounts';
 import { PeopleIcon } from '../../components/people-icon';
 import shell from '../overview.module.css';
 import styles from './people.module.css';
+import { useDirectorySearch } from '../../components/use-directory-search';
+import { useWorkGuard } from '../../components/use-work-guard';
+import {
+  readPeopleFilter,
+  peopleDirectoryQuery,
+  type PeopleFilter as Filter,
+} from '../../components/people-directory-navigation';
 
 type Choice = { id: string; name: string };
 type Account = {
@@ -33,16 +40,6 @@ type Directory = {
   activeAdmins: number;
   allowJoin: boolean;
 };
-type Filter = { view: 'all' | 'admins'; search: string; page: number };
-function fromUrl(): Filter {
-  const params = new URLSearchParams(window.location.search),
-    page = Number(params.get('page') ?? 1);
-  return {
-    view: params.get('view') === 'admins' ? 'admins' : 'all',
-    search: (params.get('search') ?? '').slice(0, 120),
-    page: Number.isInteger(page) && page >= 1 && page <= 100000 ? page : 1,
-  };
-}
 function roleName(role: string) {
   return role === 'admin' ? 'Client Admin' : role.charAt(0).toUpperCase() + role.slice(1);
 }
@@ -50,24 +47,27 @@ function roleName(role: string) {
 export default function PeoplePage() {
   const { context, error: contextError, load } = useContext(),
     router = useRouter();
-  const [filter, setFilter] = useState<Filter | null>(null),
-    [search, setSearch] = useState('');
+  const query = useSearchParams().toString();
+  const [filter, setFilter] = useState<Filter | null>(null);
+  const search = useDirectorySearch(filter?.search ?? '', query, (value) => {
+    if (filter) navigate({ ...filter, search: value, page: 1 });
+  });
   const [data, setData] = useState<Directory | null>(null),
     [error, setError] = useState('');
   const [revision, setRevision] = useState(0),
     [success, setSuccess] = useState('');
   const [selected, setSelected] = useState<Account | null>(null);
+  const [accessPending, setAccessPending] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  useWorkGuard({ dirty: false, pending: accessPending });
   useEffect(() => {
-    function restore() {
-      const next = fromUrl();
-      setFilter(next);
-      setSearch(next.search);
-    }
+    // Read the current location: a rapid Back can overtake Next's URL render.
+    const restore = () => setFilter(readPeopleFilter(new URLSearchParams(window.location.search)));
     restore();
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
-  }, []);
+  }, [query]);
   useEffect(() => {
     if (context && !context.user) router.replace('/login');
   }, [context, router]);
@@ -100,16 +100,17 @@ export default function PeoplePage() {
         url.searchParams.delete(key);
       else url.searchParams.set(key, String(value));
     }
-    window.history.pushState(null, '', url.pathname + url.search + url.hash);
-    setFilter(next);
-    setSearch(next.search);
+    if (url.href !== window.location.href)
+      window.history.pushState(null, '', url.pathname + url.search + url.hash);
   }
   function close() {
+    if (accessPending) return;
     dialog.current?.close();
     setSelected(null);
   }
   function reload() {
-    close();
+    dialog.current?.close();
+    setSelected(null);
     setRevision((value) => value + 1);
   }
   function saved() {
@@ -142,7 +143,10 @@ export default function PeoplePage() {
                 own tab.
               </p>
             </div>
-            <Link className={styles.add} href="/accounts">
+            <Link
+              className={styles.add}
+              href={'/platform/people/add-account' + (filter ? peopleDirectoryQuery(filter) : '')}
+            >
               <PeopleIcon name="add-account" />
               Add account
             </Link>
@@ -151,18 +155,43 @@ export default function PeoplePage() {
             <button
               type="button"
               aria-current={filter?.view === 'all' ? 'page' : undefined}
-              onClick={() => navigate({ view: 'all', search: '', page: 1 })}
+              onClick={() => navigate({ view: 'all', search: filter?.search ?? '', page: 1 })}
             >
               All accounts {data && <span>{data.accountTotal}</span>}
             </button>
             <button
               type="button"
               aria-current={filter?.view === 'admins' ? 'page' : undefined}
-              onClick={() => navigate({ view: 'admins', search: '', page: 1 })}
+              onClick={() => navigate({ view: 'admins', search: filter?.search ?? '', page: 1 })}
             >
               Global admins {data && <span>{data.adminTotal}</span>}
             </button>
           </nav>
+          {filter?.view === 'admins' ? (
+            <section className={styles.appointment} aria-label="Global Admin appointments">
+              <div>
+                <p>
+                  {data
+                    ? `${data.activeAdmins} active Global Admins.`
+                    : 'Manage Global Admin access.'}
+                </p>
+                <p>Appoint an existing account from All accounts using Manage access.</p>
+              </div>
+              <Button
+                onClick={() => {
+                  navigate({ view: 'all', search: '', page: 1 });
+                  searchInput.current?.focus();
+                }}
+              >
+                Appoint Global Admin
+              </Button>
+            </section>
+          ) : (
+            <p>
+              To appoint an existing account, find it below and choose Manage access, then Global
+              Admin access.
+            </p>
+          )}
           <Feedback success={success} />
           <section
             className={styles.directory}
@@ -177,18 +206,20 @@ export default function PeoplePage() {
               aria-label="Find people"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (filter) navigate({ ...filter, search, page: 1 });
+                search.submit();
               }}
             >
               <label className={styles.search}>
                 <span className="sr-only">Search name or email</span>
                 <PeopleIcon name="search" />
                 <input
+                  ref={searchInput}
                   type="search"
                   placeholder="Search name or email"
                   maxLength={120}
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  value={search.draft}
+                  onChange={(event) => search.change(event.target.value)}
+                  enterKeyHint="search"
                 />
               </label>
               <button className={styles.searchButton} disabled={!filter}>
@@ -198,9 +229,12 @@ export default function PeoplePage() {
                 type="button"
                 className={styles.clear}
                 disabled={!filter}
-                onClick={() => filter && navigate({ ...filter, search: '', page: 1 })}
+                onClick={() => {
+                  search.clear();
+                  searchInput.current?.focus();
+                }}
               >
-                Clear filters
+                Clear search
               </button>
             </form>
             {error ? (
@@ -319,7 +353,7 @@ export default function PeoplePage() {
                 </table>
                 {!data.accounts.length && (
                   <p className={styles.message}>
-                    No accounts match this search. Clear filters or try another name or email.
+                    No accounts match this search. Clear search or try another name or email.
                   </p>
                 )}
                 {filter?.view === 'admins' && (
@@ -328,7 +362,7 @@ export default function PeoplePage() {
                     The last active Global Admin cannot be removed.
                   </p>
                 )}
-                {(filter?.view === 'all' || pages > 1 || (filter?.page ?? 1) > 1) && filter && (
+                {filter && (
                   <footer className={styles.pagination}>
                     <span role="status">
                       Showing {data.accounts.length ? (filter.page - 1) * 20 + 1 : 0}–
@@ -373,12 +407,17 @@ export default function PeoplePage() {
             className={styles.accessDialog}
             titleId="people-access-title"
             onClose={() => setSelected(null)}
+            onCancel={(event) => {
+              if (accessPending) event.preventDefault();
+            }}
           >
             {selected && data && (
               <>
                 <div className={shell.dialogHeader}>
                   <h2 id="people-access-title">Manage access</h2>
-                  <Button onClick={close}>Close</Button>
+                  <Button onClick={close} disabled={accessPending}>
+                    Close
+                  </Button>
                 </div>
                 <p>
                   {selected.name} · {selected.email}
@@ -413,6 +452,7 @@ export default function PeoplePage() {
                   activeAdmins={data.activeAdmins}
                   reload={reload}
                   saved={saved}
+                  onPendingChange={setAccessPending}
                 />
               </>
             )}
@@ -429,12 +469,14 @@ function GlobalAccess({
   activeAdmins,
   reload,
   saved,
+  onPendingChange,
 }: {
   account: Account;
   csrf: string;
   activeAdmins: number;
   reload: () => void;
   saved: () => void;
+  onPendingChange: (pending: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -446,6 +488,7 @@ function GlobalAccess({
     if (busy || stale || protectedAdmin) return;
     const reason = String(new FormData(event.currentTarget).get('reason'));
     setBusy(true);
+    onPendingChange(true);
     setError('');
     try {
       await api('/platform/admins/' + (revoke ? 'revoke' : 'appoint'), {
@@ -465,6 +508,7 @@ function GlobalAccess({
       );
     } finally {
       setBusy(false);
+      onPendingChange(false);
     }
   }
   return (

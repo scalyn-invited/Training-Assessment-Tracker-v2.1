@@ -42,7 +42,9 @@ test('Clients presentation preserves real management, workspace selection and re
   const main = page.getByRole('main'),
     table = page.getByRole('table', { name: 'Client directory' });
   await expect(main.getByRole('heading', { name: 'Clients', exact: true })).toBeVisible();
-  await expect(main.getByRole('status')).toHaveText(`${expected.total} of ${expected.all} clients`);
+  await expect(main.getByRole('status')).toHaveText(
+    `${expected.total} matching clients (${expected.all} total)`,
+  );
   await expect(
     page
       .getByRole('navigation', { name: 'Main navigation' })
@@ -66,7 +68,10 @@ test('Clients presentation preserves real management, workspace selection and re
   }
   await accessibility();
   await page.screenshot({ path: `${screenshotDir}/clients-light-desktop.png`, fullPage: true });
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await accessibility();
@@ -148,7 +153,10 @@ test('Clients presentation preserves real management, workspace selection and re
     has: page.getByRole('button', { name: 'Manage UI QA renamed client', exact: true }),
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole('button', { name: /^Theme(?: |$)/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Theme(?: |$)/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await renamed.getByRole('button', { name: 'Manage UI QA renamed client', exact: true }).click();
   await accessibility();
@@ -284,7 +292,9 @@ test('Clients presentation preserves real management, workspace selection and re
     }),
   );
   await page.getByRole('button', { name: 'Open workspace for Demo Client 1', exact: true }).click();
-  await expect(main.getByRole('alert')).toContainText('The workspace change could not be confirmed');
+  await expect(main.getByRole('alert')).toContainText(
+    'The workspace change could not be confirmed',
+  );
   await expect(
     page.getByRole('button', { name: 'Open workspace for Demo Client 1', exact: true }),
   ).toBeHidden();

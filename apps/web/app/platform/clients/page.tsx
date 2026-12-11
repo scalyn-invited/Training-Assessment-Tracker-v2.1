@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { useDirectorySearch } from '../../components/use-directory-search';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { PlatformAccounts } from '../../components/platform-accounts';
 import { ClientsIcon } from '../../components/clients-icon';
@@ -25,6 +26,14 @@ export default function ClientDirectory() {
   const [data, setData] = useState<Directory | null>(null);
   const [filters, setFilters] = useState({ search: '', status: '', sort: 'asc', page: 1 });
   const { search, status, sort, page } = filters;
+  const urlQuery = useSearchParams().toString();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const liveSearch = useDirectorySearch(
+    search,
+    urlQuery,
+    (value) => updateFilters({ search: value, page: 1 }),
+    'client_search',
+  );
   const [urlReady, setUrlReady] = useState(false);
   const accountAccess = useRef<HTMLDetailsElement>(null);
   const bindAccountAccess = useCallback((node: HTMLDetailsElement | null) => {
@@ -62,10 +71,8 @@ export default function ClientDirectory() {
       setOpening(null);
     }
   }
-  const historyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const restore = () => {
-      if (historyTimer.current) clearTimeout(historyTimer.current);
       const params = new URLSearchParams(window.location.search),
         rawPage = Number(params.get('page') ?? 1);
       setFilters({
@@ -82,13 +89,11 @@ export default function ClientDirectory() {
     window.addEventListener('popstate', restore);
     return () => {
       window.removeEventListener('popstate', restore);
-      if (historyTimer.current) clearTimeout(historyTimer.current);
     };
-  }, []);
-  function updateFilters(change: Partial<typeof filters>, debounce = false) {
+  }, [urlQuery]);
+  function updateFilters(change: Partial<typeof filters>) {
     const next = { ...filters, ...change };
     setFilters(next);
-    if (historyTimer.current) clearTimeout(historyTimer.current);
     const write = () => {
       const url = new URL(window.location.href);
       for (const [key, value] of Object.entries({
@@ -103,8 +108,7 @@ export default function ClientDirectory() {
       if (url.href !== window.location.href)
         window.history.pushState(null, '', url.pathname + url.search + url.hash);
     };
-    if (debounce) historyTimer.current = setTimeout(write, 300);
-    else write();
+    write();
   }
   const [loading, setLoading] = useState(false),
     [failure, setFailure] = useState(''),
@@ -113,6 +117,7 @@ export default function ClientDirectory() {
     [saving, setSaving] = useState(false),
     [formError, setFormError] = useState(''),
     [confirm, setConfirm] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; reason?: string }>({});
   const dialog = useRef<HTMLDialogElement>(null),
     form = useRef<HTMLFormElement>(null),
     requestId = useRef(0),
@@ -139,8 +144,10 @@ export default function ClientDirectory() {
     if (!context?.user?.global_admin || !urlReady) return;
     ++requestId.current;
     setLoading(true);
-    const timer = setTimeout(() => void refresh(), 300);
-    return () => clearTimeout(timer);
+    void refresh();
+    return () => {
+      ++requestId.current;
+    };
   }, [context, refresh, urlReady]);
   useEffect(() => {
     if (selected) {
@@ -153,6 +160,7 @@ export default function ClientDirectory() {
   function open(client: Client | 'new') {
     opener.current = document.activeElement as HTMLElement;
     setFormError('');
+    setFieldErrors({});
     setConfirm(false);
     setSelected(client);
   }
@@ -168,6 +176,32 @@ export default function ClientDirectory() {
     const values = new FormData(event.currentTarget),
       name = String(values.get('name')),
       reason = String(values.get('reason'));
+    setFormError('');
+    if (selected === 'new') {
+      const errors = {
+        name: !name.trim()
+          ? 'Enter a directory name.'
+          : name.length > 160
+            ? 'Use no more than 160 characters for the directory name.'
+            : undefined,
+        reason: !reason.trim()
+          ? 'Enter a creation reason.'
+          : reason.trim().length < 8
+            ? 'Enter at least 8 characters, excluding leading and trailing spaces.'
+            : reason.length > 2000
+              ? 'Use no more than 2000 characters for the creation reason.'
+              : undefined,
+      };
+      setFieldErrors(errors);
+      if (errors.name || errors.reason) {
+        (
+          event.currentTarget.elements.namedItem(
+            errors.name ? 'name' : 'reason',
+          ) as HTMLInputElement
+        )?.focus();
+        return;
+      }
+    }
     setSaving(true);
     setFormError('');
     try {
@@ -191,7 +225,19 @@ export default function ClientDirectory() {
       setSelected(null);
       await refresh();
     } catch (e) {
-      setFormError((e as Error).message);
+      const failure = e as Error & { code?: string };
+      if (selected === 'new' && failure.code === 'reason_required') {
+        setFieldErrors({
+          reason:
+            'Enter at least 8 characters (excluding leading and trailing spaces) and no more than 2000 characters.',
+        });
+        (form.current?.elements.namedItem('reason') as HTMLInputElement)?.focus();
+      } else if (selected === 'new' && failure.code === 'invalid_client') {
+        setFieldErrors({
+          name: 'Enter a directory name of no more than 160 characters; spaces alone are not accepted.',
+        });
+        (form.current?.elements.namedItem('name') as HTMLInputElement)?.focus();
+      } else setFormError(failure.message);
     } finally {
       setSaving(false);
     }
@@ -234,7 +280,7 @@ export default function ClientDirectory() {
           aria-label="Find clients"
           onSubmit={(e) => {
             e.preventDefault();
-            void refresh();
+            liveSearch.submit();
           }}
         >
           <label className={styles.search}>
@@ -244,8 +290,9 @@ export default function ClientDirectory() {
               type="search"
               placeholder="Search clients by name"
               maxLength={120}
-              value={search}
-              onChange={(e) => updateFilters({ search: e.target.value, page: 1 }, true)}
+              ref={searchInput}
+              value={liveSearch.draft}
+              onChange={(e) => liveSearch.change(e.target.value)}
               enterKeyHint="search"
             />
           </label>
@@ -273,7 +320,20 @@ export default function ClientDirectory() {
               <option value="inactive">Directory inactive</option>
             </select>
           </label>
-          {(search || status) && (
+          <button type="submit" className={styles.manage}>
+            Search
+          </button>
+          <button
+            type="button"
+            className={styles.manage}
+            onClick={() => {
+              liveSearch.clear();
+              searchInput.current?.focus();
+            }}
+          >
+            Clear search
+          </button>
+          {status && (
             <button type="button" className={styles.manage} onClick={clear}>
               Clear filters
             </button>
@@ -382,7 +442,7 @@ export default function ClientDirectory() {
                   </td>
                 </tr>
               ))}
-              {data?.clients.length === 0 && (
+              {!loading && !failure && data?.clients.length === 0 && (
                 <tr>
                   <td className={styles.empty} colSpan={5}>
                     <strong>No clients found</strong>
@@ -399,12 +459,13 @@ export default function ClientDirectory() {
           </DirectoryTable>
           <div className={styles.directoryFooter}>
             <p role="status">
-              {data
-                ? data.total + ' of ' + data.all + ' clients'
+              {loading
+                ? 'Loading client directory…'
                 : failure
                   ? 'Client directory unavailable.'
-                  : 'Loading client directory?'}
-              {loading && data ? ' ? Updating?' : ''}
+                  : data
+                    ? data.total + ' matching clients (' + data.all + ' total)'
+                    : 'Loading client directory…'}
             </p>
             {data && data.total > 20 && (
               <Pagination aria-label="Directory pages">
@@ -463,22 +524,66 @@ export default function ClientDirectory() {
                   </p>
                 </>
               )}
-              <form ref={form} onSubmit={save} aria-busy={saving}>
+              <form ref={form} onSubmit={save} aria-busy={saving} noValidate={selected === 'new'}>
                 <Feedback error={formError} />
-                <label>
-                  Directory name
+                <p>Fields marked * are required.</p>
+                <div>
+                  <label htmlFor="client-directory-name">
+                    Directory name{' '}
+                    <span className={styles.required} aria-hidden="true">
+                      *
+                    </span>
+                  </label>
                   <Input
+                    id="client-directory-name"
+                    aria-label="Directory name"
                     name="name"
                     defaultValue={selected === 'new' ? '' : selected.name}
                     required
                     maxLength={160}
                     readOnly={confirm}
+                    aria-invalid={fieldErrors.name ? true : undefined}
+                    aria-describedby={`client-name-help${fieldErrors.name ? ' client-name-error' : ''}`}
+                    onChange={() => setFieldErrors((errors) => ({ ...errors, name: undefined }))}
                   />
-                </label>
-                <label>
-                  {selected === 'new' ? 'Creation reason' : 'Client change reason'}
-                  <Input name="reason" required minLength={8} maxLength={2000} readOnly={confirm} />
-                </label>
+                  <span id="client-name-help" className={styles.help}>
+                    Maximum 160 characters.
+                  </span>
+                  {fieldErrors.name && (
+                    <span id="client-name-error" className={styles.fieldError} role="alert">
+                      {fieldErrors.name}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="client-creation-reason">
+                    {selected === 'new' ? 'Creation reason' : 'Client change reason'}{' '}
+                    <span className={styles.required} aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <Input
+                    id="client-creation-reason"
+                    aria-label={selected === 'new' ? 'Creation reason' : 'Client change reason'}
+                    name="reason"
+                    required
+                    minLength={8}
+                    maxLength={2000}
+                    readOnly={confirm}
+                    aria-invalid={fieldErrors.reason ? true : undefined}
+                    aria-describedby={`client-reason-help${fieldErrors.reason ? ' client-reason-error' : ''}`}
+                    onChange={() => setFieldErrors((errors) => ({ ...errors, reason: undefined }))}
+                  />
+                  <span id="client-reason-help" className={styles.help}>
+                    At least 8 characters. Maximum 2000 characters. Leading and trailing spaces do
+                    not count toward the minimum. Recorded in the audit log.
+                  </span>
+                  {fieldErrors.reason && (
+                    <span id="client-reason-error" className={styles.fieldError} role="alert">
+                      {fieldErrors.reason}
+                    </span>
+                  )}
+                </div>
                 {!confirm ? (
                   <>
                     <Button type="submit" variant="primary" disabled={saving}>
