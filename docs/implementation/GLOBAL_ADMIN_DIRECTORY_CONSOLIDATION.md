@@ -46,6 +46,12 @@ The review identified that Clear filters left an unsubmitted search draft visibl
 
 Follow-up validation: server/web typechecks and `git diff --check` passed; the updated focused script was formatted with Prettier. The browser script reported all assertions passed and returned exit code 0 after slow Windows browser teardown; the isolated QA server was stopped.
 
+## PR #23 follow-up: live-search regression — 11 December 2026
+
+The approved live-search interaction supersedes the unchanged-URL draft/tab reset expectations above. The focused script now targets Clear search, verifies typing applies without submission, checks that reselecting or switching directory tabs preserves the applied query, and verifies clearing both applied queries and pending drafts, including focus return. It no longer assumes tab reselection discards a search. Cold development-route navigation is allowed 60 seconds; assertion timeouts remain unchanged.
+
+The complete script passed all assertions and exited with code 0 against fresh disposable fixtures, including the later last-active-admin denial, reason/confirmation/version checks, pending-close protection, appointment/revocation, session invalidation, audit records and non-admin denial. Formatting, JavaScript syntax and diff checks passed; the isolated QA server was stopped. No application code or real permissions changed.
+
 ## Changed files
 
 - `apps/web/app/platform/admins/page.tsx`: compatibility redirect.

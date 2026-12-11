@@ -10,6 +10,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
+  page.setDefaultNavigationTimeout(60000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const api = context.request;
@@ -85,13 +86,29 @@ try {
     await tab.click();
     await selected(view);
     const unchangedUrl = page.url();
-    await search.fill('Unsubmitted search draft');
-    await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-    assert.equal(await search.inputValue(), '', `${view}: Clear filters resets the draft`);
-    assert.equal(page.url(), unchangedUrl);
-    await search.fill('Another unsubmitted draft');
+    // Typing applies after the debounce; tab navigation retains the applied query.
+    await search.fill('Directory QA');
+    await page.waitForURL((url) => url.searchParams.get('search') === 'Directory QA');
     await tab.click();
-    assert.equal(await search.inputValue(), '', `${view}: reselecting the tab resets the draft`);
+    await selected(view);
+    assert.equal(await search.inputValue(), 'Directory QA');
+    assert.equal(new URL(page.url()).searchParams.get('search'), 'Directory QA');
+    await (view === 'all' ? admins : all).click();
+    await selected(view === 'all' ? 'admins' : 'all');
+    assert.equal(await search.inputValue(), 'Directory QA');
+    assert.equal(new URL(page.url()).searchParams.get('search'), 'Directory QA');
+    await tab.click();
+    await selected(view);
+    const clear = page.getByRole('button', { name: 'Clear search', exact: true });
+    await clear.click();
+    await page.waitForURL(unchangedUrl);
+    assert.equal(await search.inputValue(), '', `${view}: Clear search resets the applied query`);
+    // Clear also cancels any pending debounce rather than restoring the draft later.
+    await search.fill('Pending search draft');
+    await clear.click();
+    await page.waitForTimeout(400);
+    assert.equal(await search.inputValue(), '', `${view}: Clear search cancels the draft`);
+    assert.equal(await search.evaluate((el) => el === document.activeElement), true);
     assert.equal(page.url(), unchangedUrl);
   }
   assert.equal(
@@ -284,7 +301,7 @@ try {
   await targetContext.close();
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: legacy redirect, overview/settings links, same-route tab selection, refresh/history/pagination, active sidebar, appointment discovery, desktop/mobile axe; reason/confirmation/version checks, pending-close protection, last-admin denial, synthetic appointment/revocation, session invalidation, audit and non-admin denial. No real permissions changed.',
+    'PASS: legacy redirect, overview/settings links, live search, query-preserving tab selection, applied/draft clearing, refresh/history/pagination, active sidebar, appointment discovery, desktop/mobile axe; reason/confirmation/version checks, pending-close protection, last-admin denial, synthetic appointment/revocation, session invalidation, audit and non-admin denial. No real permissions changed.',
   );
   await context.close();
 } finally {
