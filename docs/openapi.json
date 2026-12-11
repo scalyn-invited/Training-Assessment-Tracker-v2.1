@@ -205,7 +205,8 @@
           }
         },
         "x-runtime": "main and setup (different response)",
-        "x-setup-runtime-description": "The separate setup process returns installed=false, user=null, csrf=\"\", and setupMode. Use /installation/context for the setup CSRF session."
+        "x-setup-runtime-description": "The separate setup process returns installed=false, user=null, csrf=\"\", and setupMode. Use /installation/context for the setup CSRF session.",
+        "description": "Main runtime includes devUserSwitchEnabled, a boolean true only for an authenticated session when the development switcher server gate is enabled. The separate setup runtime does not expose this capability."
       }
     },
     "/auth/setup": {
@@ -5747,7 +5748,14 @@
           }
         },
         "parameters": [
-          { "name": "stage", "in": "query", "description": "Recorded plan status for view=coordinator. Coordinator results include authorized coordinator names, available stages and a synthetic-data indicator.", "schema": { "type": "string" } },
+          {
+            "name": "stage",
+            "in": "query",
+            "description": "Recorded plan status for view=coordinator. Coordinator results include authorized coordinator names, available stages and a synthetic-data indicator.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "clientId",
             "in": "query",
@@ -8800,7 +8808,10 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["all", "admins"],
+              "enum": [
+                "all",
+                "admins"
+              ],
               "default": "all"
             }
           },
@@ -8900,6 +8911,305 @@
           },
           "429": {
             "description": "Shared platform request limit exceeded"
+          }
+        }
+      }
+    },
+    "/auth/dev-users": {
+      "get": {
+        "summary": "List eligible test accounts for development user switching",
+        "description": "Requires an authenticated test session, TRAINING_DEV_USER_SWITCH_ENABLED=true and an explicit development/test runtime. Blocked in production and local-production. Literal name/email search, role and client filters combine before pagination. Client roles must match within the selected active, unsuspended test client. Client options are independent of filters. Unknown or unavailable client UUIDs return zero matches. Limited to 120 requests per minute per IP.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": ""
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "global_admin",
+                "client_admin",
+                "coordinator",
+                "member"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "clientId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public account summaries and available test clients; no credentials or session tokens.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "users",
+                    "total",
+                    "page",
+                    "pageSize",
+                    "clients"
+                  ],
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "email",
+                          "globalAdmin",
+                          "memberships"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string",
+                            "format": "email"
+                          },
+                          "globalAdmin": {
+                            "type": "boolean"
+                          },
+                          "memberships": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "roles"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "roles": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "admin",
+                                      "coordinator",
+                                      "member"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "const": 20
+                    },
+                    "clients": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid signed-in session is required."
+          },
+          "404": {
+            "description": "Development user switching is disabled."
+          },
+          "422": {
+            "description": "Invalid input."
+          },
+          "429": {
+            "description": "Rate limit reached."
+          },
+          "503": {
+            "description": "Imported permissions are stale."
+          }
+        }
+      }
+    },
+    "/auth/dev-switch-user": {
+      "post": {
+        "summary": "Switch the current development session to another eligible test account",
+        "description": "Requires the same development gates as /auth/dev-users, a signed-in session, allowed Origin and current CSRF. Rechecks target identity and permissions, bypassing only target password/MFA entry. Atomically rotates session and CSRF, deletes the old session, clears client scope and audits source/target users. The new session is invalid when the feature is disabled. Limited to 30 requests per minute per IP.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "csrf",
+                  "userId"
+                ],
+                "properties": {
+                  "csrf": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Switched public user. New session token is returned only in the HttpOnly cookie; obtain CSRF through /auth/context.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "user"
+                  ],
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "email",
+                        "global_admin",
+                        "environment",
+                        "permission_version"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "global_admin": {
+                          "type": "boolean"
+                        },
+                        "environment": {
+                          "type": "string",
+                          "enum": [
+                            "test"
+                          ]
+                        },
+                        "permission_version": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Rotated tracker_session cookie; HttpOnly, SameSite=Strict, Path=/.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid signed-in session is required."
+          },
+          "403": {
+            "description": "Origin or CSRF rejected."
+          },
+          "404": {
+            "description": "Development user switching is disabled."
+          },
+          "422": {
+            "description": "Invalid input."
+          },
+          "429": {
+            "description": "Rate limit reached."
+          },
+          "503": {
+            "description": "Imported permissions are stale."
+          },
+          "409": {
+            "description": "Target is unavailable or already the current user."
           }
         }
       }
