@@ -182,7 +182,32 @@ class AuthController {
       canAdmin: result.canAdmin ?? false,
       canCoordinate: result.canCoordinate ?? false,
       authMode: result.authMode ?? null,
+      devUserSwitchEnabled: Boolean(result.user && auth.devUserSwitchEnabled()),
     };
+  }
+  @Get('dev-users') async devUsers(@Req() req: Request) {
+    await auth.limit('dev-users-ip:' + req.ip, 120);
+    const query = z
+      .object({
+        search: z.string().max(200).default(''),
+        clientId: z.uuid().optional(),
+        role: z
+          .enum(['all', 'global_admin', 'client_admin', 'coordinator', 'member'])
+          .default('all'),
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+      })
+      .parse(req.query);
+    return auth.devUsers(token(req), query.search, query.page, query.role, query.clientId);
+  }
+  @Post('dev-switch-user') async devSwitchUser(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await auth.limit('dev-switch-ip:' + req.ip, 30);
+    const data = parse(z.object({ csrf, userId: z.uuid() }), req);
+    const result = await auth.devSwitchUser(token(req), data.csrf, data.userId);
+    setCookie(res, result.token);
+    return { user: result.user };
   }
   @Post('setup') async setup(@Req() req: Request) {
     await auth.limit('setup:' + req.ip, 10);

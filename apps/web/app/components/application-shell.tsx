@@ -1,6 +1,6 @@
 'use client';
 import { learningWorkspace } from './learning-workspace';
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ThemePicker, type Brand } from './brand-header';
 import { OverviewIcon } from './overview-icon';
@@ -17,6 +17,8 @@ import styles from '../platform/overview.module.css';
 import { globalAdminsHref } from './people-directory-navigation';
 import shared from './ui/application-shell.module.css';
 import loading from './ui/loading-state.module.css';
+import { DevUserSwitcher, DevSessionChangeGuard } from './dev-user-switcher';
+import devStyles from './ui/dev-user-switcher.module.css';
 
 type Props = {
   context: Context;
@@ -59,6 +61,10 @@ export function ApplicationShell({
   themePending = false,
 }: Props) {
   const decorated = !frame || frame === 'ready';
+  const [devSwitchOpen, setDevSwitchOpen] = useState(false);
+  const devSwitchTrigger = useRef<HTMLButtonElement>(null);
+  const devBannerTrigger = useRef<HTMLButtonElement>(null);
+  const devSwitchFromMenu = useRef(false);
   const coordinatorShell =
     (pathname === '/enrolments' ||
       pathname === '/dashboard' ||
@@ -356,6 +362,20 @@ export function ApplicationShell({
             </>
           )}
         </header>
+        {decorated && context.devUserSwitchEnabled && (
+          <div className={devStyles.indicator}>
+            Development user switching enabled · {context.user?.name} ({context.user?.email}){' '}
+            <Button
+              ref={devBannerTrigger}
+              onClick={() => {
+                devSwitchFromMenu.current = false;
+                setDevSwitchOpen(true);
+              }}
+            >
+              Switch user
+            </Button>
+          </div>
+        )}
         <div data-route-slot className={loading.routeSlot}>
           {frame ? (
             children
@@ -402,6 +422,18 @@ export function ApplicationShell({
             </button>
           </div>
           <nav className={styles.settingsLinks} aria-label="Account settings">
+            {context.devUserSwitchEnabled && (
+              <Button
+                ref={devSwitchTrigger}
+                onClick={() => {
+                  devSwitchFromMenu.current = true;
+                  settings.current?.close();
+                  setDevSwitchOpen(true);
+                }}
+              >
+                Switch user
+              </Button>
+            )}
             {context.user?.global_admin && (
               <>
                 <Link href="/platform/settings">Platform appearance</Link>
@@ -418,6 +450,20 @@ export function ApplicationShell({
           {themePicker()}
         </Dialog>
       )}
+      {decorated && context.devUserSwitchEnabled && (
+        <DevUserSwitcher
+          context={context}
+          open={devSwitchOpen}
+          onClose={() => {
+            setDevSwitchOpen(false);
+            if (devSwitchFromMenu.current) {
+              settings.current?.showModal();
+              devSwitchTrigger.current?.focus();
+            } else devBannerTrigger.current?.focus();
+          }}
+        />
+      )}
+      <DevSessionChangeGuard />
     </ShellFocusFrame>
   );
 }
