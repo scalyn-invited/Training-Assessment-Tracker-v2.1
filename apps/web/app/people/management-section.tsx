@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, Guest, Pending, useContext } from '../components/auth-ui';
 import {
   Badge,
@@ -11,6 +11,7 @@ import {
   Panel,
   Select,
 } from '../components/ui/controls';
+import { Dialog } from '../components/ui/dialog';
 import { DirectoryTable } from '../components/ui/directory';
 import { EnrolmentForm } from '../components/enrolment-form';
 import { AppealRouting } from '../components/appeal-routing';
@@ -283,6 +284,14 @@ function Sensitive({
     [message, success] = useState('');
   const row = data?.allocations.find((r) => r.id === id),
     grants = data?.allocations.filter((r) => r.sensitive);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (mode) dialog.current?.showModal();
+  }, [mode]);
+  function dismiss() {
+    dialog.current?.close();
+    open(null);
+  }
   function start(action: 'grant' | 'review', value = '') {
     open(action);
     select(value);
@@ -295,7 +304,7 @@ function Sensitive({
         <img alt="" src="/images/client-people/lock.svg" /> A different Client Admin must grant
         access to an allocated coordinator. Granting access does not give approval authority.
       </p>
-      <Feedback error={error || failure} success={message} />
+      <Feedback error={error} success={message} />
       {error ? (
         <Button onClick={refresh}>Retry access</Button>
       ) : !data ? (
@@ -340,10 +349,20 @@ function Sensitive({
         </Panel>
       )}
       {mode && data && (
-        <Panel className={styles.editor}>
-          <h2>{mode === 'grant' ? 'Grant sensitive access' : 'Review access'}</h2>
+        <Dialog
+          dialogRef={dialog}
+          className={styles.editor}
+          titleId="sensitive-editor-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!busy) dismiss();
+          }}
+        >
+          <h2 id="sensitive-editor-title">
+            {mode === 'grant' ? 'Grant sensitive access' : 'Review access'}
+          </h2>
+          <Feedback error={failure} />
           <form
-            key={mode + id}
             onSubmit={async (e) => {
               e.preventDefault();
               if (!row || !data.canGrantSensitive || busy) return;
@@ -361,7 +380,7 @@ function Sensitive({
                 success(
                   mode === 'grant' ? 'Sensitive access granted.' : 'Sensitive access revoked.',
                 );
-                open(null);
+                dismiss();
                 refresh();
               } catch (e) {
                 fail((e as Error).message);
@@ -422,11 +441,11 @@ function Sensitive({
                 </Button>
               </>
             )}
-            <Button type="button" disabled={busy} onClick={() => open(null)}>
+            <Button type="button" disabled={busy} onClick={dismiss}>
               Close
             </Button>
           </form>
-        </Panel>
+        </Dialog>
       )}
     </>
   );

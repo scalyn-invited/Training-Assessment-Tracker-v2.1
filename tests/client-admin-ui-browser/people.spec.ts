@@ -98,8 +98,12 @@ test('client People preserves directory scope, paging, recovery and client theme
   await page.screenshot({ path: test.info().outputPath('sensitive-access.png'), fullPage: true });
   await page.getByRole('button', { name: 'Review access' }).click();
   await expect(page.getByRole('button', { name: 'Revoke sensitive access' })).toBeVisible();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Review access' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Review access' })).toBeFocused();
   await page.getByRole('button', { name: 'Grant sensitive access' }).click();
+  await expect(page.getByRole('dialog', { name: 'Grant sensitive access' })).toBeVisible();
+  await expect(page.getByLabel('Coordinator and member')).toBeFocused();
   await page.getByLabel('Coordinator and member').selectOption('eligible');
   await page.getByLabel('Reason', { exact: true }).fill('Fixture access review');
   await page.getByRole('checkbox').check();

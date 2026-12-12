@@ -18,3 +18,5 @@ At `/people/sensitive-access` the granted list shows effective grants on current
 - Browser screenshots use local fixture identities and the active theme. The supplied Figma frames show an explicit Client Admin in dark mode. The shared shell, actual grants and account permissions determine what appears in production.
 
 Human technical review, UX review and owner acceptance remain deferred.
+
+Grant and Review open a labelled native modal dialog. The browser regression checks initial focus, Escape dismissal, focus restoration and the grant submission.
