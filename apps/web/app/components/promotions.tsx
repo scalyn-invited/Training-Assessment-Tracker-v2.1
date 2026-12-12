@@ -1,4 +1,5 @@
 ﻿'use client';
+import peopleStyles from '../people/people.module.css';
 import { Textarea, Button, Panel, Feedback } from './ui/controls';
 import styles from './ui/form-layout.module.css';
 import { DirectoryTable } from './ui/directory';
@@ -154,7 +155,15 @@ const labels: Record<string, string> = {
   duplicate_review: 'Duplicate review required',
   linked: 'Linked',
 };
-export function PromotionLedger({ client, csrf }: { client: string; csrf: string }) {
+export function PromotionLedger({
+  client,
+  csrf,
+  programmes = false,
+}: {
+  client: string;
+  csrf: string;
+  programmes?: boolean;
+}) {
   const [data, setData] = useState<Data | null>(null),
     [page, setPage] = useState(1),
     [loading, setLoading] = useState(true),
@@ -245,6 +254,20 @@ export function PromotionLedger({ client, csrf }: { client: string; csrf: string
       setBusy(false);
     }
   }
+  if (programmes && data?.total === 0 && !error && !success)
+    return (
+      <Panel className={styles.panel} aria-label="Promotion ledger">
+        <h2>Promotion ledger</h2>
+        <div className={peopleStyles.placeholder}>
+          <img alt="" src="/images/client-people/clock.svg" />
+          <strong>No promotions</strong>
+          <p>
+            No primary-platform service is configured. Prepared requests stay local and are excluded
+            from external retrieval.
+          </p>
+        </div>
+      </Panel>
+    );
   return (
     <Panel className={styles.panel} aria-label="Promotion ledger">
       <h2>Promotion ledger</h2>
@@ -257,7 +280,8 @@ export function PromotionLedger({ client, csrf }: { client: string; csrf: string
         {loading ? 'Refreshing promotions…' : 'Refresh promotions'}
       </Button>
       {!data && loading && <p role="status">Loading promotion requests…</p>}
-      {data && (
+      {programmes && data?.total === 0 && <p>No promotions</p>}
+      {data && (!programmes || data.total > 0) && (
         <>
           <p className="directory-count" role="status">
             {data.total} promotion requests

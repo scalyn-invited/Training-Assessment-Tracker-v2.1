@@ -12,6 +12,7 @@ export type AllocationData = {
     kind: string;
     member_name: string;
     coordinator_name: string;
+    coordinator_membership_id: string;
     sensitive: boolean;
   }[];
   canGrantSensitive: boolean;

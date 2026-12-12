@@ -125,6 +125,7 @@ export function ApplicationShell({
                 item.href === '/dashboard#learning-plans'
                   ? pathname === '/enrolments' || pathname.startsWith('/enrolments/')
                   : pathname === item.href ||
+                    (item.href === '/people' && pathname.startsWith('/people/')) ||
                     (item.href === '/dashboard/learners' &&
                       pathname.startsWith('/dashboard/learners/'))
               )
