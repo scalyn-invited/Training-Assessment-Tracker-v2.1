@@ -20,3 +20,5 @@ At `/people/sensitive-access` the granted list shows effective grants on current
 Human technical review, UX review and owner acceptance remain deferred.
 
 Grant and Review open a labelled native modal dialog. The browser regression checks initial focus, Escape dismissal, focus restoration and the grant submission.
+
+The grant dialog lists active client coordinators first. The member selector filters current allocations by coordinator membership ID and existing grant. The browser regression covers a coordinator with no pending grants and submission for an allocated member.

@@ -279,11 +279,15 @@ function Sensitive({
   );
   const [mode, open] = useState<'grant' | 'review' | null>(null),
     [id, select] = useState(''),
+    [coordinator, chooseCoordinator] = useState(''),
     [busy, pending] = useState(false),
     [failure, fail] = useState(''),
     [message, success] = useState('');
   const row = data?.allocations.find((r) => r.id === id),
     grants = data?.allocations.filter((r) => r.sensitive);
+  const available =
+    data?.allocations.filter((a) => a.coordinator_membership_id === coordinator && !a.sensitive) ??
+    [];
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (mode) dialog.current?.showModal();
@@ -295,6 +299,7 @@ function Sensitive({
   function start(action: 'grant' | 'review', value = '') {
     open(action);
     select(value);
+    chooseCoordinator('');
     fail('');
     success('');
   }
@@ -390,43 +395,71 @@ function Sensitive({
             }}
           >
             {mode === 'grant' ? (
-              <label>
-                Coordinator and member
-                <Select
-                  value={id}
-                  required
-                  disabled={busy}
-                  onChange={(e) => select(e.target.value)}
-                >
-                  <option value="">Choose an allocation</option>
-                  {data.allocations
-                    .filter((r) => !r.sensitive)
-                    .map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.coordinator_name} → {r.member_name} ({r.kind})
+              <>
+                <label>
+                  Coordinator
+                  <Select
+                    required
+                    value={coordinator}
+                    disabled={busy}
+                    onChange={(e) => {
+                      chooseCoordinator(e.target.value);
+                      select('');
+                      fail('');
+                    }}
+                  >
+                    <option value="">Choose a coordinator</option>
+                    {data.candidates
+                      .filter((person) => person.coordinator)
+                      .map((person) => (
+                        <option key={person.id} value={person.id}>
+                          {person.name} — {person.email}
+                        </option>
+                      ))}
+                  </Select>
+                </label>
+                <label>
+                  Member
+                  <Select
+                    required
+                    value={id}
+                    disabled={!coordinator || !available.length || busy}
+                    onChange={(e) => {
+                      select(e.target.value);
+                      fail('');
+                    }}
+                  >
+                    <option value="">
+                      {coordinator ? 'Choose an allocated member' : 'Choose a coordinator first'}
+                    </option>
+                    {available.map((allocation) => (
+                      <option key={allocation.id} value={allocation.id}>
+                        {allocation.member_name} ({allocation.kind})
                       </option>
                     ))}
-                </Select>
-              </label>
+                  </Select>
+                </label>
+                <p>
+                  {coordinator && !available.length
+                    ? 'This coordinator has no allocated members awaiting sensitive access.'
+                    : 'Choose an allocated member who still needs sensitive access.'}{' '}
+                  <Link href="/administration#sensitive-access">Manage allocations</Link>
+                </p>
+              </>
             ) : (
               <p>
                 {row?.coordinator_name} → {row?.member_name} · {row?.kind}
-              </p>
-            )}
-            {mode === 'grant' && !data.allocations.some((r) => !r.sensitive) && (
-              <p>
-                No allocations are awaiting a grant.{' '}
-                <Link href="/administration#sensitive-access">Manage allocations</Link>
               </p>
             )}
             {data.canGrantSensitive && row && (
               <>
                 <label>
                   Reason
-                  <Input name="reason" required minLength={8} maxLength={2000} />
+                  <Input key={id} name="reason" required minLength={8} maxLength={2000} />
                 </label>
                 <label>
-                  <input type="checkbox" required /> I have checked the coordinator and member.
+                  <input key={id} type="checkbox" required /> I have checked the coordinator and
+                  member.
                 </label>
                 <Button
                   variant={mode === 'grant' ? 'primary' : 'danger'}

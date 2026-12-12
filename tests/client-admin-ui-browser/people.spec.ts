@@ -80,6 +80,7 @@ test('client People preserves directory scope, paging, recovery and client theme
       kind: 'primary',
       member_name: 'Fixture member',
       coordinator_name: 'Fixture coordinator',
+      coordinator_membership_id: 'c1',
       sensitive: true,
     },
     {
@@ -87,11 +88,23 @@ test('client People preserves directory scope, paging, recovery and client theme
       kind: 'backup',
       member_name: 'Second member',
       coordinator_name: 'Fixture coordinator',
+      coordinator_membership_id: 'c1',
       sensitive: false,
     },
   ];
   await page.route('**/api/clients/administration?*', (route) =>
-    route.fulfill({ json: { allocations, canGrantSensitive: true } }),
+    route.fulfill({
+      json: {
+        allocations,
+        candidates: ['c1', 'c2'].map((id) => ({
+          id,
+          name: id,
+          email: id + '@example.invalid',
+          coordinator: true,
+        })),
+        canGrantSensitive: true,
+      },
+    }),
   );
   await sections.getByRole('link', { name: /Sensitive access/ }).click();
   await expect(page.getByRole('heading', { name: 'Granted access' })).toBeVisible();
@@ -103,8 +116,14 @@ test('client People preserves directory scope, paging, recovery and client theme
   await expect(page.getByRole('button', { name: 'Review access' })).toBeFocused();
   await page.getByRole('button', { name: 'Grant sensitive access' }).click();
   await expect(page.getByRole('dialog', { name: 'Grant sensitive access' })).toBeVisible();
-  await expect(page.getByLabel('Coordinator and member')).toBeFocused();
-  await page.getByLabel('Coordinator and member').selectOption('eligible');
+  const coordinator = page.getByRole('combobox', { name: 'Coordinator', exact: true });
+  const allocatedMember = page.getByRole('combobox', { name: 'Member', exact: true });
+  await expect(coordinator).toBeFocused();
+  await expect(allocatedMember).toBeDisabled();
+  await coordinator.selectOption('c2');
+  await expect(page.getByText(/This coordinator has no allocated members awaiting/)).toBeVisible();
+  await coordinator.selectOption('c1');
+  await allocatedMember.selectOption('eligible');
   await page.getByLabel('Reason', { exact: true }).fill('Fixture access review');
   await page.getByRole('checkbox').check();
   let grantBody: Record<string, unknown> = {};
