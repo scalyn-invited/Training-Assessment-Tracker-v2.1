@@ -1,0 +1,100 @@
+.dialog {
+  width: min(1040px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+  font-size: var(--ui-text-body, 14px);
+}
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.accounts {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.accounts th,
+.accounts td {
+  padding: 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ui-border);
+}
+.accounts th:first-child {
+  width: 28%;
+}
+.accounts th:nth-child(2) {
+  width: 17%;
+}
+.accounts th:last-child {
+  width: 190px;
+}
+.accounts td span {
+  display: block;
+  margin-top: 4px;
+}
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 190px) minmax(170px, 230px);
+  gap: 16px;
+}
+.filters > div {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.dialog select {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
+@media (max-width: 700px) {
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .accounts,
+  .accounts tbody,
+  .accounts tr,
+  .accounts td {
+    display: block;
+    width: 100%;
+  }
+  .accounts thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .accounts tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .accounts td {
+    border: 0;
+    padding: 6px 0;
+  }
+  .accounts td::before {
+    content: attr(data-label);
+    display: block;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+}
+.dialog.dialog button {
+  min-height: 44px;
+}
+.dialog input {
+  width: 100%;
+  font-size: 16px;
+}
+.indicator {
+  padding: 8px 16px;
+  font-size: var(--ui-text-body, 14px);
+  overflow-wrap: anywhere;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border-bottom: 1px solid var(--ui-border);
+}

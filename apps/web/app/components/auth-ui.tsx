@@ -13,6 +13,7 @@ type User = {
   environment?: string;
 };
 type Context = {
+  devUserSwitchEnabled?: boolean;
   csrf: string;
   user: User | null;
   installed: boolean;
@@ -26,6 +27,49 @@ type ApiError = Error & { code?: string };
 // A document-local epoch fences both direct deliveries and broadcasts. It is not a session cache.
 let contextEpoch = 0;
 let mutationPending = false;
+let foreignIdentityChange = false;
+export function devSessionChanged() {
+  return foreignIdentityChange;
+}
+const switchChannel =
+  typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('tracker-dev-user-switch')
+    : null;
+function blockChangedSession() {
+  if (foreignIdentityChange) return;
+  foreignIdentityChange = true;
+  invalidateContext();
+  window.dispatchEvent(new Event('trackerdevsessionchanged'));
+}
+if (switchChannel) switchChannel.onmessage = blockChangedSession;
+const switchStorageKey = 'tracker-dev-user-switch';
+let switchStamp: string | null = null;
+if (typeof window !== 'undefined') {
+  try {
+    switchStamp = localStorage.getItem(switchStorageKey);
+  } catch {
+    /* BroadcastChannel remains available. */
+  }
+  window.addEventListener('storage', (event) => {
+    if (event.key === switchStorageKey) blockChangedSession();
+  });
+  window.addEventListener('focus', () => {
+    try {
+      if (localStorage.getItem(switchStorageKey) !== switchStamp) blockChangedSession();
+    } catch {
+      /* No persistent storage. */
+    }
+  });
+}
+function notifyDevSwitch() {
+  switchChannel?.postMessage('changed');
+  try {
+    switchStamp = crypto.randomUUID();
+    localStorage.setItem(switchStorageKey, switchStamp);
+  } catch {
+    /* BroadcastChannel provides the same notification without storage. */
+  }
+}
 export function contextGeneration() {
   return contextEpoch;
 }
@@ -41,14 +85,33 @@ function invalidateContext() {
   window.dispatchEvent(new Event('trackercontextinvalidated'));
 }
 export async function api<T>(route: string, data?: Record<string, unknown>): Promise<T> {
+  try {
+    if (localStorage.getItem(switchStorageKey) !== switchStamp) blockChangedSession();
+  } catch {
+    /* No persistent storage. */
+  }
+  if (foreignIdentityChange)
+    throw new Error('The user changed in another tab. Reload this tab before continuing.');
   const identityMutation = Boolean(
     data &&
-    ['login', 'mock-login', 'logout', '/clients/select', '/accounts/redeem'].includes(route),
+    [
+      'login',
+      'mock-login',
+      'logout',
+      'dev-switch-user',
+      '/clients/select',
+      '/accounts/redeem',
+    ].includes(route),
   );
   if (identityMutation) invalidateContext();
+  if (route === 'dev-switch-user' && data) notifyDevSwitch();
   const mutationEpoch = contextEpoch;
   try {
-    return await request<T>(route, data);
+    const result = await request<T>(route, data);
+    if (route === 'dev-switch-user' && data) notifyDevSwitch();
+    if (foreignIdentityChange)
+      throw new Error('The user changed in another tab. Reload this tab before continuing.');
+    return result;
   } catch (error) {
     if (identityMutation && mutationEpoch === contextEpoch)
       window.dispatchEvent(

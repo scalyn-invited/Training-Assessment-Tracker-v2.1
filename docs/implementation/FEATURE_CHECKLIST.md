@@ -1,5 +1,21 @@
 # V2.1 migration checklist
 
+## Development switcher inactive-team review fix - 12 December 2026
+
+PR #24 P2: filter and displayed roles now exclude team assignments unless the referenced team is active, kind team, and matches organisation/environment. Regression reproduced the inactive-team false positives, then passed alongside client-wide-role preservation and team reactivation. Focused authentication/switcher/mock/API-contract suites: 25 tests passed; server/web types and diff checks passed. Evidence: `DEV_USER_SWITCHER_QA.md`. No live data or migration changes.
+
+## Development switcher client filter - 11 December 2026
+
+Added Client alongside Role and search with All clients default, available test-client options and same-client role matching before pagination. Active membership/client safeguards, page reset, combined empty states and Reset filters retained. 23 domain/authentication tests, expanded isolated browser assertions, responsive axe/44px/overflow checks, visual inspection, server/web types, formatting and diff checks passed. Evidence: `DEV_USER_SWITCHER_QA.md`. No owner app restart, migration, commit or push.
+
+## Development switcher table and role filter - 11 December 2026
+
+Account results now use a semantic table with responsive labelled rows, plus Global Admin / Client Admin / Coordinator / Learner filtering. Role and search combine before pagination with active membership/client and effective-role checks. 22 domain/authentication tests, expanded isolated browser assertions, desktop/mobile visual inspection, responsive axe/44px checks, server/web types, formatting and diff checks passed. Evidence: `DEV_USER_SWITCHER_QA.md`. No owner app restart, data changes, new migration, commit or push.
+
+## Development-only user switching - 11 December 2026
+
+User-authorized opt-in switcher added on `feat/user-switcher-dev`: any signed-in eligible test account can switch through Personal settings or the development banner without target credentials. Server gates reject production/local-production; sessions rotate, client scope clears, eligibility and permissions remain authoritative, source/target are audited and disabling the flag invalidates switched sessions. Cross-tab blocking and unsaved-work protection are included. Migration 0042 was applied only to disposable fixtures. Authentication/domain regression: 21 tests passed; expanded isolated browser assertions, responsive axe/44px controls, typechecks, formatting and isolated Next build passed. Final guard-mount race hardening has typecheck coverage; detailed evidence and verification limits: `DEV_USER_SWITCHER_QA.md`. No owner database migration, `.env` enabling, push, deployment or human acceptance claimed.
+
 ## Global Admin search regression alignment - 11 December 2026
 
 Updated five existing browser suites for Search/Clear search and current empty-state copy. Retained-account failure testing changes the query before submission; People clears its retained query explicitly when restoring the full directory. Focused People, retained-account and mock retained-account assertions passed on disposable fixtures; type, formatting and diff checks passed. Foundation and account/MFA full journeys were not rerun. Evidence: GLOBAL_ADMIN_SEARCH_QA.md. Application code and live data are unchanged by this follow-up.

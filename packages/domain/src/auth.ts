@@ -31,6 +31,7 @@ function eligible(user: StoredUser | undefined | null) {
   );
 }
 type Session = {
+  dev_user_switch?: boolean;
   organisation_id: string | null;
   token_hash: string;
   user_id: string | null;
@@ -80,6 +81,7 @@ export class Auth {
     return { token, csrf, user };
   }
   private async sessionEligible(sql: Sql, session: Session, user: StoredUser) {
+    if (session.dev_user_switch && !this.devUserSwitchEnabled()) return false;
     if (user.permission_version !== session.permission_version) return false;
     if (session.authentication_mode === 'mock') {
       const valid =
@@ -120,6 +122,165 @@ export class Auth {
       )
     );
   }
+  devUserSwitchEnabled() {
+    return (
+      process.env.TRAINING_DEV_USER_SWITCH_ENABLED === 'true' &&
+      ['development', 'test'].includes(process.env.NODE_ENV ?? '') &&
+      process.env.TRAINING_LOCAL_PRODUCTION !== 'true' &&
+      process.env.TRAINING_ENVIRONMENT !== 'production' &&
+      ((process.env.TRAINING_AUTH_MODE ?? 'local_password') === 'local_password' ||
+        new MockIdentity(this.key).enabled())
+    );
+  }
+
+  private assertDevUserSwitch() {
+    requireCondition(
+      this.devUserSwitchEnabled(),
+      404,
+      'not_found',
+      'User switching is unavailable.',
+    );
+  }
+
+  private async devTarget(sql: Sql, user: StoredUser) {
+    if (user.environment !== 'test' || !(await new Access().active(sql, user.id, 'test')))
+      return null;
+    const mock = (process.env.TRAINING_AUTH_MODE ?? 'local_password') === 'mock';
+    if (mock ? !user.is_synthetic : !eligible(user)) return null;
+    const identity = (
+      await sql.query<{ id: string }>(
+        mock
+          ? 'SELECT id FROM identities WHERE user_id=$1 AND active AND issuer=$2 ORDER BY id LIMIT 1'
+          : "SELECT id FROM identities WHERE user_id=$1 AND active AND issuer='urn:training:local' AND subject=$1::text",
+        mock
+          ? [user.id, process.env.MOCK_IDENTITY_ISSUER ?? 'https://identity.example.invalid/mock']
+          : [user.id],
+      )
+    ).rows[0];
+    if (!identity) return null;
+    return { identityId: mock ? identity.id : null };
+  }
+
+  async devUsers(
+    token: string,
+    search = '',
+    page = 1,
+    role: 'all' | 'global_admin' | 'client_admin' | 'coordinator' | 'member' = 'all',
+    clientId: string | null = null,
+  ) {
+    this.assertDevUserSwitch();
+    return this.db.transaction(async (sql) => {
+      await this.verified(sql, token);
+      const clients = (
+        await sql.query<{ id: string; name: string }>(
+          `SELECT o.id,o.name FROM organisations o JOIN platform_client_states s ON s.organisation_id=o.id
+         WHERE o.active AND s.environment='test' AND NOT s.suspended ORDER BY lower(o.name),o.id`,
+        )
+      ).rows;
+      const candidates = (
+        await sql.query<StoredUser>(
+          `SELECT u.* FROM users u WHERE u.environment='test' AND u.active
+           AND (strpos(lower(u.name),lower($1))>0 OR strpos(lower(u.email),lower($1))>0)
+           AND ($3::uuid IS NULL OR EXISTS (
+             SELECT 1 FROM client_memberships cm JOIN organisations o ON o.id=cm.organisation_id
+             JOIN platform_client_states s ON s.organisation_id=o.id AND s.environment=cm.environment
+             WHERE cm.user_id=u.id AND cm.organisation_id=$3::uuid AND cm.environment='test'
+             AND cm.status='active' AND cm.joined_at<=now() AND cm.ended_at IS NULL AND o.active AND NOT s.suspended
+           ))
+           AND ($2='all' OR EXISTS (
+             SELECT 1 FROM role_assignments r WHERE r.user_id=u.id AND r.environment='test'
+             AND r.role=CASE WHEN $2 IN ('global_admin','client_admin') THEN 'admin' ELSE $2 END
+             AND r.starts_at<=now() AND (r.ends_at IS NULL OR r.ends_at>now())
+             AND (r.scope_type<>'team' OR EXISTS (
+               SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.organisation_id=r.organisation_id
+               AND g.environment=r.environment AND g.active AND g.kind='team'
+             ))
+             AND (($2='global_admin' AND r.scope_type='platform') OR
+               ($2<>'global_admin' AND r.scope_type IN ('client','team') AND EXISTS (
+                 SELECT 1 FROM client_memberships cm JOIN organisations o ON o.id=cm.organisation_id
+                 JOIN platform_client_states s ON s.organisation_id=o.id AND s.environment=cm.environment
+                 WHERE cm.id=r.client_membership_id AND cm.user_id=u.id AND cm.environment='test'
+                 AND ($3::uuid IS NULL OR cm.organisation_id=$3::uuid)
+                 AND cm.status='active' AND cm.joined_at<=now() AND cm.ended_at IS NULL
+                 AND o.active AND NOT s.suspended
+               )))
+           )) ORDER BY lower(u.name),u.id`,
+          [search.trim(), role, clientId],
+        )
+      ).rows;
+      const eligibleUsers: StoredUser[] = [];
+      for (const user of candidates) if (await this.devTarget(sql, user)) eligibleUsers.push(user);
+      const users = [];
+      for (const user of eligibleUsers.slice((page - 1) * 20, page * 20)) {
+        const memberships = (
+          await sql.query<{ name: string; roles: string[] }>(
+            `SELECT o.name, ARRAY(SELECT DISTINCT r.role FROM role_assignments r
+            WHERE r.user_id=cm.user_id AND r.client_membership_id=cm.id AND r.environment='test'
+            AND r.starts_at<=now() AND (r.ends_at IS NULL OR r.ends_at>now())
+            AND (r.scope_type<>'team' OR EXISTS (
+              SELECT 1 FROM groups g WHERE g.id=r.group_id AND g.organisation_id=r.organisation_id
+              AND g.environment=r.environment AND g.active AND g.kind='team'
+            )) ORDER BY r.role) AS roles
+           FROM client_memberships cm JOIN organisations o ON o.id=cm.organisation_id
+           JOIN platform_client_states s ON s.organisation_id=o.id AND s.environment=cm.environment
+           WHERE cm.user_id=$1 AND cm.environment='test' AND cm.status='active'
+           AND cm.joined_at<=now() AND cm.ended_at IS NULL AND o.active AND NOT s.suspended ORDER BY o.name,cm.id`,
+            [user.id],
+          )
+        ).rows;
+        users.push({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          globalAdmin: await globalAdmin(sql, user.id, 'test'),
+          memberships,
+        });
+      }
+      return { users, total: eligibleUsers.length, page, pageSize: 20, clients };
+    });
+  }
+
+  async devSwitchUser(token: string, csrf: string, userId: string) {
+    this.assertDevUserSwitch();
+    return this.db.transaction(async (sql) => {
+      const { user: actor } = await this.verified(sql, token, csrf);
+      const target = (
+        await sql.query<StoredUser>('SELECT * FROM users WHERE id=$1 FOR UPDATE', [userId])
+      ).rows[0];
+      const eligibleTarget = target && (await this.devTarget(sql, target));
+      requireCondition(
+        eligibleTarget,
+        409,
+        'switch_target_unavailable',
+        'This test account is no longer available. Refresh the account list.',
+      );
+      requireCondition(
+        target.id !== actor!.id,
+        409,
+        'switch_current_user',
+        'You are already using this account.',
+      );
+      const safe: AuthUser = {
+        id: target.id,
+        name: target.name,
+        email: target.email,
+        environment: target.environment,
+        permission_version: target.permission_version,
+        global_admin: await globalAdmin(sql, target.id, 'test'),
+      };
+      const result = await this.newSession(sql, safe, eligibleTarget.identityId);
+      await sql.query('UPDATE sessions SET dev_user_switch=true WHERE token_hash=$1', [
+        digest(result.token),
+      ]);
+      await sql.query('DELETE FROM sessions WHERE token_hash=$1', [digest(token)]);
+      await sql.query(
+        "INSERT INTO account_audit(id,user_id,target_user_id,action) VALUES($1,$2,$3,'dev.user_switch')",
+        [randomUUID(), actor!.id, target.id],
+      );
+      return result;
+    });
+  }
+
   async signInOptions(): Promise<{
     mode: 'local_password' | 'mock' | 'unavailable';
     identities: { id: string; name: string }[];

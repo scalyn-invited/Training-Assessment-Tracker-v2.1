@@ -1,5 +1,11 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Development user switcher — 11 December 2026
+
+The filter bar also includes Client, defaulting to All clients. Options are active, unsuspended test clients and remain independent of the current search/results. Selecting a client matches active memberships; combined client-role filters must match the role in that same client. Client selection resets pagination and Reset filters clears search, role and client together. Preserve an unavailable selected client as an explicit option with empty results rather than silently broadening the filter.
+
+An explicitly enabled development-only banner identifies the active name/email and offers Switch user; Personal settings includes the same action. The shared dialog pairs name/email search with a Role filter (All roles, Global Admin, Client Admin, Coordinator, Learner). A semantic table shows User, Platform role, Client roles and Action. At 700px and below, rows stack with visible cell labels; all information stays available. Search and role filtering combine server-side before pagination, resetting to page one when either changes. Use existing Inter typography, semantic surface/text/border tokens, shared buttons, 44px targets and a 1040px maximum dialog with viewport margins. Preserve keyboard focus, search/load/error/empty/pagination states and existing unsaved-work guards. Other tabs show a blocking session-change dialog with an explicit reload action. Production never exposes these controls.
+
 ## Global Admin directory search — 10 December 2026
 
 Clients, People & access and the retained Client account access directory use the user-approved 300 ms live-search debounce. Search/Enter applies immediately; Clear search clears only the query, retains other filters and returns focus to the search input. Reset pagination only when the applied query changes. Preserve applied searches, filters, tabs and pages in the URL, cancel pending typing on history navigation, and ignore superseded responses. The retained account directory uses separate `account_search` and `account_page` parameters so it can coexist with Clients filters. Show accessible result counts for both People tabs, keep loading/error feedback distinct from empty results, and retain the existing controls, responsive styling and access-management safeguards.
