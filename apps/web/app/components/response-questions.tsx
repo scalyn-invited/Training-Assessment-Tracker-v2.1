@@ -28,6 +28,7 @@ export function ResponseQuestions({
   sections,
   answers,
   onChange,
+  expired = [],
   errors = {},
   prefix = 'response',
 }: {
@@ -36,6 +37,7 @@ export function ResponseQuestions({
   sections?: Section[] | null;
   answers: Answers;
   onChange?: (id: string, value: unknown) => void;
+  expired?: string[];
   errors?: Record<string, string>;
   prefix?: string;
 }) {
@@ -47,6 +49,7 @@ export function ResponseQuestions({
         return (
           <section key={q.id} className={`${layout.panel} ${styles.panel}`}>
             <h3 id={title}>{questionReference(q.id, allQuestions, sections)}</h3>
+            {expired.includes(q.id) && <p>Timed out · Unanswered</p>}
             {q.prompt_html ? (
               <div
                 className={'assessment-prompt ' + richText.content}

@@ -14,10 +14,25 @@ import {
   requiredMatrixErrors,
   type AssessmentDraft,
 } from './assessment-content.js';
+function timedSteps(definition: Definition) {
+  const question = (id: string) => ({
+    kind: 'question',
+    id,
+    seconds: definition.questions.find((q) => q.id === id)?.duration_seconds ?? 60,
+  });
+  return (
+    definition.sections?.flatMap((s) => [
+      { kind: 'intro', id: s.id, seconds: s.introduction_seconds ?? 60 },
+      ...s.question_ids.map(question),
+    ]) ?? definition.questions.map((q) => question(q.id))
+  );
+}
+type Timing = { index: number; deadline: number; expired: string[]; submissionKey: string };
 export type ResponseDraft = {
   responses: Record<string, unknown>;
   context: string | null;
   files: string[];
+  timing?: Timing;
   progress?: { current: string; furthest: string };
   _save_receipt?: { token: string; hash: string };
 };
@@ -162,6 +177,7 @@ export class AssessmentResponses {
           contentHash: t.content_hash,
           questions: snapshot.questions,
           sections: snapshot.sections,
+          expired: snapshot.timing?.expired,
           responses: snapshot.responses,
           context: snapshot.context,
           files: snapshot.files,
@@ -172,6 +188,7 @@ export class AssessmentResponses {
         id: a.id,
         enrolmentId: e.id,
         title: definition.title,
+        serverNow: Date.now(),
         memberName: (
           await sql.query<{ name: string }>(
             'SELECT name FROM users WHERE id=$1 AND environment=$2',
@@ -191,6 +208,7 @@ export class AssessmentResponses {
         definition: { questions: definition.questions, sections: definition.sections },
         draft: own
           ? {
+              timing: saved.timing,
               responses: saved.responses,
               context: saved.context,
               files: saved.files,
@@ -218,6 +236,129 @@ export class AssessmentResponses {
     }
     return ids;
   }
+  async timed(
+    token: string,
+    csrf: string,
+    client: string,
+    id: string,
+    expected: number,
+    input: unknown,
+  ) {
+    const command = z
+      .object({
+        action: z.enum(['start', 'next', 'expire']),
+        answer: z.unknown().optional(),
+        context: inputSchema.shape.context,
+        files: inputSchema.shape.files,
+      })
+      .parse(input);
+    return this.locked(token, csrf, client, id, async (sql, actor, a, e) => {
+      requireCondition(
+        actor.id === e.member_id,
+        403,
+        'member_required',
+        'Only the assigned learner can continue.',
+      );
+      requireCondition(
+        !(await openAppeal(sql, id)),
+        409,
+        'appeal_open',
+        'Resolve the open appeal first.',
+      );
+      const draft = this.draft(a),
+        definition = await this.definition(sql, a),
+        steps = timedSteps(definition);
+      const now = Date.now();
+      requireCondition(
+        ['assigned', 'draft'].includes(a.status),
+        409,
+        'closed',
+        'This attempt is closed.',
+      );
+      if (draft.timing && expected < a.version)
+        return { version: a.version, timing: draft.timing, now };
+      requireCondition(expected === a.version, 409, 'stale_response', 'Reload the assessment.');
+      if (command.action === 'start') {
+        requireCondition(
+          a.status === 'assigned' && !a.draft && steps.length,
+          409,
+          'already_started',
+          'This assessment has already started.',
+        );
+        draft.context = command.context ?? null;
+        draft.files = await this.validateFiles(sql, actor, a, command.files ?? []);
+        draft.timing = {
+          index: 0,
+          deadline: now + steps[0].seconds * 1000,
+          expired: [],
+          submissionKey: randomUUID(),
+        };
+      } else {
+        const t = draft.timing;
+        requireCondition(
+          t && steps[t.index],
+          409,
+          'invalid_step',
+          'Reload the current assessment step.',
+        );
+        const step = steps[t.index],
+          expired = now >= t.deadline;
+        requireCondition(
+          command.action !== 'expire' || expired,
+          409,
+          'early_timeout',
+          'The timer is still running.',
+        );
+        if (step.kind === 'question') {
+          const q = definition.questions.find((q) => q.id === step.id)!;
+          if (expired) t.expired.push(q.id);
+          else if (q.type === 'self_assessment') {
+            const answer = matrixResponse(q, command.answer ?? {});
+            const errors = requiredMatrixErrors([q], { [q.id]: answer });
+            if (Object.keys(errors).length)
+              throw new DomainError(
+                422,
+                'required_matrix',
+                'Complete the required ratings before continuing.',
+                errors,
+              );
+            draft.responses[q.id] = answer;
+          } else {
+            const answer = command.answer;
+            requireCondition(
+              typeof answer === 'string' && answer.trim() && [...answer].length <= 10000,
+              422,
+              'answer_required',
+              'Enter an answer before continuing.',
+            );
+            requireCondition(
+              q.type !== 'multiple_choice' || q.choices.some((c) => c.id === answer),
+              422,
+              'invalid_choice',
+              'Choose an available answer.',
+            );
+            draft.responses[q.id] = answer;
+          }
+        }
+        // Keep elapsed time across background tabs and interrupted connections.
+        let boundary = expired ? t.deadline : now;
+        t.index++;
+        while (steps[t.index]) {
+          const next = steps[t.index];
+          boundary += next.seconds * 1000;
+          if (boundary > now) break;
+          if (next.kind === 'question') t.expired.push(next.id);
+          t.index++;
+        }
+        t.deadline = steps[t.index] ? boundary : 0;
+      }
+      await sql.query(
+        "UPDATE assessment_assignments SET draft=$1,version=version+1,status='draft',updated_at=now() WHERE id=$2",
+        [encrypt(JSON.stringify(draft), this.key), id],
+      );
+      return { version: expected + 1, timing: draft.timing, now };
+    });
+  }
   async save(
     token: string,
     csrf: string,
@@ -225,6 +366,7 @@ export class AssessmentResponses {
     id: string,
     expected: number,
     input: unknown,
+    enforceTimedStart = false,
   ) {
     const data = inputSchema.parse(input);
     requireCondition(
@@ -250,6 +392,18 @@ export class AssessmentResponses {
       const definition = await this.definition(sql, a),
         old = this.draft(a),
         hash = digest(JSON.stringify([expected, data]));
+      requireCondition(
+        !(enforceTimedStart && a.status === 'assigned' && !a.draft),
+        409,
+        'start_required',
+        'Start the timed assessment first.',
+      );
+      requireCondition(
+        !old.timing || a.status === 'rejected',
+        409,
+        'timed_attempt',
+        'Continue the timed assessment.',
+      );
       if (data.save_token && old._save_receipt?.token === data.save_token) {
         requireCondition(
           a.version === expected + 1 &&
@@ -429,7 +583,14 @@ export class AssessmentResponses {
       );
       const data = this.draft(a),
         definition = await this.definition(sql, a);
-      if (definition.sections !== null)
+      if (data.timing) {
+        requireCondition(
+          data.timing.index === timedSteps(definition).length && key === data.timing.submissionKey,
+          409,
+          'unfinished',
+          'Complete every assessment step first.',
+        );
+      } else if (definition.sections !== null)
         requireCondition(
           data.progress?.current === definition.sections.at(-1)?.id,
           422,
@@ -437,7 +598,10 @@ export class AssessmentResponses {
           'Continue to the final section before submitting.',
         );
       data.files = await this.validateFiles(sql, actor, a, data.files);
-      const errors = requiredMatrixErrors(definition.questions, data.responses);
+      const errors = requiredMatrixErrors(
+        definition.questions.filter((q) => !data.timing?.expired.includes(q.id)),
+        data.responses,
+      );
       if (Object.keys(errors).length)
         throw new DomainError(
           422,
@@ -448,7 +612,8 @@ export class AssessmentResponses {
       const selfOnly = definition.questions.every((q) => q.type === 'self_assessment'),
         choices = definition.questions.some((q) => q.type === 'multiple_choice');
       requireCondition(
-        selfOnly ||
+        data.timing?.expired.length ||
+          selfOnly ||
           choices ||
           Object.values(data.responses).some((v) => typeof v === 'string' && v.trim()) ||
           data.files.length,

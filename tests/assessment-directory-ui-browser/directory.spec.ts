@@ -292,19 +292,22 @@ test('shared assessment directory preserves author permissions and independent a
   expect((await page.request.get('/api/assessments/definitions?clientId=' + client)).status()).toBe(
     403,
   );
-  await post('/assessments/responses/' + assignment.id, {
+  const start = await post('/assessments/responses/' + assignment.id, {
     clientId: client,
-    action: 'save',
+    action: 'start',
     expected_version: 1,
-    responses: { written: 'Submitted evidence for independent directory review.' },
-    files: [],
-    save_token: crypto.randomUUID(),
+  });
+  const end = await post('/assessments/responses/' + assignment.id, {
+    clientId: client,
+    action: 'next',
+    expected_version: start.version,
+    answer: 'Submitted evidence for independent directory review.',
   });
   const submitted = await post('/assessments/responses/' + assignment.id, {
     clientId: client,
     action: 'submit',
-    expected_version: 2,
-    idempotency_key: crypto.randomUUID(),
+    expected_version: end.version,
+    idempotency_key: end.timing.submissionKey,
   });
   await login('demo.1.2@example.invalid');
   const approved = await post('/assessments/reviews/' + assignment.id, {

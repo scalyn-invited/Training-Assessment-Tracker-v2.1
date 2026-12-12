@@ -128,6 +128,13 @@ it.skipIf(!url)('rechecks revoked authority after real client/platform lock wait
   const assigned=await Promise.all([0,1].map(()=>assignments.create(reviewer.token,reviewer.csrf,client,definition,'member',enrolment)));
   expect(assigned[0].id).toBe(assigned[1].id);const assignment=assigned[0].id;
   const member=await login(member3.email);await tenancy.select(member.token,member.csrf,client);
+  const timedRecord=await enrolments.create(owner.token,owner.csrf,client,{memberId:member3.membership_id,coordinatorId:reviewer2.membership_id,groupId:null,title:'Timed concurrency',reason});
+  const timedAssignment=await assignments.create(reviewer.token,reviewer.csrf,client,definition,'member',timedRecord.id);
+  const advance=(version:number,action:string)=>responses.timed(member.token,member.csrf,client,timedAssignment.id,version,{action});
+  const starts=await Promise.all([advance(1,'start'),advance(1,'start')]);
+  expect(starts[0].timing).toEqual(starts[1].timing);
+  const nexts=await Promise.all([advance(2,'next'),advance(2,'next')]);
+  expect(nexts.map(n=>n.timing?.index)).toEqual([1,1]);
   const matrix={section_id:firstSection,navigate_to:lastSection,save_token:randomUUID(),responses:{matrix:{[area]:{rating_id:rating,note:'Observed safe practice'}}}};
   const saves=await Promise.all([0,1].map(()=>responses.save(member.token,member.csrf,client,assignment,1,matrix)));
   expect(saves[0]).toEqual(saves[1]);expect(saves[0].version).toBe(2);expect(saves[0].progress?.current).toBe(lastSection);

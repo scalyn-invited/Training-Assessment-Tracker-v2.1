@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Timed learner assessments — 12 December 2026
+
+Start opens a viewport-filling assessment and requests browser fullscreen. Each section introduces its title and instructions. Each question shows a countdown and a single Next action. On desktop, a read-only question grid shows progress. On mobile, the question count and countdown sit above the prompt. Move focus to the heading on each transition. The results link on the completion screen opens the submitted attempt’s review status or approved result.
+
 ## Development user switcher — 11 December 2026
 
 The filter bar also includes Client, defaulting to All clients. Options are active, unsuspended test clients and remain independent of the current search/results. Selecting a client matches active memberships; combined client-role filters must match the role in that same client. Client selection resets pagination and Reset filters clears search, role and client together. Preserve an unavailable selected client as an explicit option with empty results rather than silently broadening the filter.

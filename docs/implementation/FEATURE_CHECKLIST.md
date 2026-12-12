@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Fullscreen timed learner assessments — 12 December 2026
+
+Fresh starts use revision-specific question and section timers with 60-second defaults. Existing in-progress drafts retain section editing. Isolated response and review browser QA exercised desktop/mobile layouts, required matrix validation, refresh, section and question expiry, lost submission acknowledgement, completion, pending results and approved results. The coordinator browser suite persisted a 90-second question and 45-second introduction through save and reload. The directory browser suite verified unsectioned timed submission and review. Four focused domain suites passed 26 tests. PostgreSQL verified concurrent starts and advances. Human UX and owner acceptance remain deferred.
+
 ## People programme and sensitive access review fixes - 14 December 2026
 
 Added identity details for sensitive grants and protected unsaved team and enrolment forms. Server and web types, 26 domain tests and the isolated Client Admin People browser scenario passed. See PEOPLE_PROGRAMMES_SENSITIVE_ACCESS_QA.md. Human review and owner acceptance remain deferred.

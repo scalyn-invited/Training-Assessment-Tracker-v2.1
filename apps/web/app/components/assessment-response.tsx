@@ -6,19 +6,22 @@ import styles from './ui/assessment-response.module.css';
 import { useEffect, useRef, useState } from 'react';
 import { api, useContext, Guest } from './auth-ui';
 import { ResponseQuestions, type Question, type Section, type Answers } from './response-questions';
+import { TimedAssessment, type Timing } from './timed-assessment';
 import { ResponseEvidence } from './response-evidence';
-import { AssessmentReview } from './assessment-review';
+import { AssessmentReview, ApprovedResult, type ReviewData } from './assessment-review';
 import { useRouter } from 'next/navigation';
 import { registerWorkGuard } from './work-guard';
 type Draft = {
   responses: Answers;
   context: string | null;
   files: string[];
+  timing?: Timing;
   progress?: { current: string; furthest: string };
 };
 type Attempt = Draft & {
   id: string;
   number: number;
+  expired?: string[];
   createdAt: string;
   questions: Question[];
   sections: Section[] | null;
@@ -27,6 +30,7 @@ type Data = {
   id: string;
   enrolmentId: string;
   title: string;
+  serverNow: number;
   memberName: string;
   revision: number;
   version: number;
@@ -61,7 +65,7 @@ async function request(id: string, body: Record<string, unknown>): Promise<Saved
     });
   return data;
 }
-export function AssessmentResponse({ id }: { id: string }) {
+export function AssessmentResponse({ id, result }: { id: string; result?: string }) {
   const { context, error, load } = useContext(),
     [data, setData] = useState<Data | null>(null),
     [failure, setFailure] = useState(''),
@@ -125,81 +129,112 @@ export function AssessmentResponse({ id }: { id: string }) {
                     </p>
                   </>
                 )}
-                {data.member &&
-                !data.appealOpen &&
-                ['assigned', 'draft', 'rejected'].includes(data.status) ? (
-                  <Editor
-                    key={data.id + ':' + data.version}
-                    data={data}
-                    client={client}
-                    csrf={context.csrf}
-                    complete={() => setReload((n) => n + 1)}
-                  />
+                {result && data.member ? (
+                  <AttemptResult data={data} receipt={result} client={client} />
                 ) : (
-                  <p className={styles.notice}>
-                    {data.attempts.length
-                      ? 'Read-only snapshot of the submitted work.'
-                      : 'No response has been submitted yet.'}
-                  </p>
+                  <>
+                    {data.member &&
+                    !data.appealOpen &&
+                    ['assigned', 'draft', 'rejected'].includes(data.status) ? (
+                      data.status === 'assigned' ||
+                      (data.status === 'draft' && data.draft?.timing) ? (
+                        <TimedAssessment
+                          id={id}
+                          title={data.title}
+                          client={client}
+                          csrf={context.csrf}
+                          enrolment={data.enrolmentId}
+                          version={data.version}
+                          serverNow={data.serverNow}
+                          initial={data.draft?.timing}
+                          definition={data.definition}
+                        />
+                      ) : (
+                        <Editor
+                          key={data.id + ':' + data.version}
+                          data={data}
+                          client={client}
+                          csrf={context.csrf}
+                          complete={() => setReload((n) => n + 1)}
+                        />
+                      )
+                    ) : (
+                      <p className={styles.notice}>
+                        {data.attempts.length
+                          ? 'Read-only snapshot of the submitted work.'
+                          : 'No response has been submitted yet.'}
+                      </p>
+                    )}
+                    <AssessmentReview
+                      history={
+                        data.attempts.length ? (
+                          <section className={layout.page}>
+                            <h2>Submission history</h2>
+                            {data.attempts.map((attempt, index) => (
+                              <details
+                                key={attempt.id}
+                                className={`${layout.panel} ${styles.panel}`}
+                                open={!reviewingSubmission || index === 0}
+                              >
+                                <summary>
+                                  Attempt {attempt.number} -{' '}
+                                  {new Date(attempt.createdAt).toLocaleString()}
+                                </summary>
+                                <p>Submission receipt: {attempt.id}</p>
+                                {data.member && attempt.expired && (
+                                  <a
+                                    href={
+                                      '/assessments/assignments/' + id + '?result=' + attempt.id
+                                    }
+                                  >
+                                    View assessment result
+                                  </a>
+                                )}
+                                {reviewingSubmission && <h3>Submitted answers</h3>}
+                                <ResponseQuestions
+                                  questions={attempt.questions}
+                                  sections={attempt.sections}
+                                  answers={attempt.responses}
+                                  expired={attempt.expired}
+                                  prefix={attempt.id}
+                                />
+                                <h3>Additional context</h3>
+                                <p style={{ whiteSpace: 'pre-wrap' }}>
+                                  {attempt.context || 'No additional context.'}
+                                </p>
+                                {reviewingSubmission && <h3>Attached evidence</h3>}
+                                {reviewingSubmission && !attempt.files.length && (
+                                  <p>No files attached.</p>
+                                )}
+                                {attempt.files.length > 0 && (
+                                  <ul>
+                                    {attempt.files.map((file, index) => (
+                                      <li key={file}>
+                                        <a href={'/api/files/' + file}>
+                                          Supporting evidence {index + 1}
+                                        </a>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </details>
+                            ))}
+                          </section>
+                        ) : null
+                      }
+                      id={id}
+                      client={client}
+                      csrf={context.csrf}
+                      status={data.status}
+                      onStatus={(status) =>
+                        setData((current) =>
+                          current && current.status !== status ? { ...current, status } : current,
+                        )
+                      }
+                      complete={() => setReload((n) => n + 1)}
+                    />
+                  </>
                 )}
-                <AssessmentReview
-                  history={
-                    data.attempts.length ? (
-                      <section className={layout.page}>
-                        <h2>Submission history</h2>
-                        {data.attempts.map((attempt, index) => (
-                          <details
-                            key={attempt.id}
-                            className={`${layout.panel} ${styles.panel}`}
-                            open={!reviewingSubmission || index === 0}
-                          >
-                            <summary>
-                              Attempt {attempt.number} -{' '}
-                              {new Date(attempt.createdAt).toLocaleString()}
-                            </summary>
-                            <p>Submission receipt: {attempt.id}</p>
-                            {reviewingSubmission && <h3>Submitted answers</h3>}
-                            <ResponseQuestions
-                              questions={attempt.questions}
-                              sections={attempt.sections}
-                              answers={attempt.responses}
-                              prefix={attempt.id}
-                            />
-                            <h3>Additional context</h3>
-                            <p style={{ whiteSpace: 'pre-wrap' }}>
-                              {attempt.context || 'No additional context.'}
-                            </p>
-                            {reviewingSubmission && <h3>Attached evidence</h3>}
-                            {reviewingSubmission && !attempt.files.length && (
-                              <p>No files attached.</p>
-                            )}
-                            {attempt.files.length > 0 && (
-                              <ul>
-                                {attempt.files.map((file, index) => (
-                                  <li key={file}>
-                                    <a href={'/api/files/' + file}>
-                                      Supporting evidence {index + 1}
-                                    </a>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </details>
-                        ))}
-                      </section>
-                    ) : null
-                  }
-                  id={id}
-                  client={client}
-                  csrf={context.csrf}
-                  status={data.status}
-                  onStatus={(status) =>
-                    setData((current) =>
-                      current && current.status !== status ? { ...current, status } : current,
-                    )
-                  }
-                  complete={() => setReload((n) => n + 1)}
-                />
               </>
             )}
           </>
@@ -509,6 +544,46 @@ function Editor({
   );
 }
 
+function AttemptResult({ data, receipt, client }: { data: Data; receipt: string; client: string }) {
+  const attempt = data.attempts.find((a) => a.id === receipt);
+  const [review, setReview] = useState<ReviewData>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api<ReviewData>('/assessments/reviews/' + data.id + '?clientId=' + client)
+      .then((r) => {
+        if (active) setReview(r);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [data.id, client]);
+  if (!attempt) return <p>Attempt unavailable.</p>;
+  return (
+    <section>
+      <h2>Assessment result · Attempt {attempt.number}</h2>
+      {error ? (
+        <p role="alert">
+          {error} <a href="">Retry</a>
+        </p>
+      ) : !review ? (
+        <p role="status">Loading result…</p>
+      ) : review.approved?.attempt_id === receipt ? (
+        <ApprovedResult approved={review.approved} />
+      ) : (
+        <p>
+          {review.attemptId === receipt
+            ? 'Review status: ' + review.status.replaceAll('_', ' ')
+            : 'No published result is available for this attempt.'}
+        </p>
+      )}
+      <a href={'/assessments/assignments/' + data.id}>View submission history</a>
+    </section>
+  );
+}
 function Pending({ error, retry }: { error?: string; retry: () => void }) {
   return (
     <>

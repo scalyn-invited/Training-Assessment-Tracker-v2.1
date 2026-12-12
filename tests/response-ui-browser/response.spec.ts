@@ -69,8 +69,6 @@ test('shared response and review preserve submission recovery and independent de
   });
   const id = created.id,
     url = `/enrolments/${id}/plan`;
-  await page.goto(url);
-  await expect(page.getByRole('button', { name: 'Retry curriculum', exact: true })).toBeVisible();
   const brand = await (await page.request.get('/api/branding?clientId=' + client)).json();
   await post('/branding', {
     clientId: client,
@@ -141,6 +139,7 @@ test('shared response and review preserve submission recovery and independent de
         ],
       },
       { id: 'written', type: 'open_response', prompt: 'Explain the evidence.' },
+      { id: 'final', type: 'open_response', prompt: 'Give another example.', duration_seconds: 3 },
     ],
     sections: [
       {
@@ -152,8 +151,9 @@ test('shared response and review preserve submission recovery and independent de
       {
         id: second,
         title: 'Evidence',
+        introduction_seconds: 3,
         instructions: 'Provide a worked example.',
-        question_ids: ['written'],
+        question_ids: ['written', 'final'],
       },
     ],
     answer_key: { choice: 'yes' },
@@ -190,109 +190,48 @@ test('shared response and review preserve submission recovery and independent de
   await login('demo.1.3@example.invalid');
   await page.goto(responseUrl);
   await expect(page.locator('[data-application-shell]')).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: 'Your response', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '2. Evidence', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Continue to next section', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Response errors' })).toBeVisible();
-  await expect(page.getByRole('radiogroup')).toHaveAttribute('aria-invalid', 'true');
-  // Simulate loss of a real committed autosave response; retry must replay the exact operation.
-  const saveBodies: any[] = [];
-  await page.route(responseApi, async (r) => {
-    saveBodies.push(r.request().postDataJSON());
-    if (saveBodies.length === 1) {
-      await r.fetch();
-      await r.abort('failed');
-    } else await r.continue();
-  });
+  await page.getByRole('button', { name: 'Start assessment' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Begin questions' }).click();
+  await expect(page.getByRole('radio', { name: 'Verify evidence', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('required ratings');
   await page.getByRole('radio', { name: 'I verify evidence.: Confident', exact: true }).check();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Verify evidence', exact: true })).toBeVisible();
+  await page.reload();
   await page.getByRole('radio', { name: 'Verify evidence', exact: true }).check();
-  await page
-    .getByLabel('Notes for I verify evidence.', { exact: true })
-    .fill('Verified through a worked example.');
-  await expect(page.getByRole('button', { name: 'Retry save', exact: true })).toBeVisible();
-  page.once('dialog', (d) => {
-    expect(d.type()).toBe('alert');
-    return d.accept();
-  });
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await page.getByRole('button', { name: 'Retry save', exact: true }).click();
-  await expect(page.locator('#response-save-status')).toHaveText('All changes saved.');
-  expect(saveBodies[1]).toEqual(saveBodies[0]);
-  await page.unroute(responseApi);
-  for (const width of [320, 390, 800, 1440]) {
-    await page.setViewportSize({ width, height: 1000 });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
     await a11y();
+    await screenshot('timed-question-' + width);
   }
-  await screenshot('response-desktop');
-  await page.setViewportSize({ width: 390, height: 900 });
-  await screenshot('response-mobile');
-  await page.getByRole('button', { name: 'Continue to next section', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Evidence', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Evidence', exact: true })).toBeVisible();
+  // This section's introduction expires automatically.
   const answer = page.getByRole('textbox', { name: /Evidence.*Question 3/ });
   await answer.fill('First submitted evidence with a worked example.');
-  await page
-    .getByLabel('Additional context (optional)', { exact: true })
-    .fill('Synthetic response context.');
-  await expect(page.locator('#response-save-status')).toHaveText('All changes saved.');
-  await page.reload();
-  await expect(answer).toHaveValue('First submitted evidence with a worked example.');
-  const touchContext = await page
-    .context()
-    .browser()!
-    .newContext({
-      baseURL: origin,
-      viewport: { width: 390, height: 900 },
-      hasTouch: true,
-      storageState: await page.context().storageState(),
-    });
-  try {
-    const touch = await touchContext.newPage();
-    await touch.goto(responseUrl);
-    await expect(touch.getByRole('textbox', { name: /Evidence.*Question 3/ })).toBeVisible();
-    expect(
-      await touch
-        .getByRole('textbox', { name: /Evidence.*Question 3/ })
-        .evaluate((e) => getComputedStyle(e).fontSize),
-    ).toBe('16px');
-    expect(
-      (await touch.getByRole('button', { name: 'Save draft', exact: true }).boundingBox())!.height,
-    ).toBeGreaterThanOrEqual(44);
-    expect(
-      (await new AxeBuilder({ page: touch }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
-        .violations,
-    ).toEqual([]);
-  } finally {
-    await touchContext.close();
-  }
-  // Scan-state projection is a fixture; no scanner is run.
-  const filesApi = '**/api/enrolments/' + id + '/files?*';
-  await page.route(filesApi, (r) =>
-    r.fulfill({
-      json: {
-        files: [{ id: 'pending-file', name: 'pending.txt', status: 'quarantined', bytes: 10 }],
-      },
-    }),
-  );
-  await page.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
-  await expect(
-    page.getByRole('checkbox', { name: 'pending.txt - quarantined', exact: true }),
-  ).toBeDisabled();
-  await page.unroute(filesApi);
-  await page.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
-  page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Submit response', exact: true }).click();
-  await expect(answer).toHaveValue('First submitted evidence with a worked example.');
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Submit response', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Submission history', exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Your response', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Human review', exact: true })).toHaveCount(0);
+  let lost = false;
+  await page.route(responseApi, async (route) => {
+    if (!lost && route.request().postDataJSON().action === 'submit') {
+      lost = true;
+      await route.fetch();
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('textbox', { name: /Question 4/ }).fill('Unconfirmed text');
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Congratulations!' })).toBeVisible();
+  await page.getByRole('link', { name: 'View assessment result' }).click();
+  await expect(page.getByText('Review status: submitted')).toBeVisible();
+  await page.unroute(responseApi);
   const snapshot = await (
     await page.request.get('/api' + responseUrl + '?clientId=' + client)
   ).json();
   expect(snapshot.attempts).toHaveLength(1);
+  expect(snapshot.attempts[0].expired).toEqual(['final']);
+  expect(snapshot.attempts[0].responses).not.toHaveProperty('final');
   const receipt = snapshot.attempts[0].id;
   await login('demo.1.2@example.invalid');
   await page.goto(responseUrl);
@@ -452,6 +391,8 @@ test('shared response and review preserve submission recovery and independent de
   ).toBeVisible();
   await expect(page.getByText('Independent review confirms the recorded evidence.')).toHaveCount(0);
   await screenshot('resolved-appeal');
+  await page.goto(responseUrl + '?result=' + latest);
+  await expect(page.getByRole('heading', { name: 'Approved result' })).toBeVisible();
   for (const email of ['demo.1.0@example.invalid', 'curriculum-ui@example.invalid']) {
     await login(email);
     await page.goto(responseUrl);

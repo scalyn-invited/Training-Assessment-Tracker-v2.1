@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, it, expect } from 'vitest';
+import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { testDatabase } from './helpers.js';
 import { Auth } from '../packages/domain/src/auth.js';
@@ -371,4 +371,74 @@ it('preserves unsectioned multiple-choice responses and allows an unanswered cho
   const view = await responses.read(member.token, client, a.id);
   expect(view.definition.sections).toBeNull();
   expect(view.attempts[0].responses.choice).toBe('');
+});
+
+it('accounts for elapsed steps when a learner reopens after the whole assessment expired', async () => {
+  const { id } = await assigned();
+  const start = await responses.timed(member.token, member.csrf, client, id, 1, {
+    action: 'start',
+  });
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start.now + 360000);
+  try {
+    const end = await responses.timed(member.token, member.csrf, client, id, 2, {
+      action: 'next',
+      answer: 'safe',
+    });
+    expect(end.timing).toMatchObject({
+      index: 6,
+      deadline: 0,
+      expired: ['matrix', 'choice', 'written'],
+    });
+    await responses.submit(
+      member.token,
+      member.csrf,
+      client,
+      id,
+      end.version,
+      end.timing!.submissionKey,
+    );
+    expect((await responses.read(member.token, client, id)).attempts[0].responses).toEqual({});
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it('persists timed deadlines and locks unanswered questions at expiry', async () => {
+  const a = await assigned();
+  const step = (version: number, action: string, answer?: unknown) =>
+    responses.timed(member.token, member.csrf, client, a.id, version, { action, answer });
+  const start = await step(1, 'start');
+  expect(start.timing!.deadline - start.now).toBe(60000);
+  expect((await responses.read(member.token, client, a.id)).draft?.timing).toEqual(start.timing);
+  await expect(step(2, 'expire')).rejects.toMatchObject({ code: 'early_timeout' });
+  const matrix = await step(2, 'next');
+  await expect(step(3, 'next', {})).rejects.toMatchObject({ code: 'required_matrix' });
+  const clock = vi.spyOn(Date, 'now');
+  try {
+    clock.mockReturnValue(matrix.timing!.deadline);
+    const expired = await step(3, 'next', { [area]: { rating_id: rating } });
+    expect(expired.timing?.expired).toEqual(['matrix']);
+    expect((await step(3, 'expire')).version).toBe(expired.version);
+    await step(4, 'next');
+    const next = await step(5, 'next', 'safe');
+    clock.mockReturnValue(next.timing!.deadline);
+    const written = await step(6, 'expire');
+    clock.mockReturnValue(written.timing!.deadline);
+    const end = await step(7, 'expire');
+    const submit = () =>
+      responses.submit(
+        member.token,
+        member.csrf,
+        client,
+        a.id,
+        end.version,
+        end.timing!.submissionKey,
+      );
+    expect((await submit()).receipt).toBe((await submit()).receipt);
+    const view = await responses.read(member.token, client, a.id);
+    expect(view.attempts[0].expired).toEqual(['matrix', 'written']);
+    expect(view.attempts[0].responses).toEqual({ choice: 'safe' });
+  } finally {
+    clock.mockRestore();
+  }
 });

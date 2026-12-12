@@ -38,7 +38,7 @@ const appealOutcomes = {
   rejected: 'Resubmission allowed',
   upheld: 'Previous decision upheld',
 } as const;
-type ReviewData = {
+export type ReviewData = {
   resolvedAppeal?: { outcome: keyof typeof appealOutcomes; explanation: string } | null;
   returned?: {
     attemptId: string;
@@ -408,7 +408,7 @@ export function AssessmentReview({
     </section>
   );
 }
-function ApprovedResult({ approved }: { approved: NonNullable<ReviewData['approved']> }) {
+export function ApprovedResult({ approved }: { approved: NonNullable<ReviewData['approved']> }) {
   const result = approved.result;
   return (
     <section className={`${layout.panel} ${styles.panel}`}>

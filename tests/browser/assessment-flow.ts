@@ -15,9 +15,9 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await expect(page).toHaveURL(/\/clients$/);
 
   await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
-  await expect(
-    page.getByRole('complementary').locator('button strong'),
-  ).toHaveText('Demo Client 1');
+  await expect(page.getByRole('complementary').locator('button strong')).toHaveText(
+    'Demo Client 1',
+  );
 
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect
@@ -219,6 +219,23 @@ export async function assessmentBuilderFlow(browser: Browser) {
   );
   expect(fileList.files[0]).not.toHaveProperty('storage_key');
 
+  // These cases exercise compatibility with assignments already in progress before timed delivery.
+  async function existingDraft(id: string) {
+    const db = new Database('postgresql://postgres:postgres@127.0.0.1:55432/postgres');
+    try {
+      const result = await db.pool.query(
+        "UPDATE assessment_assignments SET status='draft' WHERE id=$1 AND enrolment_id=$2 AND environment='test' AND status='assigned'",
+        [id, evidenceRecord.id],
+      );
+      expect(result.rowCount).toBe(1);
+    } finally {
+      await db.close();
+    }
+  }
+  const assignmentLink = await memberPage
+    .getByRole('link', { name: 'Open assessment', exact: true })
+    .getAttribute('href');
+  await existingDraft(assignmentLink!.split('/').at(-1)!);
   await memberPage.getByRole('link', { name: 'Open assessment', exact: true }).click();
   await expect(
     memberPage.getByRole('heading', { name: 'Your response', exact: true }),
@@ -451,6 +468,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
     target: evidenceRecord.id,
     confirmed: true,
   });
+  await existingDraft(assigned.id);
   await memberPage.goto('http://127.0.0.1:3110/assessments/assignments/' + assigned.id);
   await expect(
     memberPage.getByRole('button', { name: '3. Practice 3', exact: true }),
@@ -567,6 +585,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
       await fixtureDb.close();
     }
   }
+  await existingDraft(writtenAssignment.id);
   await fixtureScan('clean');
   await memberPost({
     action: 'save',

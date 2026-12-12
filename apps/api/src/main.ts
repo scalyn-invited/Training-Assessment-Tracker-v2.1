@@ -871,12 +871,29 @@ class AssessmentController {
         csrf,
         clientId: uuid,
         expected_version: z.number().int().min(1),
-        action: z.enum(['save', 'submit']),
+        action: z.enum(['save', 'submit', 'start', 'next', 'expire']),
       }),
       req,
     );
+    if (['start', 'next', 'expire'].includes(d.action))
+      return responses.timed(
+        token(req),
+        d.csrf,
+        d.clientId,
+        uuid.parse(id),
+        d.expected_version,
+        req.body,
+      );
     return d.action === 'save'
-      ? responses.save(token(req), d.csrf, d.clientId, uuid.parse(id), d.expected_version, req.body)
+      ? responses.save(
+          token(req),
+          d.csrf,
+          d.clientId,
+          uuid.parse(id),
+          d.expected_version,
+          req.body,
+          true,
+        )
       : responses.submit(
           token(req),
           d.csrf,

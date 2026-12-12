@@ -141,6 +141,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page
     .getByLabel('Learner instructions (optional)', { exact: true })
     .fill('Review the evidence before answering.');
+  await expect(page.getByLabel('Time allowed (seconds)', { exact: true })).toHaveValue('60');
+  await page.getByLabel('Time allowed (seconds)', { exact: true }).fill('90');
+  await page.getByLabel('Introduction duration (seconds)', { exact: true }).fill('45');
   await page.getByLabel('Question type', { exact: true }).selectOption('multiple_choice');
   await page.getByTestId('prompt-editor').fill('Choose the supported practice.');
   await page.getByLabel('Choice 1', { exact: true }).fill('Verify the evidence');
@@ -249,6 +252,8 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await expect(page.locator('#learner-preview')).toContainText(
     'Content only: save, submission, permissions and file scanning are not simulated.',
   );
+  await expect(page.locator('#learner-preview')).toContainText('Introduction: 45 seconds');
+  await expect(page.locator('#learner-preview')).toContainText('Time allowed: 90 seconds');
   await expect(page.locator('#learner-preview').getByRole('radiogroup')).toHaveCount(1);
   expect(
     await page

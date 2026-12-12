@@ -61,6 +61,11 @@ function field(parent, label, value, change, id, type = 'text') {
     parent.append(el('label', label, { for: id }), input);
     return input;
 }
+function durationField(host, label, object, key) {
+    const input = field(host, label, object[key] ?? 60, value => object[key] = Number(value), key, 'number');
+    input.min = '1';
+    input.step = '1';
+}
 function move(items, index, delta) {
     const target = index + delta;
     if (target < 0 || target >= items.length) return;
@@ -106,7 +111,7 @@ function renderSections() {
     const host = $('assessment-section-manager'); host.replaceChildren();
     const heading = el('div', null, { class: 'builder-card-heading' }); heading.append(el('h3', 'Sections')); host.append(heading);
     if (state.sections === null) {
-        host.append(el('p', 'This assessment uses the original single-page learner flow.'), button('Organise into sections', () => {
+        host.append(el('p', 'This assessment starts with the first question.'), button('Organise into sections', () => {
             state.sections = [{ id: uuid(), title: '', instructions: '', question_ids: state.questions.map(q => q.id) }];
             changed(); selectAssessmentSection(state.sections[0].id);
         })); return;
@@ -122,6 +127,7 @@ function renderSections() {
             current.title = value;
             nav.children[state.sections.indexOf(current)].textContent = `${state.sections.indexOf(current) + 1}. ${value || 'Untitled section'} · ${current.question_ids.length} questions`;
         }, 'section-title'); title.maxLength = 180;
+        durationField(host, 'Introduction duration (seconds)', current, 'introduction_seconds');
         field(host, 'Learner instructions (optional)', current.instructions, value => current.instructions = value, 'section-instructions', 'textarea').maxLength = 4000;
         const actions = el('div', null, { class: 'builder-actions' });
         for (const [label, delta] of [['Move section up', -1], ['Move section down', 1]]) {
@@ -233,6 +239,7 @@ function renderQuestion() {
     renderScoring(q);
     if (!q) { card.append(el('p', 'No questions yet. Add a question to get started.')); return; }
     const index = state.questions.indexOf(q);
+    durationField(card, 'Time allowed (seconds)', q, 'duration_seconds');
     const order = activeSection()?.question_ids || state.questions;
     const localIndex = activeSection() ? order.indexOf(q.id) : index;
     card.append(el('h3', `Question ${index + 1}`));
@@ -441,9 +448,11 @@ $('add-criterion').addEventListener('click', () => { const c = { id: uuid(), cat
 $('equal-weights').addEventListener('click', () => { const n = state.criteria.length, base = Math.floor(1000000 / n), extra = 1000000 % n; state.criteria.forEach((c, i) => c.weight = (base + (i < extra ? 1 : 0)) / 1000000); changed(); renderRubric(state.criteria[0]?.id); });
 function readiness() {
     const errors = {};
+    const validDuration = value => value === undefined || (Number.isInteger(value) && value > 0 && value <= 2147483647);
     if (state.sections !== null) {
         if (!state.sections.length) errors.sections = 'Add at least one section.';
         state.sections.forEach((s, i) => {
+            if (!validDuration(s.introduction_seconds)) errors[`sections.${i}.introduction_seconds`] = `Section ${i + 1}: enter a positive whole number of seconds.`;
             if (!s.title?.trim()) errors[`sections.${i}.title`] = `Section ${i + 1}: add a title.`;
             if (!s.question_ids.length) errors[`sections.${i}.question_ids`] = `Section ${i + 1}: add at least one question.`;
         });
@@ -452,6 +461,7 @@ function readiness() {
     if (state.threshold !== null && (!Number.isFinite(state.threshold) || state.threshold < 0 || state.threshold > 100)) errors.threshold = 'Use a threshold from 0 to 100.';
     if (!state.questions.length) errors.questions = 'Add at least one question.';
     state.questions.forEach((q, i) => {
+        if (!validDuration(q.duration_seconds)) errors[`questions.${i}.duration_seconds`] = `Question ${i + 1}: enter a positive whole number of seconds.`;
         if (!q.prompt.trim()) errors[`questions.${i}.prompt`] = `Question ${i + 1}: add a prompt.`;
         if (q.type === 'self_assessment') Object.assign(errors, matrixReadiness(q, i));
         if (q.type === 'multiple_choice') {
@@ -527,6 +537,8 @@ function renderReview() {
         const article = el('article', null, { class: 'builder-preview-question' }); article.append(el('h4', questionReference(q.id, state.questions, state.sections)));
         const prompt = el('div', null, { class: 'assessment-prompt' });
         // Editor schema restricts this HTML; the server independently sanitises persisted markup.
+        if (group) preview.append(el('p', `Introduction: ${group.introduction_seconds ?? 60} seconds`));
+        article.append(el('p', `Time allowed: ${q.duration_seconds ?? 60} seconds`));
         renderPromptPreview(prompt, q.prompt_html ?? `<p>${escapeText(q.prompt)}</p>`); article.append(prompt);
         if (q.type === 'self_assessment') {
             article.append(matrixPreview(q, el));

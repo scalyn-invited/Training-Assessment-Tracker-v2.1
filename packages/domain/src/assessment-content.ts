@@ -35,6 +35,7 @@ const question = z
       .default('open_response'),
     // Rich editors serialize block/cell separators differently. Bound the raw
     // companion field, then apply the prompt limit to canonical HTML text below.
+    duration_seconds: z.number().int().positive().max(2147483647).optional(),
     prompt: text(50000),
     prompt_html: text(50000).optional(),
     choices: z
@@ -54,6 +55,7 @@ const section = z
   .object({
     id: z.string().uuid(),
     title: text(180),
+    introduction_seconds: z.number().int().positive().max(2147483647).optional(),
     instructions: text(4000),
     question_ids: z.array(z.string().min(1).max(60)).max(30),
   })
