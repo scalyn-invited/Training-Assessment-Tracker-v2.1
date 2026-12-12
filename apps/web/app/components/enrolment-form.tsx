@@ -13,7 +13,15 @@ type Draft = {
   title: string;
   reason: string;
 };
-export function EnrolmentForm({ client, csrf }: { client: string; csrf: string }) {
+export function EnrolmentForm({
+  client,
+  csrf,
+  onCreated,
+}: {
+  client: string;
+  csrf: string;
+  onCreated?: () => void;
+}) {
   const [choices, setChoices] = useState<Choices | null>(null),
     [error, setError] = useState(''),
     [success, setSuccess] = useState(''),
@@ -66,6 +74,7 @@ export function EnrolmentForm({ client, csrf }: { client: string; csrf: string }
       );
       setDraft(null);
       form.current?.reset();
+      onCreated?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -74,11 +83,13 @@ export function EnrolmentForm({ client, csrf }: { client: string; csrf: string }
   }
   return (
     <Panel className={styles.panel} aria-labelledby="enrolment-heading">
-      <h2 id="enrolment-heading">Create a training record</h2>
-      <p>
-        Select the member, their primary coordinator and team. Sensitive assessment access is
-        granted separately.
-      </p>
+      <h2 id="enrolment-heading">{onCreated ? 'Create enrolment' : 'Create a training record'}</h2>
+      {!onCreated && (
+        <p>
+          Select the member, their primary coordinator and team. Sensitive assessment access is
+          granted separately.
+        </p>
+      )}
       <Feedback error={error} success={success} />
       {!choices ? (
         error ? (
@@ -93,7 +104,7 @@ export function EnrolmentForm({ client, csrf }: { client: string; csrf: string }
       ) : (
         <>
           <form ref={form} onSubmit={prepare} hidden={Boolean(draft)}>
-            <label htmlFor="enrolment-member">Training member</label>
+            <label htmlFor="enrolment-member">{onCreated ? 'Member' : 'Training member'}</label>
             <Select id="enrolment-member" name="memberId" required defaultValue="">
               <option value="" disabled>
                 Choose a member
@@ -104,7 +115,9 @@ export function EnrolmentForm({ client, csrf }: { client: string; csrf: string }
                 </option>
               ))}
             </Select>
-            <label htmlFor="enrolment-coordinator">Primary coordinator</label>
+            <label htmlFor="enrolment-coordinator">
+              {onCreated ? 'Accountable coordinator' : 'Primary coordinator'}
+            </label>
             <Select id="enrolment-coordinator" name="coordinatorId" required defaultValue="">
               <option value="" disabled>
                 Choose a coordinator
@@ -127,12 +140,36 @@ export function EnrolmentForm({ client, csrf }: { client: string; csrf: string }
                 </option>
               ))}
             </Select>
-            <label htmlFor="enrolment-title">Training title</label>
-            <Input id="enrolment-title" name="title" required maxLength={160} />
-            <label htmlFor="enrolment-reason">Reason for creating this record</label>
-            <Textarea id="enrolment-reason" name="reason" required minLength={8} maxLength={2000} />
+            <label htmlFor="enrolment-title">
+              {onCreated ? 'Programme title' : 'Training title'}
+            </label>
+            <Input
+              placeholder={onCreated ? 'e.g. Customer care foundations' : undefined}
+              id="enrolment-title"
+              name="title"
+              required
+              maxLength={160}
+            />
+            <label htmlFor="enrolment-reason">
+              {onCreated ? 'Reason' : 'Reason for creating this record'}
+            </label>
+            <Textarea
+              rows={onCreated ? 1 : undefined}
+              aria-describedby={onCreated ? 'enrolment-reason-help' : undefined}
+              placeholder={onCreated ? 'Explain the change' : undefined}
+              id="enrolment-reason"
+              name="reason"
+              required
+              minLength={8}
+              maxLength={2000}
+            />
+            {onCreated && (
+              <small id="enrolment-reason-help">
+                At least 8 characters. Recorded in the audit log.
+              </small>
+            )}
             <Button type="submit" variant="primary">
-              Review training record
+              {onCreated ? 'Review enrolment' : 'Review training record'}
             </Button>
           </form>
           {draft && (

@@ -63,6 +63,69 @@ test('client People preserves directory scope, paging, recovery and client theme
     'href',
     '/accounts',
   );
+  const sections = page.getByRole('navigation', { name: 'People sections' });
+  await sections.getByRole('link', { name: 'Programmes' }).click();
+  await expect(page.getByRole('heading', { name: 'Enrolments', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create enrolment' })).toBeVisible();
+  await page.getByLabel('Accountable coordinator').waitFor();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({ path: test.info().outputPath('programmes.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Create team' }).click();
+  await expect(page.getByLabel('Team name')).toBeVisible();
+  await page.getByRole('button', { name: 'Close form' }).click();
+  // Exercise grant and review controls with synthetic allocations; domain tests cover authority.
+  const allocations = [
+    {
+      id: 'granted',
+      kind: 'primary',
+      member_name: 'Fixture member',
+      coordinator_name: 'Fixture coordinator',
+      sensitive: true,
+    },
+    {
+      id: 'eligible',
+      kind: 'backup',
+      member_name: 'Second member',
+      coordinator_name: 'Fixture coordinator',
+      sensitive: false,
+    },
+  ];
+  await page.route('**/api/clients/administration?*', (route) =>
+    route.fulfill({ json: { allocations, canGrantSensitive: true } }),
+  );
+  await sections.getByRole('link', { name: /Sensitive access/ }).click();
+  await expect(page.getByRole('heading', { name: 'Granted access' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('sensitive-access.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Review access' }).click();
+  await expect(page.getByRole('button', { name: 'Revoke sensitive access' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Grant sensitive access' }).click();
+  await page.getByLabel('Coordinator and member').selectOption('eligible');
+  await page.getByLabel('Reason', { exact: true }).fill('Fixture access review');
+  await page.getByRole('checkbox').check();
+  let grantBody: Record<string, unknown> = {};
+  await page.route('**/api/clients/sensitive', (route) => {
+    grantBody = route.request().postDataJSON();
+    allocations[1].sensitive = true;
+    return route.fulfill({ json: {} });
+  });
+  await page.getByRole('button', { name: 'Confirm grant' }).click();
+  await expect(page.getByText('Sensitive access granted.', { exact: true })).toBeVisible();
+  expect(grantBody).toMatchObject({
+    clientId: client,
+    allocationId: 'eligible',
+    grant: true,
+    reason: 'Fixture access review',
+  });
+  await expect(page.getByRole('button', { name: 'Review access' })).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await a11y();
+  await page.unroute('**/api/clients/administration?*');
+  await page.unroute('**/api/clients/sensitive');
+  await sections.getByRole('link', { name: 'Programmes' }).click();
+  await a11y();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await sections.getByRole('link', { name: /^People/ }).click();
   const original = await (await request.get('/api/clients/people?clientId=' + client)).json();
   const member = original.people.find((p: { roles: string[] }) => p.roles.includes('member'));
   await page.getByLabel('Search people', { exact: true }).fill(member.name);
