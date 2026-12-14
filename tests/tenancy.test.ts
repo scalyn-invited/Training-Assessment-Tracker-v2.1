@@ -98,6 +98,40 @@ describe('effective client and historical team authority', () => {
     ).rejects.toMatchObject({ status: 403 });
   });
 
+  it('targets only the selected allocation for two members with identical names and coordinator', async () => {
+    const local = await login('demo.3.0@example.invalid');
+    const [selected] = await tenancy.choices(local.token);
+    await tenancy.select(local.token, local.csrf, selected.id);
+    const emails = ['demo.3.3@example.invalid', 'demo.3.4@example.invalid'];
+    await instance.db.pool.query(
+      "UPDATE users SET name='Shared Name' WHERE email=ANY($1::text[])",
+      [emails],
+    );
+    const read = () => tenancy.administration(local.token, selected.id);
+    const { allocations, candidates } = await read();
+    const reviewer = candidates.find((person) => person.email === 'demo.3.2@example.invalid');
+    expect(reviewer).toMatchObject({ coordinator: true });
+    const [other, target] = emails.map((email) => {
+      const person = candidates.find((candidate) => candidate.email === email);
+      expect(person).toMatchObject({ name: 'Shared Name', member: true });
+      const allocation = allocations.find((row) => row.member_membership_id === person!.id);
+      expect(allocation).toMatchObject({
+        coordinator_membership_id: reviewer!.id,
+        member_name: 'Shared Name',
+        kind: 'primary',
+        sensitive: false,
+      });
+      return allocation!;
+    });
+    expect(target.id).not.toBe(other.id);
+    await tenancy.sensitive(local.token, local.csrf, selected.id, target.id, true, reason);
+    const updated = await read();
+    expect(updated.allocations.filter((row) => row.sensitive).map((row) => row.id)).toEqual([
+      target.id,
+    ]);
+    await tenancy.sensitive(local.token, local.csrf, selected.id, target.id, false, reason);
+    expect((await read()).allocations.some((row) => row.sensitive)).toBe(false);
+  });
   it('resolves Manage independently of duplicate-name pagination within active client authority', async () => {
     await tenancy.select(admin.token, admin.csrf, client);
     const cleanup = await duplicatePeople(instance.db.pool, client, member.name);

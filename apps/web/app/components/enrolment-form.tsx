@@ -17,10 +17,12 @@ export function EnrolmentForm({
   client,
   csrf,
   onCreated,
+  onSavingChange,
 }: {
   client: string;
   csrf: string;
   onCreated?: () => void;
+  onSavingChange?: (saving: boolean) => void;
 }) {
   const [choices, setChoices] = useState<Choices | null>(null),
     [error, setError] = useState(''),
@@ -64,6 +66,7 @@ export function EnrolmentForm({
   async function create() {
     if (!draft || busy) return;
     setBusy(true);
+    onSavingChange?.(true);
     setError('');
     try {
       await api('/enrolments', { ...draft, clientId: client, csrf });
@@ -79,6 +82,7 @@ export function EnrolmentForm({
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      onSavingChange?.(false);
     }
   }
   return (

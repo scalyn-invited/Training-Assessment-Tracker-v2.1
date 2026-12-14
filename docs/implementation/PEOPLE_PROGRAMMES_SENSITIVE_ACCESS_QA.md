@@ -22,3 +22,11 @@ Human technical review, UX review and owner acceptance remain deferred.
 Grant and Review open a labelled native modal dialog. The browser regression checks initial focus, Escape dismissal, focus restoration and the grant submission.
 
 The grant dialog lists active client coordinators first. The member selector filters current allocations by coordinator membership ID and existing grant. The browser regression covers a coordinator with no pending grants and submission for an allocated member.
+
+## PR 25 review fixes - 14 December 2026
+
+Sensitive access identifies both participants by email from the existing candidate list, falling back to the membership ID when unavailable. The grant summary repeats the selected pair. The server still authorizes changes by allocation ID. No API or permission changes were needed.
+
+Switching or closing a populated creation form now asks before discarding edits. The panel registers with the existing navigation guard and disables switching and closing during saves.
+
+Server and web type checks passed. All 26 isolated tenancy and platform tests passed, including grant and revoke for same-name members sharing a coordinator. The Client Admin People Playwright test passed locally with a clean exit, including cancelled close and switch, confirmed discard, same-name synthetic member selection, review identities, grant payload, mobile overflow and axe checks. The client-people CI job runs this scenario independently of the platform People directory.

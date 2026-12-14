@@ -70,6 +70,16 @@ test('client People preserves directory scope, paging, recovery and client theme
   await page.getByLabel('Accountable coordinator').waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: test.info().outputPath('programmes.png'), fullPage: true });
+  const title = page.getByLabel('Programme title');
+  const createTeam = page.getByRole('button', { name: 'Create team' });
+  const closeForm = page.getByRole('button', { name: 'Close form' });
+  await title.fill('Keep this draft');
+  for (const action of [createTeam, closeForm]) {
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await action.click();
+    await expect(title).toHaveValue('Keep this draft');
+  }
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Create team' }).click();
   await expect(page.getByLabel('Team name')).toBeVisible();
   await page.getByRole('button', { name: 'Close form' }).click();
@@ -77,6 +87,7 @@ test('client People preserves directory scope, paging, recovery and client theme
   const allocations = [
     {
       id: 'granted',
+      member_membership_id: 'm1',
       kind: 'primary',
       member_name: 'Fixture member',
       coordinator_name: 'Fixture coordinator',
@@ -85,22 +96,25 @@ test('client People preserves directory scope, paging, recovery and client theme
     },
     {
       id: 'eligible',
+      member_membership_id: 'm2',
       kind: 'backup',
-      member_name: 'Second member',
+      member_name: 'Fixture member',
       coordinator_name: 'Fixture coordinator',
       coordinator_membership_id: 'c1',
       sensitive: false,
     },
   ];
+  allocations.push({ ...allocations[1], id: 'other', member_membership_id: 'm3' });
   await page.route('**/api/clients/administration?*', (route) =>
     route.fulfill({
       json: {
         allocations,
-        candidates: ['c1', 'c2'].map((id) => ({
+        candidates: ['c1', 'c2', 'm1', 'm2', 'm3'].map((id) => ({
           id,
           name: id,
           email: id + '@example.invalid',
-          coordinator: true,
+          coordinator: id.startsWith('c'),
+          member: id.startsWith('m'),
         })),
         canGrantSensitive: true,
       },
@@ -112,6 +126,9 @@ test('client People preserves directory scope, paging, recovery and client theme
   await page.getByRole('button', { name: 'Review access' }).click();
   await expect(page.getByRole('button', { name: 'Revoke sensitive access' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Review access' })).toBeVisible();
+  const review = page.getByRole('dialog', { name: 'Review access' });
+  await expect(review).toContainText('m1@example.invalid');
+  await expect(review).toContainText('c1@example.invalid');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Review access' })).toBeFocused();
   await page.getByRole('button', { name: 'Grant sensitive access' }).click();
@@ -123,7 +140,12 @@ test('client People preserves directory scope, paging, recovery and client theme
   await coordinator.selectOption('c2');
   await expect(page.getByText(/This coordinator has no allocated members awaiting/)).toBeVisible();
   await coordinator.selectOption('c1');
-  await allocatedMember.selectOption('eligible');
+  await expect(allocatedMember.locator('option')).toHaveText([
+    'Choose an allocated member',
+    'Fixture member — m2@example.invalid (backup)',
+    'Fixture member — m3@example.invalid (backup)',
+  ]);
+  await allocatedMember.selectOption({ label: 'Fixture member — m2@example.invalid (backup)' });
   await page.getByLabel('Reason', { exact: true }).fill('Fixture access review');
   await page.getByRole('checkbox').check();
   let grantBody: Record<string, unknown> = {};
@@ -141,6 +163,9 @@ test('client People preserves directory scope, paging, recovery and client theme
     reason: 'Fixture access review',
   });
   await expect(page.getByRole('button', { name: 'Review access' })).toHaveCount(2);
+  await expect(page.getByRole('row').filter({ hasText: 'm2@example.invalid' })).toContainText(
+    'c1@example.invalid',
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await a11y();
   await page.unroute('**/api/clients/administration?*');

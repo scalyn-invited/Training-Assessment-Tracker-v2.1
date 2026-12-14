@@ -11,6 +11,7 @@ import {
   Panel,
   Select,
 } from '../components/ui/controls';
+import { registerWorkGuard } from '../components/work-guard';
 import { Dialog } from '../components/ui/dialog';
 import { DirectoryTable } from '../components/ui/directory';
 import { EnrolmentForm } from '../components/enrolment-form';
@@ -62,6 +63,11 @@ export function ManagementSection({ section }: { section: Section }) {
     </Guest>
   );
 }
+function hasDraft(side: HTMLElement | null) {
+  const form = side?.querySelector('form');
+  // Both creation forms start with blank fields, including their select placeholders.
+  return !!form && Array.from(new FormData(form).values()).some(Boolean);
+}
 function Workspace({
   section,
   client,
@@ -76,6 +82,23 @@ function Workspace({
   const programmes = section === 'programmes';
   const [revision, refresh] = useState(0),
     [form, show] = useState<'team' | 'enrolment' | null>('enrolment');
+  const side = useRef<HTMLElement>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!programmes || !form) return;
+    return registerWorkGuard(() => ({ dirty: hasDraft(side.current), pending: saving }));
+  }, [programmes, form, saving]);
+
+  function switchForm(next: typeof form) {
+    if (saving || form === next) return;
+    if (
+      hasDraft(side.current) &&
+      !window.confirm('You have unsaved changes. Leave and discard these changes? Cancel to stay.')
+    )
+      return;
+    show(next);
+  }
+
   const counts = useRead<{ directoryTotal: number; sensitiveTotal: number }>(
     '/clients/people?clientId=' + client,
     revision,
@@ -89,10 +112,10 @@ function Workspace({
         </PageHeader>
         {programmes && (
           <div className={styles.actions}>
-            <Button variant="secondary" onClick={() => show('team')}>
+            <Button variant="secondary" disabled={saving} onClick={() => switchForm('team')}>
               <img alt="" src="/images/client-people/team-add.svg" /> Create team
             </Button>
-            <Button variant="primary" onClick={() => show('enrolment')}>
+            <Button variant="primary" disabled={saving} onClick={() => switchForm('enrolment')}>
               <img alt="" src="/images/client-people/programme-add.svg" /> Create enrolment
             </Button>
           </div>
@@ -117,13 +140,20 @@ function Workspace({
             <PromotionLedger client={client} csrf={csrf} programmes />
           </div>
           {form && (
-            <aside className={styles.side}>
+            <aside ref={side} className={styles.side}>
               {form === 'team' ? (
-                <Team client={client} csrf={csrf} done={() => show('enrolment')} />
+                <Team
+                  client={client}
+                  csrf={csrf}
+                  busy={saving}
+                  setBusy={setSaving}
+                  done={() => show('enrolment')}
+                />
               ) : (
                 <EnrolmentForm
                   client={client}
                   csrf={csrf}
+                  onSavingChange={setSaving}
                   onCreated={() => refresh((n) => n + 1)}
                 />
               )}
@@ -131,7 +161,8 @@ function Workspace({
                 aria-label="Close form"
                 className={styles.close}
                 variant="ghost"
-                onClick={() => show(null)}
+                disabled={saving}
+                onClick={() => switchForm(null)}
               >
                 <img alt="" src="/images/client-people/close.svg" />
               </Button>
@@ -149,9 +180,20 @@ function Workspace({
     </div>
   );
 }
-function Team({ client, csrf, done }: { client: string; csrf: string; done: () => void }) {
-  const [busy, setBusy] = useState(false),
-    [error, fail] = useState('');
+function Team({
+  client,
+  csrf,
+  done,
+  busy,
+  setBusy,
+}: {
+  client: string;
+  csrf: string;
+  done: () => void;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
+}) {
+  const [error, fail] = useState('');
   return (
     <Panel>
       <h2>Create team</h2>
@@ -181,11 +223,11 @@ function Team({ client, csrf, done }: { client: string; csrf: string; done: () =
       >
         <label>
           Team name
-          <Input name="name" required maxLength={160} />
+          <Input disabled={busy} name="name" required maxLength={160} />
         </label>
         <label>
           Reason
-          <Input name="reason" required minLength={8} maxLength={2000} />
+          <Input disabled={busy} name="reason" required minLength={8} maxLength={2000} />
         </label>
         <Button variant="primary" disabled={busy} type="submit">
           {busy ? 'Creating…' : 'Create team'}
@@ -246,7 +288,7 @@ function Enrolments({ client, revision }: { client: string; revision: number }) 
     </Panel>
   );
 }
-function Person({ name }: { name: string }) {
+function Person({ name, identifier }: { name: string; identifier: string }) {
   return (
     <span className={styles.person}>
       <span aria-hidden className={styles.avatar}>
@@ -258,7 +300,10 @@ function Person({ name }: { name: string }) {
           .join('')
           .toUpperCase()}
       </span>
-      {name}
+      <span className={styles.identity}>
+        {name}
+        <small>{identifier}</small>
+      </span>
     </span>
   );
 }
@@ -283,6 +328,10 @@ function Sensitive({
     [busy, pending] = useState(false),
     [failure, fail] = useState(''),
     [message, success] = useState('');
+  const emails = new Map(data?.candidates.map((person) => [person.id, person.email]));
+  function identifier(membershipId: string) {
+    return emails.get(membershipId) || `Membership ${membershipId}`;
+  }
   const row = data?.allocations.find((r) => r.id === id),
     grants = data?.allocations.filter((r) => r.sensitive);
   const available =
@@ -336,10 +385,13 @@ function Sensitive({
               {grants?.map((r) => (
                 <tr key={r.id}>
                   <td data-label="Coordinator">
-                    <Person name={r.coordinator_name} />
+                    <Person
+                      name={r.coordinator_name}
+                      identifier={identifier(r.coordinator_membership_id)}
+                    />
                   </td>
                   <td data-label="Member">
-                    <Person name={r.member_name} />
+                    <Person name={r.member_name} identifier={identifier(r.member_membership_id)} />
                   </td>
                   <td data-label="Actions">
                     <Button variant="ghost" disabled={busy} onClick={() => start('review', r.id)}>
@@ -394,7 +446,7 @@ function Sensitive({
               }
             }}
           >
-            {mode === 'grant' ? (
+            {mode === 'grant' && (
               <>
                 <label>
                   Coordinator
@@ -413,7 +465,7 @@ function Sensitive({
                       .filter((person) => person.coordinator)
                       .map((person) => (
                         <option key={person.id} value={person.id}>
-                          {person.name} — {person.email}
+                          {person.name} — {identifier(person.id)}
                         </option>
                       ))}
                   </Select>
@@ -434,7 +486,8 @@ function Sensitive({
                     </option>
                     {available.map((allocation) => (
                       <option key={allocation.id} value={allocation.id}>
-                        {allocation.member_name} ({allocation.kind})
+                        {allocation.member_name} — {identifier(allocation.member_membership_id)} (
+                        {allocation.kind})
                       </option>
                     ))}
                   </Select>
@@ -446,9 +499,11 @@ function Sensitive({
                   <Link href="/administration#sensitive-access">Manage allocations</Link>
                 </p>
               </>
-            ) : (
-              <p>
-                {row?.coordinator_name} → {row?.member_name} · {row?.kind}
+            )}
+            {row && (
+              <p className={styles.identity}>
+                {row.coordinator_name} — {identifier(row.coordinator_membership_id)} →{' '}
+                {row.member_name} — {identifier(row.member_membership_id)} ({row.kind})
               </p>
             )}
             {data.canGrantSensitive && row && (

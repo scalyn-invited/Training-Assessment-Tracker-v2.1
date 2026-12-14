@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## People programme and sensitive access review fixes - 14 December 2026
+
+Added identity details for sensitive grants and protected unsaved team and enrolment forms. Server and web types, 26 domain tests and the isolated Client Admin People browser scenario passed. See PEOPLE_PROGRAMMES_SENSITIVE_ACCESS_QA.md. Human review and owner acceptance remain deferred.
+
 ## Development switcher inactive-team review fix - 12 December 2026
 
 PR #24 P2: filter and displayed roles now exclude team assignments unless the referenced team is active, kind team, and matches organisation/environment. Regression reproduced the inactive-team false positives, then passed alongside client-wide-role preservation and team reactivation. Focused authentication/switcher/mock/API-contract suites: 25 tests passed; server/web types and diff checks passed. Evidence: `DEV_USER_SWITCHER_QA.md`. No live data or migration changes.
@@ -100,13 +104,13 @@ Assignment work items can now identify an exact required assessment revision. Ma
 
 Dashboard assignment tasks now retain the server-resolved learner through a published-assessment chooser and explicit confirmation. Server checks retain task freshness, client/environment scope and existing assignment authority. GET never assigns; invalid or stale links offer recovery. Domain tests: 17 passed; coordinator and existing assignment browser scenarios passed assertions (Windows teardown interrupted). Typechecks, web build and diff checks passed. Contract, screenshots and limits: ASSIGNMENT_TASK_CONTEXT.md. No push, deployment or human acceptance claimed.
 
-## Assessments directory Figma update — locally verified, 4 December 2026
+## Assessments directory Figma update â€” locally verified, 4 December 2026
 
 `/assessments` follows Coordinator frame `6973:506`: header/Build action, real definitions with status pills and action links, assignment title search/status filtering and illustrated empty state. Optional API filters apply after existing access checks and before pagination; existing author, learner and independent appeal authority remain. Mobile uses labelled cards; six local Figma assets retain their source dimensions.
 
-Affected domain tests: 20 passed; typechecks and final isolated web build passed. Expanded isolated browser scenario reported passed (1.5 minutes), covering filters, invalid requests, role/appeal boundaries, page reset, retry, themes, 320–1440px overflow/axe and asset geometry. Desktop/mobile screenshots inspected. Windows runner teardown stalled after success and required interruption; clean runner exit is not claimed. Evidence and contract: `ASSESSMENTS_FIGMA_QA.md`. No push/deployment, fresh PostgreSQL qualification or deferred human acceptance claimed.
+Affected domain tests: 20 passed; typechecks and final isolated web build passed. Expanded isolated browser scenario reported passed (1.5 minutes), covering filters, invalid requests, role/appeal boundaries, page reset, retry, themes, 320â€“1440px overflow/axe and asset geometry. Desktop/mobile screenshots inspected. Windows runner teardown stalled after success and required interruption; clean runner exit is not claimed. Evidence and contract: `ASSESSMENTS_FIGMA_QA.md`. No push/deployment, fresh PostgreSQL qualification or deferred human acceptance claimed.
 
-## AI/import assessment generation — partial: JSON question import locally verified
+## AI/import assessment generation â€” partial: JSON question import locally verified
 
 Modal UI follow-up: Designer/Frontend agreed keep-on-close handoff; two Questions entry buttons reuse shared React Dialog with persistent imperative hosts. Separate question/answer preview and rubric confirmation, explicit discard guards, synthetic-only generation disclosure, existing request/permission/limit protections and lost-response-completed-receipt recovery retained. Import/topic/builder browser journeys pass; modal component, responsive/keyboard/axe, typecheck/build and 44 contract/domain tests pass. Evidence, screenshots, changed files and limits: `ASSESSMENT_JSON_IMPORT.md` / `ASSESSMENT_TOPIC_GENERATION.md`. Frontend-only; pre-existing uncommitted backend work preserved. Review and overall acceptance pending; no commit/push/deployment authorized or performed.
 
@@ -114,17 +118,17 @@ First approved bounded slice only: strict `assessment-proposals-v1` plain-text i
 
 Topic-generation follow-on: owner approved the shared client/environment authoring allowance AND distinct cap, not lifetime counting of every cancelled/failed admission. Current `AI_AUTHORING_CALL_LIMIT` lifetime counting is a conservative QA-only configuration detail, NOT owner-approved production/product policy; production remains disabled pending explicit policy/provider decisions. Bounded deterministic synthetic fallback implemented: additive explicit authoring scope, durable gateway queue/status/cancel, one active authoring request, independent zero-default caps, one call/no repairs, strict five-mixed-English defaults/difficulty and shared explicit proposal review. Paid API and Codex remain disabled: installed CLI capability catalog does not establish a complete no-tools isolation boundary; no new subscription call or actual AI completion claimed. Isolated real PostgreSQL RLS/concurrency and browser save/reload/privacy checks are recorded in `ASSESSMENT_TOPIC_GENERATION.md`. Overall AI/import remains partial; independent review and deferred human acceptance remain outstanding. Review-blocker follow-up: receipt-only complete admission replay now permits explicit status retrieval without automatic retries; exact delayed/dropped real-API receipt regression reproduced RED then passed GREEN. Topic browser 1, JSON browser 1, targeted domain 91 and server/web types pass; evidence and limits are in `ASSESSMENT_TOPIC_GENERATION.md`.
 
-## Sign-in password icon — locally verified
+## Sign-in password icon â€” locally verified
 
 Updated `/login` to Christian's eye/eye-off control while retaining existing authentication. Guest/account-link browser journey (including keyboard, mobile, themes and axe), TypeScript and production build pass. Other password controls remain unchanged. Evidence and screenshots: `LOGIN_PASSWORD_ICON_QA.md`. No push, deployment or human acceptance claimed.
 
-## Review Queue Figma follow-up — 25 November 2026
+## Review Queue Figma follow-up â€” 25 November 2026
 
 `/learning-reviews` now follows supplied desktop `7054:11807` and mobile `7054:14089` frames on local branch `ui/review-queue-figma`, based on latest fetched dev `e1035b4`. Shared table/mobile cards, status badges, explicit Open links, client-aware header and guidance callout retain existing queue data, twenty-item pagination, receipt destinations and independent appeal routing. No backend, migration, role or protected workflow rule changed.
 
-TypeScript and production build passed; 13 learning-grading domain tests and the full isolated Review Queue browser scenario passed. Browser coverage includes role/appeal authority, dirty/pending guards, loading/error/empty/paging recovery, Light/Dark/client themes, keyboard/axe checks and 320–1440px responsive layouts. Source SVG assets and desktop/mobile screenshots were inspected. A stale theme-picker test selector was corrected for current dev before the successful rerun. Evidence: `REVIEW_QUEUE_FIGMA_QA.md`. Historical entries below remain unchanged. Completed regrades, dashboard metrics and resolved-assessment-appeal explanations remain pending clarifications. No push/deployment or human-acceptance claim.
+TypeScript and production build passed; 13 learning-grading domain tests and the full isolated Review Queue browser scenario passed. Browser coverage includes role/appeal authority, dirty/pending guards, loading/error/empty/paging recovery, Light/Dark/client themes, keyboard/axe checks and 320â€“1440px responsive layouts. Source SVG assets and desktop/mobile screenshots were inspected. A stale theme-picker test selector was corrected for current dev before the successful rerun. Evidence: `REVIEW_QUEUE_FIGMA_QA.md`. Historical entries below remain unchanged. Completed regrades, dashboard metrics and resolved-assessment-appeal explanations remain pending clarifications. No push/deployment or human-acceptance claim.
 
-## Question prompt rich-text editor — locally verified; review/owner handoff
+## Question prompt rich-text editor â€” locally verified; review/owner handoff
 
 Image-busy follow-up locally verified: owner-requested in-editor spinner with upload/checking labels; prompt and toolbar temporarily disabled; per-question state survives re-render; completion/error unlock without losing content. Component RED/GREEN (3 final checks), integration RED/GREEN (1 builder journey), real-scanner success/save/reload journey (1), server/web typecheck and isolated production build pass. Reduced-motion and 1440/390/320px checks pass. See `QUESTION_PROMPT_RICH_TEXT_QA.md`; human review remains pending, no overall completion or runtime restart claimed.
 
@@ -136,31 +140,31 @@ Owner approved `ui/rich-text-editor-update`, reference-styled reusable prompt to
 
 Source: V2 working tree at commit 3f3e4a86e8c4a4ce829a983b0406abac4b43a5b1, including the captured uncommitted assessment work. See source-baseline.json (366 files). V2 historical evidence does not prove V2.1 parity.
 
-## Theme selector popover — implementation verified; independent QA pending
+## Theme selector popover â€” implementation verified; independent QA pending
 
 Task `t_32d79f81`: theme choices now use a viewport-constrained native top-layer popover without expanding sidebar layout. Existing themes, selection/persistence and client preference contract are preserved; keyboard/pointer dismissal and focus, dialog nesting, internal scrolling and async errors are covered. Final component browser 9, built-Next appearance 4, web policy 14 and branding domain 6 pass; build/typechecks/diff checks pass. See `THEME_POPOVER.md` for RED/GREEN evidence, changed files, harness corrections and limits. QA `t_d0f9320a` and root review remain pending; workspace selection is separate scope.
 
-## Account appearance consistency — implementation verified; independent QA pending
+## Account appearance consistency â€” implementation verified; independent QA pending
 
-Task `t_71fbc8b1`: `/accounts` and `/account/security` now resolve the selected Learning client's appearance through the existing shared resolver, including initial document/pre-body and hydrated scope. No-client account pages and guest/platform routes retain shared scope. Real-API RED→GREEN, nine-palette desktop/tablet/mobile dev and built matrices, unchanged account/security behavior journey, built scoped-navigation regression, 20 appearance-policy and 6 branding tests pass; types/build/format/diff checks pass. See `ACCOUNT_THEME_CONSISTENCY.md` and `evidence/account-theme-consistency.tar.gz`, including the retained build-origin fixture failure and correction. Independent QA `t_b23a00b1` and overall review remain pending; no deployment or human acceptance claimed.
+Task `t_71fbc8b1`: `/accounts` and `/account/security` now resolve the selected Learning client's appearance through the existing shared resolver, including initial document/pre-body and hydrated scope. No-client account pages and guest/platform routes retain shared scope. Real-API REDâ†’GREEN, nine-palette desktop/tablet/mobile dev and built matrices, unchanged account/security behavior journey, built scoped-navigation regression, 20 appearance-policy and 6 branding tests pass; types/build/format/diff checks pass. See `ACCOUNT_THEME_CONSISTENCY.md` and `evidence/account-theme-consistency.tar.gz`, including the retained build-origin fixture failure and correction. Independent QA `t_b23a00b1` and overall review remain pending; no deployment or human acceptance claimed.
 
-## First-paint appearance correction — implementation verified; independent QA pending
+## First-paint appearance correction â€” implementation verified; independent QA pending
 
-Task `t_eeccfb23`: saved-theme-before-hydration RED→GREEN, request-scoped authoritative palettes, current navy document canvas, session/guest separation and one-document snapshot invalidation implemented. Final built-renderer matrix: 17 passed; existing isolated API guest/account-link/axe journey: 1 passed; branding domain: 6 passed; build, server/web TypeScript and diff checks pass. See `FIRST_PAINT_FIX.md` for changed files, reproducible commands and evidence. Unavailable authoritative generated/default appearance may still change on retry; no universal zero-CLS or cross-browser claim. Independent QA `t_8db94a12` and overall acceptance remain open.
+Task `t_eeccfb23`: saved-theme-before-hydration REDâ†’GREEN, request-scoped authoritative palettes, current navy document canvas, session/guest separation and one-document snapshot invalidation implemented. Final built-renderer matrix: 17 passed; existing isolated API guest/account-link/axe journey: 1 passed; branding domain: 6 passed; build, server/web TypeScript and diff checks pass. See `FIRST_PAINT_FIX.md` for changed files, reproducible commands and evidence. Unavailable authoritative generated/default appearance may still change on retry; no universal zero-CLS or cross-browser claim. Independent QA `t_8db94a12` and overall acceptance remain open.
 
-## First-paint same-feature rework — approved bounded policy implemented; independent retest pending
+## First-paint same-feature rework â€” approved bounded policy implemented; independent retest pending
 
-Task `t_9ea2df68`: geometry correction passes exact four reload conditions plus withheld-hydration check. Owner-approved fresh branding-503/scoped platform-dark exception now uses honest built-in navy Dark with unavailable/Retry UI and preserved preference; recovery restores authoritative palette. Full built suite 22 passes / 1 preserved original strict-contract failure (expects generated theme, receives approved built-in fallback); separate policy regression passes RED→GREEN. Web policy isolation 14, branding 6, real API guest 1 pass; build/typechecks pass. Root QA must independently retest; see `FIRST_PAINT_REWORK.md`. No overall acceptance claimed.
+Task `t_9ea2df68`: geometry correction passes exact four reload conditions plus withheld-hydration check. Owner-approved fresh branding-503/scoped platform-dark exception now uses honest built-in navy Dark with unavailable/Retry UI and preserved preference; recovery restores authoritative palette. Full built suite 22 passes / 1 preserved original strict-contract failure (expects generated theme, receives approved built-in fallback); separate policy regression passes REDâ†’GREEN. Web policy isolation 14, branding 6, real API guest 1 pass; build/typechecks pass. Root QA must independently retest; see `FIRST_PAINT_REWORK.md`. No overall acceptance claimed.
 
-## Scoped appearance transitions — FOUC-QA-04
+## Scoped appearance transitions â€” FOUC-QA-04
 
 FOUC-QA-04 scoped appearance correction: owner-approved authority-gated SPA rendering implemented with explicit pending/retry, pre-paint appearance commit and obsolete-response rejection. Original RED preserved; revised baseline contract and reused-shell A -> B -> A case reproduced RED before their corrections. Expanded real-API navigation/client/identity checks and first-paint policy regressions are recorded in `SCOPED_APPEARANCE_TRANSITION_FIX.md` and `evidence/scope-fix/`. The historical strict 503 assertion remains a recorded failure under the approved bounded exception; no independent/human acceptance is inferred.
 
-## Authority-gated assessment builder — FOUC-QA-05
+## Authority-gated assessment builder â€” FOUC-QA-05
 
 Task `t_ec45899d`: reproduced the empty-host RED after delayed appearance authority; separated imperative editor data lifetime from shell-host attachment and withheld controls until the lazy module installs handlers/guards. Newer edits and saved state now survive the save URL's temporary authority gate. Final unchanged real-API builder journey, enhanced gate/save/history regression, delayed real-bundle regression, scope/history/races, shell/guest and 10 builder component checks pass; policy14/branding6/build/types pass. Prior first-paint result remains 22 passes / one preserved superseded outage assertion failure. See `BUILDER_APPEARANCE_GATE_FIX.md` and `evidence/builder-appearance-gate-fix.tar.gz`. Original QA evidence unchanged. Implementation phase complete; root independent QA and remaining all-family coverage still pending, no overall acceptance.
 
-## Foundation — Completed (local implementation and QA)
+## Foundation â€” Completed (local implementation and QA)
 Acceptance: independent workspaces, separate web/API/worker, persistent shared PGlite fallback, PostgreSQL adapter, checksummed SQL migrations, transaction-scoped tenant access, durable outbox, startup and browser checks.
 - [x] Implementation
 - [x] Tests / QA
@@ -172,7 +176,7 @@ Fixes: explicit legacy-decorator compiler config; PGlite socket maxConnections=1
 Technical self-review: migration transactions/checksums, scoped SET LOCAL ROLE/context reset, rollback, idempotency conflicts, claim leases and ambiguous-effect handling reviewed. Runtime database provisioning/privilege qualification remains part of final hosting/security acceptance.
 Human technical/UX review, owner acceptance and remote CI are not recorded.
 
-## Local setup, password sessions and optional TOTP — Locally verified; human acceptance deferred
+## Local setup, password sessions and optional TOTP â€” Locally verified; human acceptance deferred
 Acceptance: fresh administrator plus 30 synthetic accounts; installation cannot repeat or overwrite existing accounts; password-only sign-in by default; optional encrypted TOTP with one-use recovery codes; CSRF/origin checks, session rotation, revocation, accessible setup/login/security UI.
 - [x] Implementation
 - [x] Tests / QA completed
@@ -184,7 +188,7 @@ Fixes: explicit UUID/text casts for identity parameters; environment checks on a
 Later checkpoints below record local account links, scoped roles, mail-adapter checks, hosted installation, complete demo scenarios and the platform redirect. Live mail remains unconfigured, as in the captured source.
 
 
-## Client authority and client directory — Locally verified; human acceptance deferred
+## Client authority and client directory â€” Locally verified; human acceptance deferred
 Acceptance criteria: effective tenant-scoped roles; active identities and fresh imported permissions; member ownership and historical team boundaries; separate reviewer and sensitive authority; revocation without revival; last-active-admin protection; optimistic client versions; accessible client selection and directory controls.
 
 Locally verified checkpoint:
@@ -203,7 +207,7 @@ Evidence (2026-11-12): 34 domain/foundation tests pass; separate real PostgreSQL
 Technical self-review: tenant IDs validated server-side, cross-tenant foreign keys, effective identity/role checks, session invalidation, historical team entry dates, no implicit admin access to training, explicit sensitive grants, mutation locks, exact versions and safe public projections. Pending work is stopped on suspension and never revived automatically; additional training/file/provider cancellation hooks must be added with their respective modules. Runtime privilege qualification remains deferred with hosting.
 
 
-## Local account invitations and recovery — Locally verified; human acceptance deferred
+## Local account invitations and recovery â€” Locally verified; human acceptance deferred
 Acceptance criteria: no membership on link issuance; only Member access after recipient acceptance; hashed one-use tokens; one-hour setup/reset and seven-day invitations; current-password reauthentication; active issuer authority and exact permission version at redemption; scoped metadata lists; cancellation and expiry; password confirmation and all-session sign-out.
 
 - [x] Local new-account setup, existing-account invitations, setup reissue, password recovery and cancellation services/API.
@@ -554,11 +558,11 @@ Final authority/client-selection checkpoint (2026-11-13): all 30 affected tests 
 
 Final local closure (2026-11-13): full current ordinary browser journey passes (5.7 minutes overall). Refreshed native-document qualification passes all four tests (5.15 seconds). No runtime code changed after the final 30-test/build qualification. Completion documentation reconciled; final preservation check confirms all 366 captured source hashes unchanged.
 
-## Overview presentation refresh — locally verified, 17 November 2026
+## Overview presentation refresh â€” locally verified, 17 November 2026
 
 User-authorized UI update from Figma desktop 6939:1670 and mobile 6939:4740, scoped to /platform. Existing count/status/account/audit APIs, permissions and other page layouts are retained. Current destinations and active-account semantics are documented for later team review in OVERVIEW_UI_QA.md; no new backend behavior was introduced.
 
-Evidence: focused isolated Overview browser test passed (14.4 seconds / 21.1 seconds overall), including light/dark, 320–1440px overflow, axe A/AA, touch targets, API failure/retry, empty states, live data mapping, role denial and preserved workflows. Existing shell regression passed (11.9 seconds / 18.9 seconds overall). TypeScript and production build passed. Desktop/mobile/touch screenshots inspected. QA used a fresh ephemeral database/storage and separate build output, not the saved demo workspace. Fixes, commands, boundaries and evidence are in OVERVIEW_UI_QA.md. Human acceptance remains unrecorded; no full domain/PostgreSQL rerun or deployment is claimed.
+Evidence: focused isolated Overview browser test passed (14.4 seconds / 21.1 seconds overall), including light/dark, 320â€“1440px overflow, axe A/AA, touch targets, API failure/retry, empty states, live data mapping, role denial and preserved workflows. Existing shell regression passed (11.9 seconds / 18.9 seconds overall). TypeScript and production build passed. Desktop/mobile/touch screenshots inspected. QA used a fresh ephemeral database/storage and separate build output, not the saved demo workspace. Fixes, commands, boundaries and evidence are in OVERVIEW_UI_QA.md. Human acceptance remains unrecorded; no full domain/PostgreSQL rerun or deployment is claimed.
 
 
 ## Clients presentation refresh - locally verified, 17 November 2026
@@ -567,61 +571,61 @@ User-authorized Figma desktop 6939:1831/mobile 6939:4866 update for /platform/cl
 
 Focused Clients browser checks pass (15.7 seconds / 22.9 seconds overall), alongside directory-history, password/mock account-access and Overview regressions. TypeScript and production build pass. Dark/light desktop/mobile and touch screenshots inspected; isolated test database/storage and separate build outputs used. Details, corrections and evidence: CLIENTS_UI_QA.md. The legacy baseline verifier could not qualify hashes because its recorded V2 source folder is absent on this machine; no V2 or baseline manifest was changed. No full domain/PostgreSQL requalification or human acceptance is claimed.
 
-## People & access presentation refresh — locally verified, 17 November 2026
+## People & access presentation refresh â€” locally verified, 17 November 2026
 
 User-authorized All accounts and Global admins desktop/mobile implementation at `/platform/people`, using Figma frames 6939:2013/2352/5012/5326 and the existing platform shell. Existing account creation/invitation, guarded Client Admin operations and Global Admin appointment/revocation are retained. The directory GET adds a server-filtered admin view, current platform grant/eligibility fields and independent tab totals; no mutation authority or concurrency rule changed.
 
 Twenty focused domain/API-contract tests passed across the affected suites. The People browser scenario passed (17.7 seconds / 25.6 seconds overall), including real access changes, stale recovery, last-admin protection, denial, pagination/history, mobile/desktop accessibility and SVG geometry. Overview, Clients and password/mock account-access browser regressions passed. TypeScript and production build passed. Screenshots inspected; isolated QA database/storage and separate build outputs used. Implementation assumptions, evidence and limitations are recorded in PEOPLE_ACCESS_UI_QA.md. No remote CI, merge, full-port requalification or human acceptance is claimed.
 
-## Audit Log presentation refresh — locally verified, 17 November 2026
+## Audit Log presentation refresh â€” locally verified, 17 November 2026
 
 User-authorized Figma desktop 6939:2491/mobile 6939:5430 UI for `/platform/audit`, sharing the platform shell. Retains existing filters, approved payload projection, Global Admin gate, UTC semantics and 25-event pagination. Adds collapsible date groups, URL/history restoration, responsive event rows and a read-only Details dialog. No backend, audit-write or immutable-record rule changed.
 
 Eleven platform domain tests passed. The final focused Audit browser test passed (12.6 seconds / 19.6 seconds overall), covering filters, date boundaries, pagination/history, unchanged record snapshots, secret-field exclusion, denial, light/dark/mobile accessibility, footer clearance and SVG geometry. Overview and People browser regressions, TypeScript and production build passed. Screenshots inspected; test database/storage and build output isolated from the saved demo. Evidence and interim userflow placements are in AUDIT_LOG_UI_QA.md. Remote check results are recorded on the PR separately; human acceptance remains deferred.
 
-## Settings presentation refresh — locally verified, 17 November 2026
+## Settings presentation refresh â€” locally verified, 17 November 2026
 
 User-authorized Appearance and System status desktop/mobile frames 6939:2692/2861/5599/5741 are implemented at `/platform/settings` and `/platform/settings/status`, with the existing `/platform/appearance` URL preserved. Branding version checks, audit reasons, logo safeguards, theme precedence and read-only status behavior remain authoritative; no backend or migration changes. Personal settings remain accessible through the profile button.
 
 Six branding domain tests, the focused Settings browser scenario, Overview/shell/Clients/People/Audit browser regressions, TypeScript and production build passed. Real save/conflict/logo/permission behavior and responsive accessibility were verified in isolated test storage/database; desktop/mobile screenshots inspected. Details and interim navigation decisions: SETTINGS_UI_QA.md. Remote checks are recorded on the PR; no merge, deployment or human acceptance is claimed.
 
-## Global design-system integration — preparation only, 18 November 2026
+## Global design-system integration â€” preparation only, 18 November 2026
 
 User-authorized scope now covers every existing route, while preserving workflows and approval/scan/immutable-record/budget/N+2 safeguards. No push or deployment. Local branch `ui/global-design-system` reconciles Settings `440fcc8` with fetched main `7bcef2c` through full-history merge `a5a9334`. All 67 pre-existing untracked files and the stash inventory were preserved. No application/workflow/migration code changed during this reconciliation.
 
 TypeScript and 22 focused migration/assessment tests passed in isolated fixtures. The 38 page routes plus shared error/not-found surfaces are inventoried with roles, existing shells, components, dialogs and states in GLOBAL_UI_ROUTE_INVENTORY.md. All migration rows remain unchecked. GLOBAL_UI_INTEGRATION.md records source ancestry, actual remote merge order and the outstanding UX Engine/workflow-source confirmations. No global presentation completion, new visual QA, full parity, human acceptance or production readiness is claimed.
 
-## Global shared UI foundation — locally verified, 18 November 2026
+## Global shared UI foundation â€” locally verified, 18 November 2026
 
 The user identified the local UX Engine package and authorized continuing shared foundation work while the assessment-fix source is clarified. Applied its instructions to extract the existing Figma tokens and reusable controls, native dialog, Clients table/stacked rows and pagination. Overview, Clients, Settings and Audit now have shared primitive consumers; all reference screens inherit the extracted tokens. Existing APIs, workflow handlers, permissions, branding resolver, URLs and migrations remain unchanged.
 
 Seven isolated browser suites pass: Overview, Settings, Clients, People, Audit, directory history and shell. TypeScript and the separate-output production build pass. Inspected desktop/mobile screenshots and corrected a CSS-ordering subtitle-gap regression before the final checks. All 67 original untracked files and stashes remain unchanged. Evidence and exact limitations: GLOBAL_UI_FOUNDATION_QA.md; per-reference progress: GLOBAL_UI_ROUTE_INVENTORY.md. No push/deployment. No route is marked globally complete; generalized shell/remaining-route migration and assessment-fix source confirmation remain open. Historical evidence is retained and human acceptance is not inferred.
 
-## Workflow integration and shared shell/account presentation — locally verified, 18 November 2026
+## Workflow integration and shared shell/account presentation â€” locally verified, 18 November 2026
 
 Bernie supplied `codex/assessment-workflow-fixes` at `e44b295`. Preserved the in-progress UI in checkpoint `9f60b1f`, then merged the complete workflow branch locally in `dffeacd`, including workflow code, tests, historical evidence and migrations 0032/0033. Both source histories remain present. Retained the People directory `view` query and the new shell together with upstream pre-context-switch/logout work guards. The earlier workflow-source question is resolved; assessment presentation migration has not started.
 
 Generalized the reference `OverviewShell` to `ApplicationShell` with existing role/workspace navigation and client/account controls. The seven reference routes plus `/platform/admins`, `/accounts` and `/account/security` now use it. Those three additional pages use shared fields, panels, password controls, table/pagination, feedback and native dialogs while preserving existing actions, confirmations and permission checks. Remaining routes still intentionally use legacy presentation until their bounded migration.
 
-Final isolated verification: 42 migration/assessment/access/platform/API tests plus 30 auth/account/branding tests pass; 22 workflow browser fixtures and the real Next navigation fixture pass. Eight UI browser suites pass: Account UI (20.9s / 27.8s total), Overview (15.1 / 21.9), Settings (18.3 / 25.5), Clients (16.3 / 23.5), People (14.6 / 21.9), Audit (12.8 / 19.8), directory history (7.2 / 14.0) and shell (10.6 / 17.7). TypeScript, separate-output production build and whitespace checks pass. New coverage includes real private-link/MFA/grant flows, stale/error recovery, role denial, keyboard focus, 320–1440px accessibility/overflow and canceled new-shell context mutations.
+Final isolated verification: 42 migration/assessment/access/platform/API tests plus 30 auth/account/branding tests pass; 22 workflow browser fixtures and the real Next navigation fixture pass. Eight UI browser suites pass: Account UI (20.9s / 27.8s total), Overview (15.1 / 21.9), Settings (18.3 / 25.5), Clients (16.3 / 23.5), People (14.6 / 21.9), Audit (12.8 / 19.8), directory history (7.2 / 14.0) and shell (10.6 / 17.7). TypeScript, separate-output production build and whitespace checks pass. New coverage includes real private-link/MFA/grant flows, stale/error recovery, role denial, keyboard focus, 320â€“1440px accessibility/overflow and canceled new-shell context mutations.
 
 Desktop/mobile evidence and corrections are in `GLOBAL_UI_ACCOUNT_QA.md`; ancestry/conflict resolution in `GLOBAL_UI_INTEGRATION.md`; three route rows are checked in `GLOBAL_UI_ROUTE_INVENTORY.md`. All 67 originally inventoried untracked hashes and stashes remain unchanged. Nothing pushed/deployed; V2 untouched. No global completion, human acceptance, full parity, production readiness or fresh PostgreSQL/RLS qualification is claimed. Next bounded route: `/clients`, followed by the recorded client-administration sequence.
 
-## Client selection presentation — locally verified, 18 November 2026
+## Client selection presentation â€” locally verified, 18 November 2026
 
 `/clients` uses the shared application shell, panel/header, buttons and feedback. Existing choice order, endpoint, loading/empty/retry states, disabled busy actions and dashboard destination remain unchanged. No permission, workflow or backend change. UX Engine and the existing design contract guided the restyle; no new chooser layout was introduced.
 
-Focused isolated client-choice browser suite passes (17.4s / 26.0s overall): four roles, denial, empty/loading/list-error recovery, failed and successful selections, session/CSRF preservation and rotation, long names, keyboard, Light/Dark preference persistence, axe A/AA, 320–1440px overflow and coarse-pointer targets. All 12 client-selection/tenancy tests pass (6.68s), existing shell regression passes (14.2s / 21.9s overall), TypeScript and separate-output production build pass. Desktop/mobile screenshots inspected; evidence in `GLOBAL_UI_CLIENT_CHOICE_QA.md`. Four additional route rows are now checked; global migration remains incomplete. Next: client administration. Nothing pushed or deployed; human acceptance remains deferred.
+Focused isolated client-choice browser suite passes (17.4s / 26.0s overall): four roles, denial, empty/loading/list-error recovery, failed and successful selections, session/CSRF preservation and rotation, long names, keyboard, Light/Dark preference persistence, axe A/AA, 320â€“1440px overflow and coarse-pointer targets. All 12 client-selection/tenancy tests pass (6.68s), existing shell regression passes (14.2s / 21.9s overall), TypeScript and separate-output production build pass. Desktop/mobile screenshots inspected; evidence in `GLOBAL_UI_CLIENT_CHOICE_QA.md`. Four additional route rows are now checked; global migration remains incomplete. Next: client administration. Nothing pushed or deployed; human acceptance remains deferred.
 
-## Client People and administration presentation — locally verified, 18 November 2026
+## Client People and administration presentation â€” locally verified, 18 November 2026
 
 `/people` and `/administration` now use the shared application shell and visual system, including assignments, allocations, enrolment review, promotion dialogs and mock-only person creation. Existing handlers, payloads, permissions, version/reason requirements and review stages remain. The client-required shell gate is preserved. Corrected the inventory: the People API requires client administration authority, not general membership. No backend, database or migration change.
 
-Final isolated browser verification passes: administration (25.0s / 32.3s overall), People (15.4 / 22.4), account UI (22.7 / 29.7), shell (11.3 / 18.7), mock local-person (5.7 / 12.6), and the separate stale-version journey (4.4 / 11.9). Seventeen tenancy/branding tests and 23 administration-version/enrolments/promotions/tenancy tests pass; tenancy coverage overlaps. TypeScript, separate-output production build and whitespace checks pass. Coverage includes real guarded mutations, failure/retry, stale recovery, review/back-to-edit retention, role denial, keyboard focus, Light/Dark and client/personal theme precedence, axe A/AA and 320–1440px overflow. Fixed hidden-form visibility and desktop search-row specificity regressions before final verification.
+Final isolated browser verification passes: administration (25.0s / 32.3s overall), People (15.4 / 22.4), account UI (22.7 / 29.7), shell (11.3 / 18.7), mock local-person (5.7 / 12.6), and the separate stale-version journey (4.4 / 11.9). Seventeen tenancy/branding tests and 23 administration-version/enrolments/promotions/tenancy tests pass; tenancy coverage overlaps. TypeScript, separate-output production build and whitespace checks pass. Coverage includes real guarded mutations, failure/retry, stale recovery, review/back-to-edit retention, role denial, keyboard focus, Light/Dark and client/personal theme precedence, axe A/AA and 320â€“1440px overflow. Fixed hidden-form visibility and desktop search-row specificity regressions before final verification.
 
 Desktop/mobile screenshots inspected and saved under `screenshots/global-client-admin/`; detailed evidence and limits are in `GLOBAL_UI_CLIENT_ADMIN_QA.md`. Six additional route rows are checked in the route inventory; the seven reference routes still await final global retirement checks. All 67 originally inventoried untracked file hashes and stashes are unchanged. Nothing pushed/deployed; V2 untouched. No global completion, human acceptance, full parity, production readiness or fresh PostgreSQL/RLS qualification is claimed. Next bounded feature: client AI settings and Appearance.
 
-## Client AI settings and Appearance — locally verified, 18 November 2026
+## Client AI settings and Appearance â€” locally verified, 18 November 2026
 
 `/settings/ai` and `/settings/appearance` now use the shared learning shell and design system, including policy/billing forms, theme selection, generated previews and logo controls. Existing routing versions, caps, confirmations, branding modes, personal preference precedence, versioned saves, validation and editor permissions remain. No backend or migration changed. Eighteen unused gallery/preview CSS rules were retired after consumer searches; shared palette variables and unrelated legacy/editor styles remain.
 
@@ -629,35 +633,35 @@ Final isolated browser suites pass: client AI settings (12.7s / 21.5s overall), 
 
 Eight additional route rows are checked; seven reference routes retain final qualification work. All 67 originally inventoried untracked file hashes and stashes are unchanged. Nothing pushed/deployed, no provider calls/live charges, V2 untouched. Automated results do not imply human acceptance, full parity, global completion, production readiness or fresh PostgreSQL/RLS qualification. Next bounded feature: learning workspace Overview (`/dashboard`).
 
-## Learning workspace Overview — locally verified, 18 November 2026
+## Learning workspace Overview â€” locally verified, 18 November 2026
 
 `/dashboard` now uses the shared learning shell, header, panels, badges, plan cards and pagination. Existing welcome/baseline/account/journey/plan/receipt information order, server-scoped visibility, plan destinations, fragment navigation and five-second receipt polling remain. BackgroundReceipts opts into the shared presentation only on Overview; the unmigrated training-record consumer keeps its existing presentation. No backend, permission or workflow changed. Removed 71 dashboard-only CSS selectors after consumer searches, preserving shared selectors and setup/record styles.
 
-Thirteen workspace-overview/enrolment/foundation-check domain tests pass (14.46s). Final isolated Overview browser suite passes (29.3s / 37.9s overall), including all four roles, thirteen real plans, paging and empty later-page recovery, plan keyboard activation, receipt polling/states/recovery, independent list/receipt failures, long names, branded/personal themes, mobile focus/navigation and axe A/AA/overflow at 320–1440px. Existing shell regression passes (14.7 / 24.2); TypeScript, separate-output production build and whitespace checks pass. Desktop/mobile and receipt-state screenshots inspected; detailed evidence in `GLOBAL_UI_LEARNING_OVERVIEW_QA.md` and `screenshots/global-learning-overview/`.
+Thirteen workspace-overview/enrolment/foundation-check domain tests pass (14.46s). Final isolated Overview browser suite passes (29.3s / 37.9s overall), including all four roles, thirteen real plans, paging and empty later-page recovery, plan keyboard activation, receipt polling/states/recovery, independent list/receipt failures, long names, branded/personal themes, mobile focus/navigation and axe A/AA/overflow at 320â€“1440px. Existing shell regression passes (14.7 / 24.2); TypeScript, separate-output production build and whitespace checks pass. Desktop/mobile and receipt-state screenshots inspected; detailed evidence in `GLOBAL_UI_LEARNING_OVERVIEW_QA.md` and `screenshots/global-learning-overview/`.
 
 Nine additional route rows are checked. All 67 originally inventoried untracked file hashes and stashes are unchanged. Nothing pushed/deployed, V2 untouched; no human acceptance, full parity, global completion, production readiness or fresh PostgreSQL/RLS qualification is implied. Next bounded feature: training-record directory `/enrolments`.
 
-## Training-record directory — locally verified, 18 November 2026
+## Training-record directory â€” locally verified, 18 November 2026
 
 `/enrolments` now uses the shared learning shell, header, search, list panel, feedback and pagination. Existing API-scoped visibility, member/title/status information, twenty-item pages, detail permissions and destinations remain. Fixed unchanged repeat searches leaving the directory pending, signed-out visits remaining stuck before login, and the missing Learning plans active navigation state. Corrected the route inventory's nonexistent status filter. No backend, migration, permission or workflow rule changed; generic legacy styling remains for its other consumers.
 
-Eight enrolment/workspace-overview domain tests pass (23.72s). Final isolated directory browser suite passes (41.7s / 55.8s overall), covering four roles, twenty-one real records, summary-only access, denied cross-client reads, repeat searches, paging/reset, loading/empty/error recovery, exact links, keyboard activation, long labels, personal/client themes, coarse-pointer targets and axe A/AA/overflow at 320–1440px. Existing shell regression passes (21.7s / 34.3s overall); TypeScript, separate-output production build and whitespace checks pass. Desktop/mobile screenshots inspected; detailed evidence in `GLOBAL_UI_TRAINING_DIRECTORY_QA.md` and `screenshots/global-training-directory/`.
+Eight enrolment/workspace-overview domain tests pass (23.72s). Final isolated directory browser suite passes (41.7s / 55.8s overall), covering four roles, twenty-one real records, summary-only access, denied cross-client reads, repeat searches, paging/reset, loading/empty/error recovery, exact links, keyboard activation, long labels, personal/client themes, coarse-pointer targets and axe A/AA/overflow at 320â€“1440px. Existing shell regression passes (21.7s / 34.3s overall); TypeScript, separate-output production build and whitespace checks pass. Desktop/mobile screenshots inspected; detailed evidence in `GLOBAL_UI_TRAINING_DIRECTORY_QA.md` and `screenshots/global-training-directory/`.
 
 Ten additional route rows are checked. All 67 originally inventoried untracked file hashes and stashes are unchanged. Nothing pushed/deployed, V2 untouched; no human acceptance, full parity, global completion, production readiness or fresh PostgreSQL/RLS qualification is claimed. Next bounded feature: training-record detail `/enrolments/[id]`.
 
-## Training-record details — locally verified, 18 November 2026
+## Training-record details â€” locally verified, 18 November 2026
 
 `/enrolments/[id]` now uses the shared learning shell, title/status, foundation/evidence panels, upload controls, feedback and background receipts. Existing action order, layout, URLs, role projections, check/upload handlers and scan restrictions remain. Both BackgroundReceipts consumers now use shared presentation; removed its temporary legacy branch and two unused detail-grid CSS selectors after consumer checks. Generic receipt/file-list utilities remain for curriculum and delivery/review consumers. Corrected the inventory's nonexistent confirmation dialog and delete action. No backend, migration, permission or workflow rule changed.
 
-Sixteen enrolment/evidence-file/foundation-check domain tests pass (50.10s). Final isolated record browser suite passes (1.2m / 1.8m overall), covering four roles, concealed out-of-scope records, summary-only access, real separate sensitive grant, loading/empty/error recovery, real queued worker receipts, stale-action retry, upload validation/failure retention/success reset, quarantine/download denial, existing destination links, themes, long labels, keyboard activation and axe A/AA/overflow at 320–1440px. Overview regression passes (44.5s / 1.3m overall). Final TypeScript, separate-output production build and whitespace checks pass. Desktop/mobile/summary screenshots inspected; evidence and test-assumption corrections are in `GLOBAL_UI_TRAINING_RECORD_QA.md` and `screenshots/global-training-record/`.
+Sixteen enrolment/evidence-file/foundation-check domain tests pass (50.10s). Final isolated record browser suite passes (1.2m / 1.8m overall), covering four roles, concealed out-of-scope records, summary-only access, real separate sensitive grant, loading/empty/error recovery, real queued worker receipts, stale-action retry, upload validation/failure retention/success reset, quarantine/download denial, existing destination links, themes, long labels, keyboard activation and axe A/AA/overflow at 320â€“1440px. Overview regression passes (44.5s / 1.3m overall). Final TypeScript, separate-output production build and whitespace checks pass. Desktop/mobile/summary screenshots inspected; evidence and test-assumption corrections are in `GLOBAL_UI_TRAINING_RECORD_QA.md` and `screenshots/global-training-record/`.
 
 Eleven additional route rows are checked. All 67 originally inventoried untracked file hashes and stashes are unchanged. Nothing pushed/deployed; V2 untouched. No human acceptance, full parity, global completion, production readiness, live scanning or fresh PostgreSQL/RLS qualification is claimed. Next bounded feature: onboarding `/enrolments/[id]/onboarding`.
 
-## Onboarding — locally verified, 18 November 2026
+## Onboarding â€” locally verified, 18 November 2026
 
 `/enrolments/[id]/onboarding` and its assessment-upload/curriculum-creation controls use the shared shell and visual system. Existing seven-step structure, field order, schedule/KPI groups, review disclosures, native confirmations, autosave/version requests and permissions remain. Connected input/calendar/curriculum dirty state and pending saves to the existing shared work guard, closing the client-switch/sign-out draft-loss gap; removed the duplicate child unload guard. Signed-out direct visits now reach login. No backend, migration, approval, scan, immutable-record, budget or N+2 rule changed. Generic legacy step/review/editor styles still have consumers and remain.
 
-Eighteen onboarding/learning-plan/calendar domain tests pass (26.79s). Final isolated UI suite passes (48.1s / 55.5s overall), covering seven steps, roles and separate sensitive authority, loading/retry, upload/save/create recovery, newer edits during autosave, real stale-tab retention, cancelled dirty shell mutations, pending-save sign-out refusal, assessment reconfirmation, shared calendar and actual curriculum creation. Theme precedence, keyboard focus, long labels, active/read-only display fixtures, coarse-pointer targets and axe A/AA/overflow at 320–1440px pass. Existing shell regression passes (14.6s / 23.0s overall). TypeScript, separate-output production build and whitespace checks pass. Profile/review desktop and schedule/KPI mobile screenshots inspected; evidence in `GLOBAL_UI_ONBOARDING_QA.md` and `screenshots/global-onboarding/`.
+Eighteen onboarding/learning-plan/calendar domain tests pass (26.79s). Final isolated UI suite passes (48.1s / 55.5s overall), covering seven steps, roles and separate sensitive authority, loading/retry, upload/save/create recovery, newer edits during autosave, real stale-tab retention, cancelled dirty shell mutations, pending-save sign-out refusal, assessment reconfirmation, shared calendar and actual curriculum creation. Theme precedence, keyboard focus, long labels, active/read-only display fixtures, coarse-pointer targets and axe A/AA/overflow at 320â€“1440px pass. Existing shell regression passes (14.6s / 23.0s overall). TypeScript, separate-output production build and whitespace checks pass. Profile/review desktop and schedule/KPI mobile screenshots inspected; evidence in `GLOBAL_UI_ONBOARDING_QA.md` and `screenshots/global-onboarding/`.
 
 Twelve additional route rows are checked. All 67 originally inventoried untracked file hashes and stashes are unchanged. Nothing pushed/deployed; V2 untouched. No human acceptance, full parity, global completion, production readiness, live scanning or fresh PostgreSQL/RLS qualification is claimed. Next bounded feature: curriculum editor `/enrolments/[id]/plan`.
 
@@ -842,16 +846,16 @@ The Client Admin variant of /dashboard uses page 05 desktop and mobile workspace
 
 The shared navigation now shows the active client and uses the client chooser across learning workspace routes. See the sidebar follow-up in CLIENT_ADMIN_WORKSPACE_QA.md.
 
-## Coordinator workspace Overview � 2 December 2026
+## Coordinator workspace Overview ï¿½ 2 December 2026
 
 Implemented the Coordinator view of /dashboard on baseline c235a6a with scoped metrics, tasks, quick links and recent activity. My Learners and Progress and evidence are labelled unavailable. Nine enrolment and workspace domain tests passed. The isolated Coordinator browser scenario passed sign-in, navigation, loading, error and retry, overflow across nine widths and axe WCAG A/AA checks at 390 and 1440 px. Local screenshots are in output/playwright/coordinator-overview. Human review remains deferred.
 
-## Coordinator My Learners and Learner Detail � local implementation
+## Coordinator My Learners and Learner Detail ï¿½ local implementation
 Allocated learner list and detail routes use the authenticated client and allocation scope. Search, attention/team filters and page are in the URL. Sensitive plan foundation and task details depend on the existing permissions. Seven enrolment domain tests passed. The isolated signed-in browser scenario exercised Overview, search, learner detail and return navigation at 390 and 1440 px; screenshots are in output/playwright/learners. Local port 3100 returned the expected unauthenticated 401 on the new endpoint after restart. Signed-in operator review on 3100 and visual acceptance are pending.
 
 Learner Detail now uses the mobile stacked layout and desktop summary/action columns. Signed-in directory/detail navigation passed at 390 and 1440 px and both detail screenshots were inspected. TypeScript and seven enrolment domain tests passed. Additional browser checks covered 320 px overflow and simulated no-plan, restricted foundation, retry and multiple-plan selection states.
 
-## Coordinator Learning Plans � 2 December 2026
+## Coordinator Learning Plans — 2 December 2026
 The Coordinator directory at /enrolments shows searchable plan cards on mobile and programme, member, coordinator and stage columns on desktop. Open leads to training record detail. The view uses current and historical access rules, checks sensitive access before revealing a primary coordinator and filters before pagination. The isolated Coordinator browser scenario passed stage retention, empty search recovery, record navigation and overflow at 320/390/1440 px. Desktop and mobile screenshots were inspected in output/playwright/learning-plans. Ten enrolment and API-contract tests passed, including personal plans, privacy, pagination and bounded query count. TypeScript and a local production build passed. Human review remains pending.
 The shared training-directory browser scenario also passed after correcting client-theme badge and pagination contrast. It covers role-scoped views, keyboard navigation, pagination, retry and accessibility checks.
 
