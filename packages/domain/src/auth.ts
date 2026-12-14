@@ -40,6 +40,17 @@ type Session = {
   authentication_mode: 'local_password' | 'mock';
   identity_id: string | null;
 };
+function activeSessionQuery() {
+  const skipIdle =
+    process.env.NODE_ENV === 'development' &&
+    process.env.TRAINING_DEV_DISABLE_IDLE_TIMEOUT === 'true' &&
+    process.env.TRAINING_LOCAL_PRODUCTION !== 'true' &&
+    (process.env.TRAINING_ENVIRONMENT ?? 'test') === 'test';
+  const idle = "last_seen_at>now()-interval '30 minutes'";
+  return `SELECT * FROM sessions WHERE token_hash=$1 AND expires_at>now()
+    AND (${skipIdle ? 'user_id IS NOT NULL OR ' : ''}${idle}) FOR UPDATE`;
+}
+
 export class Auth {
   constructor(
     readonly db: Database,
@@ -366,12 +377,7 @@ export class Auth {
       const installed = Boolean((await sql.query('SELECT singleton FROM installation')).rowCount);
       let session: Session | undefined;
       if (token)
-        session = (
-          await sql.query<Session>(
-            `SELECT * FROM sessions WHERE token_hash=$1 AND expires_at>now() AND last_seen_at>now()-interval '30 minutes' FOR UPDATE`,
-            [digest(token)],
-          )
-        ).rows[0];
+        session = (await sql.query<Session>(activeSessionQuery(), [digest(token)])).rows[0];
       let user: AuthUser | null = null;
       if (session?.user_id) {
         const found = (
@@ -449,12 +455,7 @@ export class Auth {
     csrf?: string,
     requireUser = true,
   ): Promise<{ session: Session; user: StoredUser | null }> {
-    const session = (
-      await sql.query<Session>(
-        "SELECT * FROM sessions WHERE token_hash=$1 AND expires_at>now() AND last_seen_at>now()-interval '30 minutes' FOR UPDATE",
-        [digest(token)],
-      )
-    ).rows[0];
+    const session = (await sql.query<Session>(activeSessionQuery(), [digest(token)])).rows[0];
     requireCondition(session, 401, 'session_expired', 'Your session has expired. Sign in again.');
     if (csrf !== undefined)
       requireCondition(

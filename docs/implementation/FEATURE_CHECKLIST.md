@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Local development login idle timeout - 14 December 2026
+
+TRAINING_DEV_DISABLE_IDLE_TIMEOUT=true skips the 30-minute idle check for signed-in development sessions in the test environment. Guest sessions, local production and absolute expiry retain their limits. The example defaults to false. All 12 auth tests and typecheck passed.
+
 ## RET-10 cancelled recovery - 14 December 2026
 
 Resume checks the work guard before refreshing the assignment. Cancelling preserves the local file and context and restores keyboard focus. Chrome verified repeated cancellation, double-click recovery, a failed read, expiry during confirmation and completion in another tab. See [recovery QA](ASSESSMENT_RETAKE_QA.md). Final independent verification remains pending.
