@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Assessment directory row actions — 14 December 2026
+
+The definition and assigned-assessment tables use one row-specific ellipsis disclosure. Assigned titles also link directly to the assignment. Isolated Chrome directory QA passed at 320, 390, 800 and 1440px, including action destinations, keyboard focus and dismissal, offscreen dismissal, accessibility checks, filtering, paging and role-specific access. Builder appearance, Next navigation and the integrated foundation browser workflow passed, as did TypeScript. The foundation check verifies that uploaded evidence stays disabled in either pending scan state. The designer agent checked the final desktop and mobile captures and the reviewer agent checked the scroll fix. Human technical, UX and owner acceptance remain deferred.
+
 ## Local development login idle timeout - 14 December 2026
 
 TRAINING_DEV_DISABLE_IDLE_TIMEOUT=true skips the 30-minute idle check for signed-in development sessions in the test environment. Guest sessions, local production and absolute expiry retain their limits. The example defaults to false. All 12 auth tests and typecheck passed.

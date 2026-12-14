@@ -1,0 +1,70 @@
+.actions {
+  display: inline-flex;
+  vertical-align: middle;
+}
+.trigger {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-muted);
+  cursor: pointer;
+}
+.icon {
+  width: 24px;
+  height: 24px;
+  background: currentColor;
+  mask: url('/images/assessments/ellipsis.svg') center / contain no-repeat;
+}
+.trigger:hover,
+.trigger[aria-expanded='true'],
+.popup a:hover,
+.popup a:focus-visible {
+  background: var(--ui-raised);
+  color: var(--ui-text);
+}
+.trigger:focus-visible,
+.popup a:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+.popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(168px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  text-align: start;
+}
+.popup a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 10px;
+  border-radius: var(--ui-radius-control);
+  color: inherit;
+  font: 500 var(--ui-text-body)/20px var(--ui-font);
+  text-decoration: none;
+}
+@media (pointer: coarse), (max-width: 1270px) {
+  .trigger {
+    width: 44px;
+    height: 44px;
+  }
+  .popup a {
+    min-height: 44px;
+  }
+}
