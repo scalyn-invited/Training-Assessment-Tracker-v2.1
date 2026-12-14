@@ -1,5 +1,14 @@
 # V2.1 migration checklist
 
+## Assessment Builder Enhancement, Phase 5 - 14 December 2026
+
+- [x] Added assessment and section preview from the authorised in-memory editor draft.
+- [x] Reused learner question presentation and forward-only timed navigation.
+- [x] Verified browser isolation, responsive layouts, focus restoration, repeated sessions and the actual learner retake workflow.
+- [x] Completed independent automated code and UX review. Human review and owner acceptance remain deferred.
+
+[Phase checklist, changed files and browser evidence](ASSESSMENT_BUILDER_PHASE_5_QA.md).
+
 ## Assessment Builder Enhancement, Phase 4 - 14 December 2026
 
 - [x] Integrated section-specific manual creation, flat JSON import and configured synthetic generation with the existing proposal dialogs.

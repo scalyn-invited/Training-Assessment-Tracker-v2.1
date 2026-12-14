@@ -2,6 +2,7 @@ import { styleBuilderElement, styleBuilderRoot } from './presentation';
 import { mountJsonProposalImport } from './proposal-preview.js';
 import { mountTopicGeneration } from './topic-generation.js';
 import { mountProposalDialogs } from './proposal-dialogs';
+import { openLearnerPreview } from './learner-preview';
 import { Editor } from '@tiptap/core';
 import { mountPromptEditor, renderPromptPreview, promptExtensions } from '../rich-text-editor/editor.js';
 import { registerWorkGuard } from '../work-guard';
@@ -104,7 +105,7 @@ $('go-to-questions').addEventListener('click', () => section('questions'));
 const mobileLayout = matchMedia('(max-width: 800px)');
 const headerActions = root.querySelector('.builder-header .builder-actions');
 function placeSaveAction() {
-    (mobileLayout.matches ? $('builder-mobile-actions') : headerActions).append($('save-definition'));
+    (mobileLayout.matches ? $('builder-mobile-actions') : headerActions).append($('preview-assessment'), $('save-definition'));
 }
 mobileLayout.addEventListener('change', placeSaveAction);
 placeSaveAction();
@@ -293,6 +294,28 @@ let dragging, indicator;
 function clearDrag() {
     indicator?.removeAttribute('data-insert'); indicator = undefined; dragging = undefined;
 }
+function preview(section) {
+    const sections = section ? [section] : state.sections;
+    const questions = section ? state.questions.filter(q => section.question_ids.includes(q.id)) : state.questions;
+    const trigger = section ? $('actions-section-' + section.id) : $('preview-assessment');
+    openLearnerPreview(root, {
+        title: state.title || 'Untitled assessment',
+        references: state.questions.map(({id}) => ({id})),
+        warnings: Object.entries(builderIssues({...state, questions, sections})).filter(([key]) => /^(questions|sections|title)/.test(key) && !key.endsWith('.correct')).map(([, message]) => message),
+        sections: clone(sections),
+        questions: questions.map(q => {
+            const copy = clone(q);
+            if (copy.prompt_html) {
+                const host = document.createElement('div');
+                renderPromptPreview(host, copy.prompt_html);
+                copy.prompt_html = host.innerHTML;
+            }
+            return copy;
+        }),
+        scope: section ? 'Section preview - ' + (section.title || 'Untitled section') : 'Assessment preview',
+    }, trigger, lifetime.signal);
+}
+$('preview-assessment').onclick = () => preview();
 function rowControls(row, kind, id, label, entries) {
     const panel = el('div', null, {class: 'outline-menu', id: 'menu-' + kind + '-' + id});
     panel.hidden = true;
@@ -418,6 +441,7 @@ function renderList() {
         const addQuestion = addButton(group);
         rowControls(header, 'section', group.id, 'Section ' + (index + 1), [
             ['Edit section', () => selectAssessmentSection(group.id)],
+            ['Preview section', () => preview(group)],
             ['Add question', () => addQuestion.click(), addQuestion.disabled],
             ['Duplicate section', () => duplicateSection(group), state.sections.length >= 30 || state.questions.length + group.question_ids.length > 30],
             ['Move up', () => relocate('section', group.id, 'section', state.sections[index - 1].id, false), index === 0],
