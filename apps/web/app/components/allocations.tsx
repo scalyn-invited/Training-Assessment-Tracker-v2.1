@@ -10,8 +10,10 @@ export type AllocationData = {
   allocations: {
     id: string;
     kind: string;
+    member_membership_id: string;
     member_name: string;
     coordinator_name: string;
+    coordinator_membership_id: string;
     sensitive: boolean;
   }[];
   canGrantSensitive: boolean;

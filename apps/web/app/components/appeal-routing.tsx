@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './auth-ui';
-import { Button, Select, Textarea, Panel, Feedback } from './ui/controls';
+import { Badge, Button, Select, Textarea, Panel, Feedback } from './ui/controls';
 import { registerWorkGuard } from './work-guard';
+import people from '../people/people.module.css';
 import layout from './ui/form-layout.module.css';
 import styles from './ui/assessment-directory.module.css';
 type Case = {
@@ -11,7 +12,15 @@ type Case = {
   reviewerId: string | null;
   reviewers: { id: string; name: string }[];
 };
-export function AppealRouting({ client, csrf }: { client: string; csrf: string }) {
+export function AppealRouting({
+  client,
+  csrf,
+  programmes = false,
+}: {
+  client: string;
+  csrf: string;
+  programmes?: boolean;
+}) {
   const [data, setData] = useState<{ canRoute: boolean; appeals: Case[] } | null>(null),
     [error, setError] = useState(''),
     [retry, setRetry] = useState(0);
@@ -31,25 +40,37 @@ export function AppealRouting({ client, csrf }: { client: string; csrf: string }
   }, [client, retry]);
   if (error && !data)
     return (
-      <Panel className={`${layout.panel} ${styles.panel}`}>
+      <Panel className={programmes ? people.card : `${layout.panel} ${styles.panel}`}>
         <Feedback error={error} />
         <Button onClick={() => setRetry((n) => n + 1)}>Retry appeal routing</Button>
       </Panel>
     );
   if (!data) return <p role="status">Loading appeal routing...</p>;
-  if (!data.canRoute || !data.appeals.length) return null;
+  if (!data.canRoute || (!programmes && !data.appeals.length)) return null;
   return (
-    <Panel className={`${layout.panel} ${styles.panel}`}>
-      <h2 id="appeal-routing">Assign alternate reviewers</h2>
+    <Panel className={programmes ? people.card : `${layout.panel} ${styles.panel}`}>
+      <h2 id="appeal-routing">
+        {programmes ? 'Appeal assignments' : 'Assign alternate reviewers'}
+      </h2>
       <Feedback error={error} />
       {error && <Button onClick={() => setRetry((n) => n + 1)}>Retry appeal routing</Button>}
-      <p>
-        Only a different eligible team coordinator can resolve an appeal. Assignment grants access
-        to that case only.
-      </p>
+      {programmes && data.appeals.length > 0 && (
+        <div aria-hidden="true" className={people.appealHead}>
+          <span>Appeal</span>
+          <span>Status</span>
+        </div>
+      )}
+      {!programmes && (
+        <p>
+          Only a different eligible team coordinator can resolve an appeal. Assignment grants access
+          to that case only.
+        </p>
+      )}
+      {!data.appeals.length && <p>No appeal assignments.</p>}
       {data.appeals.map((item) => (
         <RoutingForm
           key={item.id}
+          programmes={programmes}
           item={item}
           client={client}
           csrf={csrf}
@@ -60,11 +81,13 @@ export function AppealRouting({ client, csrf }: { client: string; csrf: string }
   );
 }
 function RoutingForm({
+  programmes,
   item,
   client,
   csrf,
   refresh,
 }: {
+  programmes: boolean;
   item: Case;
   client: string;
   csrf: string;
@@ -84,8 +107,20 @@ function RoutingForm({
     [],
   );
   return (
-    <details>
-      <summary>Case {item.id}</summary>
+    <details className={programmes ? people.appeal : undefined}>
+      <summary>
+        {programmes ? (
+          <>
+            <span>{item.id}</span>
+            <Badge>{item.reviewerId ? 'Assigned' : 'Unassigned'}</Badge>
+            <span>
+              Assign reviewer <img alt="" src="/images/client-people/arrow.svg" />
+            </span>
+          </>
+        ) : (
+          <>Case {item.id}</>
+        )}
+      </summary>
       <form
         onSubmit={async (e) => {
           e.preventDefault();

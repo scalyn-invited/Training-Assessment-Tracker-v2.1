@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## People programme and sensitive access review fixes - 14 December 2026
+
+Added identity details for sensitive grants and protected unsaved team and enrolment forms. Server and web types, 26 domain tests and the isolated Client Admin People browser scenario passed. See PEOPLE_PROGRAMMES_SENSITIVE_ACCESS_QA.md. Human review and owner acceptance remain deferred.
+
 ## Development switcher inactive-team review fix - 12 December 2026
 
 PR #24 P2: filter and displayed roles now exclude team assignments unless the referenced team is active, kind team, and matches organisation/environment. Regression reproduced the inactive-team false positives, then passed alongside client-wide-role preservation and team reactivation. Focused authentication/switcher/mock/API-contract suites: 25 tests passed; server/web types and diff checks passed. Evidence: `DEV_USER_SWITCHER_QA.md`. No live data or migration changes.

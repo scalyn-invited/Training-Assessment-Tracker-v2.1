@@ -102,8 +102,8 @@ export default function People() {
                 <Link href="/people" aria-current="page">
                   People{data && <Badge>{data.directoryTotal ?? data.total}</Badge>}
                 </Link>
-                <Link href="/administration#programmes">Programmes</Link>
-                <Link href="/administration#sensitive-access">
+                <Link href="/people/programmes">Programmes</Link>
+                <Link href="/people/sensitive-access">
                   Sensitive access
                   {data && data.sensitiveTotal !== undefined && (
                     <Badge>{data.sensitiveTotal}</Badge>
