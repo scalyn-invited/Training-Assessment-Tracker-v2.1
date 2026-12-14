@@ -1,5 +1,14 @@
 # V2.1 migration checklist
 
+## Assessment Builder Enhancement, Phase 2 — 14 December 2026
+
+- [x] Added contextual question and section management, independent duplication and drag reordering with keyboard and touch alternatives.
+- [x] Verified authoring IDs, answer keys, order, persistence, learner assignment sequence, cancellation, invalid drops and removal/undo in isolated Chrome.
+- [x] Verified responsive layouts and automated accessibility at all five specified widths. Independent automated review findings were fixed and rechecked.
+- [x] All 116 assessment domain tests, 6 dedicated PostgreSQL qualification tests and TypeScript checks passed.
+
+[Phase checklist, changed files, qualification limits and screenshots](ASSESSMENT_BUILDER_PHASE_2_QA.md). Human reviews and owner acceptance remain deferred.
+
 ## Assessment Builder Enhancement, Phase 1 — 14 December 2026
 
 - [x] Questions has a hierarchical outline and contextual section or question editor, with direct authoring for sectionless drafts.

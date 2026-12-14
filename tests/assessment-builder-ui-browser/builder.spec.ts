@@ -122,6 +122,38 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.getByLabel('Assessment title', { exact: true }).fill('Sectionless verification');
   await step('questions');
   await page.getByTestId('prompt-editor').fill('Direct question');
+  const actions = (name: string) => page.getByRole('button', { name, exact: true });
+  await actions('Question 1 actions').click();
+  await page
+    .locator('.outline-menu:visible')
+    .getByText('Duplicate question', { exact: true })
+    .click();
+  await page.getByTestId('prompt-editor').fill('Independent copy');
+  const handle = actions('Reorder Question 2');
+  const targetRow = page.locator('li.outline-row').first();
+  await handle.scrollIntoViewIfNeeded();
+  const sourceBox = (await handle.boundingBox())!,
+    targetBox = (await targetRow.boundingBox())!;
+  await page.mouse.move(sourceBox.x + 12, sourceBox.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(targetBox.x + 18, targetBox.y + 12, { steps: 12 });
+  await page.mouse.move(targetBox.x + 20, targetBox.y + 12);
+  await expect(targetRow).toHaveAttribute('data-insert', 'before');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(targetRow).not.toHaveAttribute('data-insert');
+  await expect(targetRow.locator('.outline-question')).toHaveText('1. Direct question');
+  await actions('Reorder Question 2').dragTo(page.locator('li.outline-row').first(), {
+    targetPosition: { x: 8, y: 2 },
+  });
+  await expect(page.locator('.outline-question').first()).toHaveText('1. Independent copy');
+  await expect(page.locator('.outline-question').first()).toHaveAttribute('aria-pressed', 'true');
+  await actions('Question 1 actions').click();
+  await actions('Move down').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.outline-question').first()).toHaveText('1. Direct question');
+  await actions('Question 2 actions').click();
+  await actions('Delete question').click();
   await page.locator('#save-definition').click();
   await expect(page).toHaveURL(/definitions\/[0-9a-f-]{36}$/);
   await page.reload();
@@ -237,7 +269,18 @@ test('shared builder preserves authoring, immutable publication and recovery', a
       expect(outlineBox.width).toBeCloseTo(editorBox.width, 0);
     }
     await a11y();
-    await screenshot('phase1-outline-' + width);
+    const trigger = page.getByRole('button', { name: 'Question 1 actions', exact: true });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Edit question', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Move up', exact: true })).toBeDisabled();
+    await a11y();
+    await page.screenshot({
+      path: 'output/playwright/assessment-builder-ui/phase2-actions-' + width + '.png',
+      fullPage: true,
+    });
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
     if (width <= 800) {
       await page.locator('.outline-question').first().focus();
       await page.keyboard.press('Escape');
@@ -282,6 +325,106 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.setViewportSize({ width: 1440, height: 900 });
   await a11y();
   await screenshot('phase1-section-editor');
+  await page.getByRole('button', { name: 'Section 1 actions', exact: true }).click();
+  await page.getByRole('button', { name: 'Duplicate section', exact: true }).click();
+  const groups = page.locator('.outline-group');
+  await expect(groups).toHaveCount(3);
+  await expect(page.locator('#section-instructions')).toHaveValue(
+    'Review the evidence before answering.',
+  );
+  await page.locator('#save-definition').click();
+  await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
+  const duplicateDraft = await (
+    await page.request.get(
+      '/api/assessments/definitions?clientId=' + client + '&id=' + page.url().split('/').pop(),
+    )
+  ).json();
+  const [firstSection, copiedSection] = duplicateDraft.sections;
+  expect(copiedSection.id).not.toBe(firstSection.id);
+  expect(copiedSection).toMatchObject({
+    title: firstSection.title,
+    instructions: firstSection.instructions,
+    introduction_seconds: 45,
+  });
+  const [mc, matrix, copiedMc, copiedMatrix] = duplicateDraft.questions;
+  expect(copiedSection.question_ids).toEqual([copiedMc.id, copiedMatrix.id]);
+  expect(copiedMc).toMatchObject({ prompt_html: mc.prompt_html, duration_seconds: 90 });
+  expect(copiedMc.choices[0].id).not.toBe(mc.choices[0].id);
+  expect(duplicateDraft.answer_key[copiedMc.id]).toBe(copiedMc.choices[0].id);
+  for (const key of ['areas', 'ratings']) {
+    expect(copiedMatrix.matrix[key].map((item: { id: string }) => item.id)).not.toEqual(
+      matrix.matrix[key].map((item: { id: string }) => item.id),
+    );
+    expect(copiedMatrix.matrix[key].map(({ id, ...fields }: { id: string }) => fields)).toEqual(
+      matrix.matrix[key].map(({ id, ...fields }: { id: string }) => fields),
+    );
+  }
+  await page.reload();
+  await step('questions');
+  await expect(groups).toHaveCount(3);
+  const copy = groups.nth(1);
+  await copy.getByRole('button', { name: '2. Practice', exact: true }).click();
+  const originalIds = await groups
+    .first()
+    .locator('li [id^="actions-"]')
+    .evaluateAll((nodes) => nodes.map((node) => node.id));
+  const copiedIds = await copy
+    .locator('li [id^="actions-"]')
+    .evaluateAll((nodes) => nodes.map((node) => node.id));
+  expect(copiedIds).toHaveLength(2);
+  expect(new Set([...originalIds, ...copiedIds]).size).toBe(4);
+  const copyHeader = copy.locator('.outline-section-row');
+  const copyActions = copy.getByRole('button', { name: 'Question 3 actions', exact: true });
+  await copyActions.click();
+  await actions('Move to section').click();
+  await actions('Move to Evidence (section 3)').click();
+  await expect(copyHeader.locator('[aria-pressed=true]')).toHaveCount(1);
+  await groups.last().getByRole('button', { name: 'Question 5 actions', exact: true }).click();
+  await actions('Move to section').click();
+  await actions('Move to Practice (section 2)').click();
+  await copy
+    .locator('li [draggable]')
+    .last()
+    .dragTo(copy.locator('li').first(), { targetPosition: { x: 8, y: 2 } });
+  await expect(copy.locator('li [id^="actions-"]').first()).toHaveAttribute('id', copiedIds[0]);
+  await copyHeader.locator('[draggable]').dragTo(groups.first().locator('li').first());
+  await expect(copy.locator('li [id^="actions-"]').first()).toHaveAttribute('id', copiedIds[0]);
+  await copy
+    .locator('li [draggable]')
+    .first()
+    .dragTo(groups.last().locator('.outline-section-row'));
+  await expect(groups.last().locator('li')).toHaveCount(2);
+  await groups.last().locator('li [draggable]').last().dragTo(copyHeader);
+  await expect(copy.locator('li')).toHaveCount(2);
+  await groups.first().locator('.outline-section-row').scrollIntoViewIfNeeded();
+  await copyHeader.locator('[draggable]').dragTo(groups.first().locator('.outline-section-row'), {
+    targetPosition: { x: 106, y: 14 },
+    steps: 12,
+  });
+  await expect(groups.first().locator('li [id^="actions-"]').last()).toHaveAttribute(
+    'id',
+    copiedIds[0],
+  );
+  await page.getByRole('button', { name: 'Section 1 actions', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete section', exact: true }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Remove section and questions', exact: true }).click();
+  await expect(groups).toHaveCount(2);
+  await actions('Undo section removal').click();
+  await actions('Section 1 actions').click();
+  await actions('Delete section').click();
+  await actions('Move questions and remove section').click();
+  await actions('Question 4 actions').click();
+  await actions('Delete question').click();
+  await actions('Undo section removal').click();
+  await expect(page.locator('li.outline-row')).toHaveCount(5);
+  await expect(actions('Undo removal')).toBeHidden();
+  await actions('Section 1 actions').click();
+  await actions('Delete section').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await actions('Remove section and questions').click();
+  await expect(page.locator('li.outline-row')).toHaveCount(3);
+
   await step('rubric');
   await page.getByRole('button', { name: 'Add criterion', exact: true }).click();
   await page.getByLabel('Category', { exact: true }).fill('Practice');
@@ -337,6 +480,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   const snapshot = await read();
   expect(snapshot.questions).toHaveLength(3);
   expect(snapshot.sections).toHaveLength(2);
+  expect(
+    snapshot.sections.flatMap((group: { question_ids: string[] }) => group.question_ids),
+  ).toEqual(snapshot.questions.map((question: { id: string }) => question.id));
   await page.reload();
   await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
   await step('review');
@@ -459,7 +605,20 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   ).json();
   expect(pinned.title).toBe('Shared authoring verification');
   expect(pinned.revision).toBe(published.revision);
-  expect(pinned.definition.questions).toHaveLength(3);
+  const sequence = (questions: { id: string }[]) => questions.map((question) => question.id);
+  const expectedSequence = sequence(snapshot.questions);
+  expect(sequence(pinned.definition.questions)).toEqual(expectedSequence);
+  await login('demo.1.3@example.invalid');
+  const learner = await (
+    await page.request.get('/api/assessments/assignments/' + assignment.id + '?clientId=' + client)
+  ).json();
+  expect(learner.member).toBe(true);
+  expect(sequence(learner.definition.questions)).toEqual(expectedSequence);
+  expect(
+    learner.definition.sections.flatMap((group: { question_ids: string[] }) => group.question_ids),
+  ).toEqual(expectedSequence);
+  await login('demo.1.2@example.invalid');
+  await page.reload();
   // A real competing save makes the visible version stale. Preserve edits and compare before explicit discard.
   const fork = await read(forkId);
   await post('/assessments/definitions', {

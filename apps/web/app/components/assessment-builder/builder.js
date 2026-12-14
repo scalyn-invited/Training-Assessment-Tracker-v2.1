@@ -137,7 +137,7 @@ function renderSections() {
     const actions = el('div', null, { class: 'builder-actions' });
     for (const [label, delta] of [['Move section up', -1], ['Move section down', 1]]) {
         const index = state.sections.indexOf(current);
-        const b = button(label, () => { move(state.sections, index, delta); syncOrder(); renderList(); renderQuestion(); $('section-title').focus(); status('Section moved. Unsaved changes.'); });
+        const b = button(label, () => { relocate('section', current.id, 'section', state.sections[index + delta].id, delta > 0); $('section-title').focus(); });
         b.disabled = index + delta < 0 || index + delta >= state.sections.length; actions.append(b);
     }
     const removal = el('details', null); removal.append(el('summary', 'Remove section'), el('p', `This section contains ${current.question_ids.length} questions. Move them to another section, or remove them with the section. Undo is available until saving.`));
@@ -215,6 +215,117 @@ function renderScoring(q) {
     rules.forEach(([label, text]) => body.append(el('dt', label), el('dd', text)));
     host.append(heading, body);
 }
+function copyQuestion(q) {
+    const copy = clone(q), oldKey = state.answer_key[q.id]; copy.id = uuid();
+    copy.choices.forEach(c => { const original = c.id; c.id = uuid(); if (original === oldKey) state.answer_key[copy.id] = c.id; });
+    if (copy.matrix) for (const kind of ['areas', 'ratings']) copy.matrix[kind].forEach(item => item.id = uuid());
+    return copy;
+}
+function owner(id) { return state.sections?.find(s => s.question_ids.includes(id)); }
+function duplicateQuestion(q) {
+    if (state.questions.length >= 30) return;
+    const copy = copyQuestion(q), group = owner(q.id);
+    state.questions.splice(state.questions.indexOf(q) + 1, 0, copy);
+    group?.question_ids.splice(group.question_ids.indexOf(q.id) + 1, 0, copy.id);
+    changed(); selectQuestion(copy.id);
+}
+function duplicateSection(group) {
+    if (state.sections.length >= 30 || state.questions.length + group.question_ids.length > 30) return;
+    const copies = group.question_ids.map(id => copyQuestion(state.questions.find(q => q.id === id)));
+    const copy = {...clone(group), id: uuid(), question_ids: copies.map(q => q.id)};
+    state.questions.push(...copies);
+    state.sections.splice(state.sections.indexOf(group) + 1, 0, copy);
+    syncOrder(); changed(); selectAssessmentSection(copy.id);
+}
+function updateRemovalNotice() {
+    $('removed-question').hidden = !removed.length;
+    $('removed-message').textContent = removed.length + ' question(s) removed. Undo is available until you save.';
+}
+function removeQuestion(q) {
+    const index = state.questions.indexOf(q), group = owner(q.id);
+    selectedSection = group?.id;
+    const localIndex = group ? group.question_ids.indexOf(q.id) : index;
+    removed.push({ question: clone(q), key: state.answer_key[q.id], index, sectionId: selectedSection, localIndex });
+    activeSection()?.question_ids.splice(localIndex, 1); state.questions.splice(index, 1); delete state.answer_key[q.id]; selected = state.sections !== null ? activeSection()?.question_ids[Math.min(localIndex, activeSection().question_ids.length - 1)] : state.questions[Math.min(index, state.questions.length - 1)]?.id;
+    updateRemovalNotice();
+    changed(); renderList(); renderQuestion(); $('undo-question').focus();
+}
+function relocate(kind, id, targetKind, targetId, after) {
+    const sectionMove = kind === 'section';
+    if (sectionMove && targetKind !== 'section' || id === targetId && kind === targetKind) return false;
+    const group = targetKind === 'section' ? state.sections?.find(s => s.id === targetId) : owner(targetId);
+    const source = sectionMove ? state.sections : owner(id)?.question_ids ?? state.questions;
+    const dest = sectionMove ? state.sections : group?.question_ids ?? state.questions;
+    const indexOf = (items, key) => items?.findIndex(item => (item.id ?? item) === key) ?? -1;
+    const from = indexOf(source, id);
+    const append = !sectionMove && targetKind === 'section';
+    let to = append && group ? dest.length : indexOf(dest, targetId);
+    if (from < 0 || to < 0) return false;
+    if (!append && after) to++;
+    if (source === dest && from < to) to--;
+    if (source === dest && from === to) return false;
+    dest.splice(to, 0, source.splice(from, 1)[0]);
+    syncOrder();
+    if (!sectionMove) collapsed.delete(group?.id);
+    if (selected) { selectedSection = owner(selected)?.id; collapsed.delete(selectedSection); }
+    changed(); renderList(); renderQuestion();
+    $('actions-' + kind + '-' + id)?.focus();
+    status((sectionMove ? 'Section' : 'Question') + ' moved. Unsaved changes.');
+    return true;
+}
+let dragging, indicator;
+function clearDrag() {
+    indicator?.removeAttribute('data-insert'); indicator = undefined; dragging = undefined;
+}
+function rowControls(row, kind, id, label, entries) {
+    const panel = el('div', null, {class: 'outline-menu', id: 'menu-' + kind + '-' + id});
+    panel.hidden = true;
+    const trigger = button('⋯', () => {
+        const open = panel.hidden;
+        panel.replaceChildren(...controls);
+        for (const other of $('question-list').querySelectorAll('.outline-menu')) {
+            other.hidden = true;
+            $(other.id.replace('menu-', 'actions-')).setAttribute('aria-expanded', 'false');
+        }
+        panel.hidden = !open; trigger.setAttribute('aria-expanded', String(open));
+        if (open) panel.querySelector('button:not(:disabled)').focus();
+    }, {id: 'actions-' + kind + '-' + id, 'aria-label': label + ' actions', 'aria-expanded': 'false', 'aria-controls': panel.id});
+    panel.onkeydown = event => {
+        if (event.key === 'Escape') {
+            event.stopPropagation(); panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); trigger.focus();
+        }
+    };
+    const controls = entries.map(([name, action, disabled]) => {
+        const control = button(name, action); control.disabled = Boolean(disabled); return control;
+    });
+    row.addEventListener('focusout', event => {
+        if (!row.contains(event.relatedTarget)) {
+            panel.hidden = true; trigger.setAttribute('aria-expanded', 'false');
+        }
+    });
+    const handle = button('⠿', () => trigger.click(), {draggable: 'true', 'aria-label': 'Reorder ' + label, title: 'Drag to reorder or activate for actions'});
+    handle.ondragstart = event => {
+        clearDrag(); dragging = {kind, id}; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-assessment-outline', kind);
+    };
+    handle.ondragend = clearDrag;
+    row.ondragenter = row.ondragover = event => {
+        event.stopPropagation();
+        indicator?.removeAttribute('data-insert'); indicator = undefined;
+        if (!dragging || dragging.kind === 'section' && kind !== 'section' || (dragging.kind === kind && dragging.id === id)) return;
+        event.preventDefault();
+        const box = row.getBoundingClientRect();
+        row.dataset.insert = dragging.kind !== kind ? 'inside' : event.clientY >= box.top + box.height / 2 ? 'after' : 'before';
+        indicator = row;
+    };
+    row.ondragleave = event => { if (!row.contains(event.relatedTarget)) row.removeAttribute('data-insert'); };
+    row.ondrop = event => {
+        event.stopPropagation();
+        if (!dragging || !row.dataset.insert) return;
+        event.preventDefault();
+        relocate(dragging.kind, dragging.id, kind, id, row.dataset.insert === 'after'); clearDrag();
+    };
+    row.prepend(handle); row.append(trigger, panel);
+}
 function renderList() {
     const host = $('question-list'); host.replaceChildren();
     function addButton(group) {
@@ -233,6 +344,25 @@ function renderList() {
             const title = state.questions[i].prompt.trim() || 'Untitled question';
             const row = el('li', null);
             row.append(button((i + 1) + '. ' + title, () => selectQuestion(id), {title, 'aria-pressed': String(id === selected), class: 'secondary outline-question'}));
+            const q = state.questions[i], n = ids.indexOf(id);
+            const entries = [
+                ['Edit question', () => selectQuestion(id)],
+                ['Duplicate question', () => duplicateQuestion(q), state.questions.length >= 30],
+                ['Move up', () => relocate('question', id, 'question', ids[n - 1], false), n === 0],
+                ['Move down', () => relocate('question', id, 'question', ids[n + 1], true), n === ids.length - 1],
+            ];
+            if (state.sections?.length > 1) entries.push(['Move to section', event => {
+                const panel = event.currentTarget.parentElement;
+                panel.replaceChildren(...state.sections.filter(group => !group.question_ids.includes(id)).map(group =>
+                    button('Move to ' + (group.title || 'Untitled section') + ' (section ' + (state.sections.indexOf(group) + 1) + ')',
+                        () => relocate('question', id, 'section', group.id, true))));
+                panel.hidden = false;
+                $('actions-question-' + id).setAttribute('aria-expanded', 'true');
+                panel.firstElementChild.focus();
+            }]);
+            entries.push(['Delete question', () => removeQuestion(q)]);
+            row.className = 'outline-row';
+            rowControls(row, 'question', id, 'Question ' + (i + 1), entries);
             list.append(row);
         }
         return list;
@@ -251,7 +381,23 @@ function renderList() {
             }
             renderList(); $(expand.id).focus();
         }, {id: 'expand-' + group.id, 'aria-label': 'Questions in ' + name, 'aria-controls': list.id, 'aria-expanded': String(!list.hidden)});
-        block.append(expand, button(name, () => selectAssessmentSection(group.id), {'aria-pressed': String(!selected && selectedSection === group.id)}), list, addButton(group));
+        const header = el('div', null, {class: 'outline-row outline-section-row'});
+        header.append(expand, button(name, () => selectAssessmentSection(group.id), {'aria-pressed': String(!selected && selectedSection === group.id)}));
+        const addQuestion = addButton(group);
+        rowControls(header, 'section', group.id, 'Section ' + (index + 1), [
+            ['Edit section', () => selectAssessmentSection(group.id)],
+            ['Add question', () => addQuestion.click(), addQuestion.disabled],
+            ['Duplicate section', () => duplicateSection(group), state.sections.length >= 30 || state.questions.length + group.question_ids.length > 30],
+            ['Move up', () => relocate('section', group.id, 'section', state.sections[index - 1].id, false), index === 0],
+            ['Move down', () => relocate('section', group.id, 'section', state.sections[index + 1].id, true), index === state.sections.length - 1],
+            ['Delete section', () => {
+                selectAssessmentSection(group.id);
+                const removal = $('assessment-section-manager').querySelector('details');
+                removal.open = true; removal.querySelector('summary').focus();
+            }],
+        ]);
+        const count = el('small', String(group.question_ids.length) + (group.question_ids.length === 1 ? ' question' : ' questions'));
+        block.append(header, count, list, addQuestion);
         host.append(block);
     }
     const add = button(state.sections === null ? 'Organise into sections' : 'Add section', () => {
@@ -283,6 +429,8 @@ function renderList() {
         state.sections.forEach(s => s.question_ids = s.question_ids.filter(id => !restored.question_ids.includes(id)));
         state.sections.splice(sectionUndo.index, 0, restored); state.questions.push(...missing);
         missing.forEach(q => { if (sectionUndo.keys[q.id]) state.answer_key[q.id] = sectionUndo.keys[q.id]; });
+        removed = removed.filter(entry => !missing.some(q => q.id === entry.question.id));
+        updateRemovalNotice();
         sectionUndo = null; syncOrder(); changed(); selectAssessmentSection(restored.id); status('Section removal undone. Unsaved changes.');
     }));
 }
@@ -305,28 +453,21 @@ function renderQuestion() {
     const localIndex = activeSection() ? order.indexOf(q.id) : index;
     const actions = el('div', null, { class: 'builder-actions' });
     for (const [label, delta] of [['Move question up', -1], ['Move question down', 1]]) {
-        const b = button(label, () => { move(order, localIndex, delta); syncOrder(); renderList(); renderQuestion(); $('question-type').focus(); status(`Question moved to position ${index + delta + 1}. Unsaved changes.`); });
+        const b = button(label, () => { const target = order[localIndex + delta]; relocate('question', q.id, 'question', target.id ?? target, delta > 0); $('question-type').focus(); });
         b.disabled = localIndex + delta < 0 || localIndex + delta >= order.length; actions.append(b);
     }
     const duplicate = button('Duplicate question', () => {
-        const copy = clone(q), oldKey = state.answer_key[q.id]; copy.id = uuid();
-        copy.choices.forEach(c => { const original = c.id; c.id = uuid(); if (original === oldKey) state.answer_key[copy.id] = c.id; });
-        if (copy.matrix) for (const kind of ['areas', 'ratings']) copy.matrix[kind].forEach(item => item.id = uuid());
-        state.questions.splice(index + 1, 0, copy); activeSection()?.question_ids.splice(localIndex + 1, 0, copy.id); syncOrder(); selected = copy.id; changed(); renderList(); renderQuestion(); $('question-type').focus();
+        duplicateQuestion(q);
     });
     duplicate.disabled = state.questions.length >= 30;
     actions.append(duplicate, button('Remove question', () => {
-        removed.push({ question: clone(q), key: state.answer_key[q.id], index, sectionId: selectedSection, localIndex });
-        activeSection()?.question_ids.splice(localIndex, 1); state.questions.splice(index, 1); delete state.answer_key[q.id]; selected = state.sections !== null ? activeSection()?.question_ids[Math.min(localIndex, activeSection().question_ids.length - 1)] : state.questions[Math.min(index, state.questions.length - 1)]?.id;
-        $('removed-question').hidden = false; $('removed-message').textContent = `${removed.length} question(s) removed. Undo is available until you save.`;
-        changed(); renderList(); renderQuestion(); $('undo-question').focus();
+        removeQuestion(q);
     })); card.append(actions);
     if (state.sections !== null && state.sections.length > 1) {
         const target = el('select', null, { id: 'question-destination' });
         state.sections.filter(s => s.id !== selectedSection).forEach(s => target.append(el('option', s.title || 'Untitled section', { value: s.id })));
         card.append(el('label', 'Move question to section', { for: target.id }), target, button('Move question', () => {
-            activeSection().question_ids.splice(localIndex, 1); state.sections.find(s => s.id === target.value).question_ids.push(q.id);
-            selectedSection = target.value; collapsed.delete(selectedSection); syncOrder(); changed(); renderList(); renderQuestion(); $('question-type').focus(); status('Question moved. Its answers and content are unchanged. Unsaved changes.');
+            relocate('question', q.id, 'section', target.value, true); $('question-type').focus();
         }));
     }
     card.append(el('label', 'Question type', { for: 'question-type' }));
@@ -479,7 +620,7 @@ $('undo-question').addEventListener('click', () => {
     removed.pop();
     if (state.sections !== null) { selectedSection = last.sectionId; collapsed.delete(selectedSection); activeSection().question_ids.splice(last.localIndex, 0, last.question.id); }
     state.questions.splice(Math.min(last.index, state.questions.length), 0, last.question); if (last.key) state.answer_key[last.question.id] = last.key;
-    syncOrder(); showOutline(false); selected = last.question.id; $('removed-question').hidden = !removed.length; changed(); renderList(); renderQuestion(); $('question-type').focus();
+    syncOrder(); showOutline(false); selected = last.question.id; updateRemovalNotice(); changed(); renderList(); renderQuestion(); $('question-type').focus();
 });
 function renderRubric(openId) {
     const cards = $('criterion-cards'); cards.replaceChildren();
@@ -543,7 +684,7 @@ function updateCardErrors() {
     list.hidden = !errors.length;
 }
 function goError(key) {
-    if (key.startsWith('sections')) { const s = state.sections?.[Number(key.split('.')[1])]; section('questions'); selectAssessmentSection(s?.id || selectedSection); if (key.endsWith('question_ids')) { showOutline(true); $('expand-' + selectedSection)?.parentElement.lastElementChild.focus(); } }
+    if (key.startsWith('sections')) { const s = state.sections?.[Number(key.split('.')[1])]; section('questions'); selectAssessmentSection(s?.id || selectedSection); if (key.endsWith('question_ids')) { showOutline(true); $('expand-' + selectedSection)?.closest('.outline-group').lastElementChild.focus(); } }
     else if (key.startsWith('questions')) { const q = state.questions[Number(key.split('.')[1])]; if (q) { selected = q.id; selectedSection = state.sections?.find(s => s.question_ids.includes(q.id))?.id; collapsed.delete(selectedSection); showOutline(false); } section('questions'); renderList(); renderQuestion(); const parts = key.split('.'); if (parts[2] === 'matrix') { const item = q?.matrix?.[parts[3]]?.[Number(parts[4])]; (item ? $(`matrix-${parts[3]}-${item.id}`) : $(`add-matrix-${parts[3]}`))?.focus(); } else editor?.commands.focus(); }
     else if (key.startsWith('criteria') || key.startsWith('rubric.criteria')) { const parts = key.replace('rubric.', '').split('.'); const c = state.criteria[Number(parts[1])]; section('rubric'); renderRubric(c?.id); if (c) $(`criterion-${c.id}-${parts[2] || 'category'}`)?.focus(); }
     else { section('details'); $(key.includes('threshold') ? 'assessment-threshold' : 'assessment-title').focus(); }
