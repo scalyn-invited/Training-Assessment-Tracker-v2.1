@@ -78,11 +78,18 @@ const schema = z
 export type AssessmentProposals = z.infer<typeof schema>;
 export function parseAssessmentProposals(input: unknown): AssessmentProposals {
   const result = schema.safeParse(input);
-  if (!result.success)
+  if (!result.success) {
+    const details = result.error.issues.slice(0, 5).map(issue => {
+      const path = issue.path.join('.') || 'File';
+      if (issue.code === 'unrecognized_keys')
+        return path + (issue.keys.includes('sections') ? ': section hierarchies are unsupported in this flat format.' : ': contains unsupported fields.');
+      return path + ': ' + issue.message;
+    });
     throw new DomainError(
       422,
       'invalid_assessment_proposal',
-      'Use the assessment-proposals-v1 format with bounded plain-text questions, unique references and valid rubric weights.',
+      'Invalid assessment-proposals-v1 file. ' + details.join(' '),
     );
+  }
   return result.data;
 }

@@ -61,6 +61,16 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
   }
   await page.getByLabel('Assessment title', { exact: true }).fill('Topic review fixture');
   await page.locator('[data-section=questions]').click();
+  await page.getByRole('button', { name: 'Organise into sections' }).click();
+  await page.getByLabel('Section title (required for publication)').fill('Private section heading');
+  await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  const contextual = page.getByRole('button', { name: 'Generate with AI' });
+  await contextual.click();
+  await expect(
+    page.getByRole('combobox', { name: 'Add questions to' }).locator('option:checked'),
+  ).toHaveText('1. Private section heading');
+  await page.keyboard.press('Escape');
+  await expect(contextual).toBeFocused();
   const modal = page.getByRole('dialog', { name: 'Generate questions', exact: true });
   const entry = page.getByRole('button', { name: 'Generate questions', exact: true });
   const open = async () => {
@@ -275,7 +285,7 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
   ).toBeDisabled();
   page.once('dialog', (dialog) => dialog.dismiss());
   await page.getByRole('button', { name: 'Replace assessment rubric', exact: true }).click();
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     const bounds = await modal.boundingBox();
     expect(bounds).not.toBeNull();
@@ -318,6 +328,8 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
   const saved = await (
     await page.request.get(`/api/assessments/definitions?id=${id}&clientId=${clientId}`)
   ).json();
+  expect(saved.sections[0].question_ids).toEqual(saved.questions.map((q: { id: string }) => q.id));
+  expect(JSON.stringify(admissions)).not.toContain('Private section heading');
   expect(saved.questions).toHaveLength(6);
   expect(saved.questions[0].prompt).toBe('');
   for (const q of saved.questions.filter((q: any) => q.type === 'multiple_choice'))

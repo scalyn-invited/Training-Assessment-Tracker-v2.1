@@ -35,6 +35,9 @@ export const sample = {
   },
 };
 describe('assessment proposal contract', () => {
+  it('explains why a structured collection cannot be applied', () => {
+    expect(() => proposals.parseAssessmentProposals({ ...sample, sections: [] })).toThrow(/section hierarchies are unsupported/);
+  });
   it.each([
     { ...sample, format: 'v2' },
     { ...sample, title: 'unexpected' },

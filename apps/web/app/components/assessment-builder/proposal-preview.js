@@ -13,7 +13,7 @@ export function renderProposalPreview(
     el('h3', 'Review proposed questions', { tabindex: '-1' }),
     el(
       'p',
-      'Review the prompts and proposed answers. Selected questions append to the current section. Existing questions, including blank questions, stay unchanged. Nothing is saved or published automatically.',
+      `Review ${proposal.questions.length} proposed question(s). Selected questions append after existing questions in the destination shown above. Nothing is saved or published automatically.`,
     ),
   );
   const appendButton = button('Append selected questions', () => {
@@ -229,7 +229,7 @@ export function mountJsonProposalImport(host, { el, button, request, append, rep
     el('h3', 'Select a JSON file'),
     el(
       'p',
-      'Use assessment-proposals-v1, UTF-8 JSON up to 256 KiB. Plain text only; no HTML or images. Up to 30 questions per file and per assessment. Review answers and apply the assessment rubric separately.',
+      'Use assessment-proposals-v1, UTF-8 JSON up to 256 KiB. Import a flat question collection. Files containing sections, images or unknown fields are rejected. Up to 30 questions per file and per assessment. Review answers and apply the assessment rubric separately.',
     ),
     el('label', 'JSON proposal file', { for: file.id }),
     file,

@@ -275,6 +275,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.getByRole('button', { name: 'Remove question', exact: true }).click();
   await openOutline();
   await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.getByRole('button', { name: 'Create manually', exact: true }).click();
   await expect(page.locator('#question-type')).toBeFocused();
   await page.getByLabel('Question type', { exact: true }).selectOption('self_assessment');
   await page.getByTestId('prompt-editor').fill('Reflect on current practice.');
@@ -331,6 +332,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await screenshot('matrix-author-mobile');
   await openOutline();
   await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.getByRole('button', { name: 'Create manually', exact: true }).click();
   await expect(page.locator('#question-type')).toBeFocused();
   await page.getByTestId('prompt-editor').fill('Explain the evidence for your choice.');
   await openOutline();
@@ -342,6 +344,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   const evidenceGroup = page.getByRole('group', { name: '2. Evidence', exact: true });
   await evidenceGroup.getByRole('button', { name: 'Questions in 2. Evidence' }).click();
   await evidenceGroup.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.getByRole('button', { name: 'Create manually', exact: true }).click();
   await expect(page.locator('#question-type')).toBeFocused();
   await expect(page.locator('#question-card h3').first()).toHaveText('Evidence · Question 4');
   await openOutline();

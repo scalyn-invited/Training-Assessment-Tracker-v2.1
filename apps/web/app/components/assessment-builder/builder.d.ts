@@ -1,6 +1,7 @@
 export type BuilderState = {
   id: string | null;
   version: number;
+  generationAvailable?: boolean;
   revision?: number;
   source_definition_id?: string | null;
   source_revision?: number | null;

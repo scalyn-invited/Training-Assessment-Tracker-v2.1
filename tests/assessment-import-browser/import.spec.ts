@@ -28,6 +28,11 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   const clientId = clients.find((c: any) => c.name === 'Demo Client 1').id;
   await post('/clients/select', { clientId });
   expect((await post('/assessments/proposals/validate', { clientId, source })).status()).toBe(403);
+  expect(
+    (
+      await page.request.get('/api/assessments/proposals/capabilities?clientId=' + clientId)
+    ).status(),
+  ).toBe(403);
   await page.context().clearCookies();
   await post('/auth/login', {
     email: 'demo.1.2@example.invalid',
@@ -71,6 +76,17 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await page.locator('[data-section=questions]').click();
   await page.getByRole('button', { name: 'Organise into sections' }).click();
   await page.getByLabel('Section title (required for publication)').fill('First section');
+  const group = page.getByRole('group', {name: '1. First section', exact: true});
+  await group.getByRole('button', {name: 'Add question', exact: true}).click();
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({width, height: 900});
+    const toggle = page.locator('#outline-toggle');
+    if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    await expect(group.getByRole('button', {name: 'Import from JSON'})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({path: `docs/implementation/screenshots/assessment-builder-phase-4/outline-${width}.png`});
+  }
+  await page.setViewportSize({width: 1440, height: 900});
   await expect(page.getByLabel('JSON proposal file')).toBeHidden();
   const modal = page.getByRole('dialog', { name: 'Import questions', exact: true });
   const entry = page.getByRole('button', { name: 'Import questions', exact: true });
@@ -176,7 +192,7 @@ test('JSON proposals require author review, append safely and keep rubric indepe
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
       .violations,
   ).toEqual([]);
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     const bounds = await modal.boundingBox();
     expect(bounds).not.toBeNull();
@@ -199,7 +215,7 @@ test('JSON proposals require author review, append safely and keep rubric indepe
       ),
     ).toBe(true);
     await page.screenshot({
-      path: `output/playwright/assessment-import-dialog-${width}.png`,
+      path: `docs/implementation/screenshots/assessment-builder-phase-4/import-${width}.png`,
       fullPage: true,
     });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -315,12 +331,35 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await open();
   await expect(page.getByRole('heading', { name: 'Review proposed questions' })).toBeVisible();
-  // Apply to the section selected at action time, not the section at import time.
+  // Outline navigation preserves the reviewed destination until explicitly changed.
   await close();
   const outlineToggle = page.locator('#outline-toggle');
   if (await outlineToggle.isVisible()) await outlineToggle.click();
   await page.getByRole('button', { name: 'Add section', exact: true }).click();
   await page.getByLabel('Section title (required for publication)').fill('Second section');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const second = page.getByRole('group', { name: '2. Second section', exact: true });
+  await second.getByRole('button', { name: 'Add question', exact: true }).click();
+  await expect(second.getByRole('button', { name: /Generate with AI/ })).toHaveCount(0);
+  const contextual = second.getByRole('button', { name: 'Import from JSON' });
+  page.once('dialog', (d) => d.dismiss());
+  await contextual.click();
+  await expect(modal).toBeHidden();
+  page.once('dialog', (d) => d.accept());
+  await contextual.click();
+  await expect(modal.getByRole('combobox').locator('option:checked')).toHaveText(
+    '2. Second section',
+  );
+  await page.keyboard.press('Escape');
+  await expect(contextual).toBeFocused();
+  await page.getByText('Remove section', { exact: true }).click();
+  await page.getByRole('button', { name: 'Remove empty section' }).click();
+  await open();
+  await page.getByRole('button', { name: 'Append selected questions' }).click();
+  await expect(modal.getByRole('alert').filter({hasText: 'destination is unavailable'})).toBeVisible();
+  await expect(page.locator('#question-count')).toContainText('3 of 30');
+  await close();
+  await page.getByRole('button', { name: 'Undo section removal' }).click();
   let releaseSave!: () => void;
   const heldSave = new Promise<void>((resolve) => {
     releaseSave = resolve;
@@ -338,6 +377,9 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await saveArrived;
   await open();
+  const destination = modal.getByRole('combobox', { name: 'Add questions to' });
+  await expect(destination.locator('option:checked')).toHaveText('Choose a destination section');
+  await destination.selectOption({ label: '2. Second section' });
   await page.getByRole('button', { name: 'Append selected questions' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Finish or resolve' })).toBeVisible();
   await expect(page.locator('#question-count')).toContainText('3 of 30');
@@ -371,6 +413,7 @@ test('JSON proposals require author review, append safely and keep rubric indepe
       .getByRole('group', { name: '2. Second section' })
       .getByRole('button', { name: 'Add question' })
       .click();
+    await page.getByRole('button', { name: 'Create manually' }).click();
   }
   await open();
   await page.getByRole('button', { name: 'Append selected questions' }).click();

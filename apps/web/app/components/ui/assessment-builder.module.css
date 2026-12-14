@@ -558,6 +558,15 @@
 .root :global(#question-list) li + li {
   border-top: 1px solid var(--ui-border);
 }
+.root :global([data-creation-methods]) {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding-block: var(--ui-space-2);
+  overflow-wrap: anywhere;
+}
+.root :global(.proposal-import) select {
+  max-width: 100%;
+}
 .root :global(#question-list) button {
   padding: 14px var(--ui-space-5);
   background: transparent;
@@ -891,7 +900,8 @@
   padding-block: var(--ui-space-2);
 }
 .root :global(.outline-group) ol,
-.root :global(.outline-group) > button:last-child {
+.root :global(.outline-group) > [data-add-question],
+.root :global([data-creation-methods]) {
   grid-column: 1 / -1;
   margin-inline-start: var(--ui-space-3);
 }

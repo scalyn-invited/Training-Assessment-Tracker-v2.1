@@ -17,6 +17,8 @@ const $ = id => root.querySelector('#'+CSS.escape(id));
 const uuid = () => crypto.randomUUID();
 const clone = value => JSON.parse(JSON.stringify(value));
 const state = structuredClone(initial);
+const generationAvailable = state.generationAvailable === true;
+delete state.generationAvailable;
 
 state.answer_key ||= {};
 const newQuestion = () => ({ id: uuid(), type: 'open_response', prompt: '', choices: [] });
@@ -343,11 +345,23 @@ function rowControls(row, kind, id, label, entries) {
 function renderList() {
     const host = $('question-list'); host.replaceChildren();
     function addButton(group) {
-        const add = button('Add question', () => {
+        const create = () => {
             if (!group) state.sections = null;
             const q = newQuestion(); state.questions.push(q); group?.question_ids.push(q.id);
             syncOrder(); changed(); selectQuestion(q.id);
+        };
+        const add = button('Add question', () => {
+            if (!group) return create();
+            const existing = add.parentElement.querySelector('[data-creation-methods]');
+            if (existing) { existing.remove(); add.setAttribute('aria-expanded', 'false'); return; }
+            const methods = el('div', null, {'data-creation-methods': '', role: 'group', 'aria-label': 'Question creation methods'});
+            const manual = button('Create manually', create);
+            methods.append(el('strong', 'Add questions to ' + (group.title || 'Untitled section')), manual);
+            if (generationAvailable) methods.append(button('Generate with AI (synthetic demo)', event => generationDestination.open(group.id, event.currentTarget, topicGeneration.work())));
+            methods.append(button('Import from JSON', event => importDestination.open(group.id, event.currentTarget, proposalImport.work())));
+            add.after(methods); add.setAttribute('aria-expanded', 'true'); manual.focus();
         });
+        if (group) { add.id = 'add-question-' + group.id; add.setAttribute('aria-expanded', 'false'); }
         add.dataset.addQuestion = '';
         add.disabled = state.questions.length >= 30;
         return add;
@@ -1040,17 +1054,54 @@ const importHost = el('section', null, { class: 'proposal-import', 'aria-label':
 const proposalEntry = el('div', null, { class: 'proposal-entry', 'aria-label': 'Question sources' });
 const importTrigger = button('Import questions', () => {});
 const topicTrigger = button('Generate questions', () => {});
-proposalEntry.append(importTrigger, topicTrigger);
+proposalEntry.append(importTrigger);
+if (generationAvailable) proposalEntry.append(topicTrigger);
 $('assessment-section-manager').before(proposalEntry);
 function requireProposalEdit() {
     if (saving || publication || conflict || retryPayload || uploadPending) throw Error('Finish or resolve the current save, publication or upload before applying proposals.');
 }
+function destination(host, trigger) {
+    const select = el('select', null);
+    const label = el('label', 'Add questions to ');
+    label.append(select); host.append(label);
+    let initialized = false;
+    function refresh(id) {
+        select.replaceChildren();
+        if (state.sections === null) select.append(el('option', 'Assessment questions', {value: ''}));
+        for (const [i, group] of (state.sections || []).entries())
+            select.append(el('option', (i + 1) + '. ' + (group.title || 'Untitled section'), {value: group.id}));
+        select.value = id;
+        if (select.selectedIndex < 0) {
+            const missing = el('option', 'Choose a destination section', {value: '__missing', disabled: ''});
+            select.prepend(missing); select.value = missing.value;
+        }
+        initialized = true;
+    }
+    trigger.addEventListener('click', () => refresh(initialized ? select.value : selectedSection || ''));
+    return {
+        open(id, opener, work) {
+            if (initialized && select.value !== id && (work.dirty || work.pending) &&
+                !confirm('Change the destination of this existing review or request? Applied questions stay in their original section.')) return;
+            refresh(id);
+            trigger.dispatchEvent(new CustomEvent('click', {detail: {opener, fallbackId: 'add-question-' + id}}));
+        },
+        section() {
+            if (state.sections === null && select.value === '') return null;
+            const group = state.sections?.find(s => s.id === select.value);
+            if (!group) throw Error('The destination is unavailable. Choose a destination before applying.');
+            return group;
+        }
+    };
+}
+const importDestination = destination(importHost, importTrigger);
+const topicHost = el('section', null, { class: 'proposal-import', 'aria-label': 'Topic proposal generation' });
+const generationDestination = destination(topicHost, topicTrigger);
 const proposalActions = { el, button, request,
-    append(questions) {
+    append(questions, destination) {
         requireProposalEdit();
         if (!questions.length) throw Error('Select at least one unapplied question.');
         if (state.questions.length + questions.length > 30) throw Error('This assessment allows 30 questions. Select fewer proposals or remove questions first.');
-        if (state.sections !== null && !activeSection()) throw Error('Select or create a section before appending questions.');
+        const group = destination.section();
         const keys = {};
         const additions = questions.map(q => {
             const id = uuid();
@@ -1063,7 +1114,7 @@ const proposalActions = { el, button, request,
             return { id, type: q.type, prompt: q.prompt, choices };
         });
         state.questions.push(...additions); Object.assign(state.answer_key, keys);
-        activeSection()?.question_ids.push(...additions.map(q => q.id)); syncOrder();
+        group?.question_ids.push(...additions.map(q => q.id)); selectedSection = group?.id; syncOrder();
         selected = additions[0].id; collapsed.delete(selectedSection); changed(); renderList(); renderQuestion();
     },
     replaceRubric(rubric) {
@@ -1073,9 +1124,8 @@ const proposalActions = { el, button, request,
         changed(); renderRubric();
     },
 };
-const proposalImport = mountJsonProposalImport(importHost, proposalActions);
-const topicHost = el('section', null, { class: 'proposal-import', 'aria-label': 'Topic proposal generation' });
-const topicGeneration = mountTopicGeneration(topicHost, proposalActions);
+const proposalImport = mountJsonProposalImport(importHost, {...proposalActions, append: questions => proposalActions.append(questions, importDestination)});
+const topicGeneration = mountTopicGeneration(topicHost, {...proposalActions, append: questions => proposalActions.append(questions, generationDestination)});
 const proposalDialogs = mountProposalDialogs(root, [
     { id: 'import-questions', title: 'Import questions', host: importHost, trigger: importTrigger,
       help: 'Closing keeps your file and review while this builder remains open. Reopen Import questions to continue.' },

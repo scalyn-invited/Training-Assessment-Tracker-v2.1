@@ -1,5 +1,14 @@
 # V2.1 migration checklist
 
+## Assessment Builder Enhancement, Phase 4 - 14 December 2026
+
+- [x] Integrated section-specific manual creation, flat JSON import and configured synthetic generation with the existing proposal dialogs.
+- [x] Kept section names, instructions and destination IDs out of generation requests. Verified proposal approval, fresh identifiers, save/reload and separate rubric replacement.
+- [x] Preserved strict import validation and added actionable errors for unsupported fields and structured files.
+- [x] Addressed independent automated code and UX review findings. Human acceptance remains deferred.
+
+[Phase checklist, test results, changed files and responsive screenshots](ASSESSMENT_BUILDER_PHASE_4_QA.md).
+
 ## Assessment Builder Enhancement, Phase 3 - 14 December 2026
 
 - [x] Added contextual validation, section completion counts and a readiness summary to the existing builder.
