@@ -81,12 +81,14 @@ export default function Assessments() {
     setStatus('');
   }, [context?.user?.id, client]);
   useEffect(() => {
+    const query = searchInput.trim();
+    if (query === search) return;
     const timer = setTimeout(() => {
-      setSearch(searchInput.trim());
+      setSearch(query);
       setAssignmentPage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, search]);
   useEffect(() => {
     if (!context?.user || !client) return;
     let cancelled = false;

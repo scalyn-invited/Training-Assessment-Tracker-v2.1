@@ -25,4 +25,7 @@ jobs:
             .runtime/workflow-qa-playwright/
             .runtime/workflow-next-results/
             .runtime/workflow-qa-screenshots/
+            test-results/
+            playwright-report/
+            output/playwright/assessment-directory-ui/
           retention-days: 14

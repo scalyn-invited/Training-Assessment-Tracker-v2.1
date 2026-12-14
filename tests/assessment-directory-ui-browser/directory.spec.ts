@@ -597,6 +597,10 @@ test('shared assessment directory preserves author permissions and independent a
   await expect(definitionPages).toContainText('Page 2');
   await expect(page.getByRole('button', { name: 'Next revisions', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Next assignments', exact: true })).toBeDisabled();
+  // Changing only whitespace must preserve the assigned page after the debounce expires.
+  await page.clock.install();
+  await search.fill('   ');
+  await page.clock.runFor(350);
   await page.getByRole('button', { name: 'Previous revisions', exact: true }).click();
   await expect(definitionPages).toContainText('Page 1');
   await expect(assignmentPages).toContainText('Page 2');
