@@ -4,8 +4,9 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ result?: string }>;
+  searchParams: Promise<{ result?: string; completed?: string }>;
 }) {
   const { id } = await params;
-  return <AssessmentResponse id={id} result={(await searchParams).result} />;
+  const { result, completed } = await searchParams;
+  return <AssessmentResponse id={id} result={result} completed={completed} />;
 }

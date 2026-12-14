@@ -4,8 +4,112 @@ import { Button, Textarea } from './ui/controls';
 import { ResponseEvidence } from './response-evidence';
 import { ResponseQuestions, type Question, type Section, type Answers } from './response-questions';
 import styles from './ui/timed-assessment.module.css';
+import controls from './ui/controls.module.css';
 
 export type Timing = { index: number; deadline: number; expired: string[]; submissionKey: string };
+export type Completion = {
+  outcome: 'completed' | 'automatic_timeout' | 'completed_with_timeouts';
+  totalQuestions: number;
+  confirmedAnswers: number;
+  timedOutQuestions: number;
+  otherUnansweredQuestions: number;
+};
+type Submission = { receipt: string; completion: Completion };
+const completionCopy = {
+  completed: ['Congratulations!', 'You’ve completed the assessment.'],
+  automatic_timeout: [
+    'Time’s up!',
+    'Your assessment has been automatically submitted. Unconfirmed answers were marked as unanswered.',
+  ],
+  completed_with_timeouts: [
+    'Assessment submitted',
+    'Your assessment has been submitted. Some questions timed out and were marked as unanswered.',
+  ],
+};
+
+export function TimedCompletion({
+  id,
+  title,
+  receipt,
+  completion,
+}: Submission & { id: string; title: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    heading.current?.focus();
+  }, [receipt]);
+  const [label, message] = completionCopy[completion.outcome];
+  const tone = completion.outcome === 'completed' ? controls.success : controls.warning;
+  return (
+    <dialog
+      ref={dialog}
+      className={styles.screen}
+      aria-label={title}
+      onCancel={(e) => e.preventDefault()}
+    >
+      <div className={styles.card}>
+        <header>{title}</header>
+        <main className={styles.completion}>
+          <div className={`${styles.outcome} ${tone}`} data-outcome={completion.outcome}>
+            <h1 ref={heading} tabIndex={-1} aria-describedby="completion-message">
+              {label}
+            </h1>
+            <p id="completion-message">{message}</p>
+          </div>
+          <dl aria-label="Submission summary" className={styles.summary}>
+            <div>
+              <dt>Total questions</dt>
+              <dd>{completion.totalQuestions}</dd>
+            </div>
+            <div>
+              <dt>Confirmed answers</dt>
+              <dd>{completion.confirmedAnswers}</dd>
+            </div>
+            <div>
+              <dt>Timed-out questions</dt>
+              <dd>{completion.timedOutQuestions}</dd>
+            </div>
+            {completion.otherUnansweredQuestions > 0 && (
+              <div>
+                <dt>Other unanswered questions</dt>
+                <dd>{completion.otherUnansweredQuestions}</dd>
+              </div>
+            )}
+          </dl>
+          <a
+            className={`${controls.button} ${controls.primary}`}
+            href={'/assessments/assignments/' + id + '?result=' + receipt}
+          >
+            View assessment result
+          </a>
+        </main>
+      </div>
+    </dialog>
+  );
+}
+
+function timeoutNotice(
+  previous: Timing | undefined,
+  next: Timing,
+  ids: string[],
+  answers: Answers,
+) {
+  if (!previous) return '';
+  const expired = next.expired.filter((id) => !previous.expired.includes(id) && ids.includes(id));
+  if (!expired.length) return '';
+  const numbers = expired.map((id) => ids.indexOf(id) + 1);
+  if (numbers.length > 1)
+    return `Time’s up for Questions ${numbers.join(', ')}. Unconfirmed answers were marked as unanswered.`;
+  const answer = answers[expired[0]];
+  const entered = typeof answer === 'string' ? answer.trim() : answer;
+  return (
+    `Time’s up for Question ${numbers[0]}. ` +
+    (entered
+      ? 'Your unconfirmed answer was marked as unanswered.'
+      : 'This question was marked as unanswered.')
+  );
+}
 type Props = {
   id: string;
   title: string;
@@ -23,7 +127,8 @@ export function TimedAssessment(props: Props) {
   const [timing, setTiming] = useState(props.initial),
     [version, setVersion] = useState(props.version);
   const [answers, setAnswers] = useState<Answers>({}),
-    [receipt, setReceipt] = useState('');
+    [submission, setSubmission] = useState<Submission | null>(null);
+  const [notice, setNotice] = useState('');
   const [context, setContext] = useState(''),
     [files, setFiles] = useState<string[]>([]);
   const [clock, setClock] = useState(props.serverNow),
@@ -46,14 +151,14 @@ export function TimedAssessment(props: Props) {
     if (!timing) return;
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
     heading.current?.focus();
-  }, [timing?.index, receipt]);
+  }, [timing?.index]);
   useEffect(() => {
-    if (!timing || receipt) return;
+    if (!timing || submission) return;
     const tick = () => setClock(Date.now() + offset.current);
     tick();
     const timer = setInterval(tick, 200);
     return () => clearInterval(timer);
-  }, [timing, receipt]);
+  }, [timing, submission]);
   async function advance(action: Action) {
     if (lock.current) return;
     lock.current = true;
@@ -93,11 +198,14 @@ export function TimedAssessment(props: Props) {
         return;
       }
       if (action === 'submit') {
-        setReceipt(data.receipt);
+        if (!data.receipt || !data.completion) throw new Error('Missing submission details');
+        window.history.replaceState(null, '', '?completed=' + encodeURIComponent(data.receipt));
+        setSubmission({ receipt: data.receipt, completion: data.completion });
         return;
       }
       offset.current = data.now - Date.now();
       setClock(data.now);
+      setNotice(timeoutNotice(timing, data.timing, questionIds, answers));
       setTiming(data.timing);
       setVersion(data.version);
       setAnswers({});
@@ -110,10 +218,11 @@ export function TimedAssessment(props: Props) {
     }
   }
   useEffect(() => {
-    if (!timing || busy || retry || receipt) return;
+    if (!timing || busy || retry || submission) return;
     if (!step) void advance('submit');
     else if (seconds === 0) void advance('expire');
-  }, [timing, seconds, busy, retry, receipt]);
+  }, [timing, seconds, busy, retry, submission]);
+  if (submission) return <TimedCompletion id={id} title={title} {...submission} />;
   const questionIds = steps.flatMap((s) => (s.id ? [s.id] : []));
   const completed = new Set(steps.slice(0, timing?.index ?? 0).map((s) => s.id));
   const feedback = (
@@ -161,6 +270,11 @@ export function TimedAssessment(props: Props) {
       </section>
     );
   const number = steps.slice(0, timing.index + 1).filter((s) => s.id).length;
+  const timeoutFeedback = (
+    <div id="timeout-feedback" role="status" aria-atomic="true">
+      {notice && <p className={`${controls.feedback} ${controls.warning}`}>{notice}</p>}
+    </div>
+  );
   return (
     <dialog
       ref={dialog}
@@ -170,17 +284,7 @@ export function TimedAssessment(props: Props) {
     >
       <div className={styles.card}>
         <header>{title}</header>
-        {receipt ? (
-          <main>
-            <h1 ref={heading} tabIndex={-1}>
-              Congratulations!
-            </h1>
-            <p>You’ve completed the assessment.</p>
-            <a href={'/assessments/assignments/' + id + '?result=' + receipt}>
-              View assessment result
-            </a>
-          </main>
-        ) : step ? (
+        {step ? (
           <div className={styles.body}>
             <aside>
               <strong>
@@ -221,6 +325,7 @@ export function TimedAssessment(props: Props) {
               <h1 ref={heading} tabIndex={-1}>
                 {step.section?.title || title}
               </h1>
+              {timeoutFeedback}
               {question ? (
                 <fieldset
                   className={styles.answer}
@@ -250,9 +355,14 @@ export function TimedAssessment(props: Props) {
           </div>
         ) : (
           <main>
-            <h1 ref={heading} tabIndex={-1}>
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              aria-describedby={notice ? 'timeout-feedback' : undefined}
+            >
               Submitting assessment
             </h1>
+            {timeoutFeedback}
             {feedback}
           </main>
         )}

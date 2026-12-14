@@ -107,6 +107,8 @@ beforeAll(async () => {
       {
         title: 'Section response',
         questions: [
+          // Delivery follows sections, not the order in this list.
+          { id: 'written', type: 'open_response', prompt: 'Explain your process' },
           {
             id: 'matrix',
             type: 'self_assessment',
@@ -130,7 +132,6 @@ beforeAll(async () => {
               { id: 'unsafe', text: 'Skip checks' },
             ],
           },
-          { id: 'written', type: 'open_response', prompt: 'Explain your process' },
         ],
         sections: sections.map((id, i) => ({
           id,
@@ -370,8 +371,56 @@ it('preserves unsectioned multiple-choice responses and allows an unanswered cho
   expect(result.status).toBe('submitted');
   const view = await responses.read(member.token, client, a.id);
   expect(view.definition.sections).toBeNull();
+  expect(result.completion).toEqual({
+    outcome: 'completed',
+    totalQuestions: 1,
+    confirmedAnswers: 0,
+    timedOutQuestions: 0,
+    otherUnansweredQuestions: 1,
+  });
+  expect(view.attempts[0].completion).toEqual(result.completion);
   expect(view.attempts[0].responses.choice).toBe('');
 });
+
+it.each([false, true])(
+  'reports manual completion after an intro expires (choice timed out: %s)',
+  async (timeout) => {
+    const { id } = await assigned();
+    const step = (version: number, action: string, answer?: unknown) =>
+      responses.timed(member.token, member.csrf, client, id, version, { action, answer });
+    const start = await step(1, 'start');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start.timing!.deadline);
+    try {
+      expect((await step(2, 'expire')).timing?.expired).toEqual([]);
+      await step(3, 'next', { [area]: { rating_id: rating, note: 'A note' } });
+      const choice = await step(4, 'next');
+      if (timeout) clock.mockReturnValue(choice.timing!.deadline);
+      await step(5, 'next', 'safe');
+      await step(6, 'next');
+      const end = await step(7, 'next', 'Check the evidence.');
+      const result = await responses.submit(
+        member.token,
+        member.csrf,
+        client,
+        id,
+        end.version,
+        end.timing!.submissionKey,
+      );
+      expect(result.completion).toEqual({
+        outcome: timeout ? 'completed_with_timeouts' : 'completed',
+        totalQuestions: 3,
+        confirmedAnswers: timeout ? 2 : 3,
+        timedOutQuestions: timeout ? 1 : 0,
+        otherUnansweredQuestions: 0,
+      });
+      const attempt = (await responses.read(member.token, client, id)).attempts[0];
+      expect(attempt.completion).toEqual(result.completion);
+      expect(attempt.responses.choice).toBe(timeout ? undefined : 'safe');
+    } finally {
+      clock.mockRestore();
+    }
+  },
+);
 
 it('accounts for elapsed steps when a learner reopens after the whole assessment expired', async () => {
   const { id } = await assigned();
@@ -389,7 +438,7 @@ it('accounts for elapsed steps when a learner reopens after the whole assessment
       deadline: 0,
       expired: ['matrix', 'choice', 'written'],
     });
-    await responses.submit(
+    const result = await responses.submit(
       member.token,
       member.csrf,
       client,
@@ -397,7 +446,16 @@ it('accounts for elapsed steps when a learner reopens after the whole assessment
       end.version,
       end.timing!.submissionKey,
     );
-    expect((await responses.read(member.token, client, id)).attempts[0].responses).toEqual({});
+    expect(result.completion).toEqual({
+      outcome: 'automatic_timeout',
+      totalQuestions: 3,
+      confirmedAnswers: 0,
+      timedOutQuestions: 3,
+      otherUnansweredQuestions: 0,
+    });
+    const attempt = (await responses.read(member.token, client, id)).attempts[0];
+    expect(attempt.completion).toEqual(result.completion);
+    expect(attempt.responses).toEqual({});
   } finally {
     clock.mockRestore();
   }
@@ -434,8 +492,18 @@ it('persists timed deadlines and locks unanswered questions at expiry', async ()
         end.version,
         end.timing!.submissionKey,
       );
-    expect((await submit()).receipt).toBe((await submit()).receipt);
+    const result = await submit();
+    expect(result.completion).toEqual({
+      outcome: 'automatic_timeout',
+      totalQuestions: 3,
+      confirmedAnswers: 1,
+      timedOutQuestions: 2,
+      otherUnansweredQuestions: 0,
+    });
+    expect(await submit()).toEqual(result);
     const view = await responses.read(member.token, client, a.id);
+    expect(view.attempts).toHaveLength(1);
+    expect(view.attempts[0].completion).toEqual(result.completion);
     expect(view.attempts[0].expired).toEqual(['matrix', 'written']);
     expect(view.attempts[0].responses).toEqual({ choice: 'safe' });
   } finally {

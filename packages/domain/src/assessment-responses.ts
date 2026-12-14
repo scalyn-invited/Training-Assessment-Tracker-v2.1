@@ -38,6 +38,42 @@ export type ResponseDraft = {
 };
 export type AssessmentSnapshot = Omit<ResponseDraft, '_save_receipt'> &
   AssessmentDraft & { definition_id: string; revision: number; objective_policy: string };
+
+function hasAnswer(response: unknown) {
+  if (typeof response === 'string') return Boolean(response.trim());
+  if (!response || typeof response !== 'object') return false;
+  return Object.values(response as ReturnType<typeof matrixResponse>).some(
+    (row) => row.rating_id || row.note?.trim(),
+  );
+}
+
+function completionSummary(snapshot: AssessmentSnapshot) {
+  // The last delivered question follows section order, which can differ from authoring order.
+  const lastId =
+    snapshot.sections?.flatMap((section) => section.question_ids).at(-1) ??
+    snapshot.questions.at(-1)?.id;
+  const expired = new Set(snapshot.timing?.expired);
+  const ids = new Set(snapshot.questions.map((question) => question.id));
+  let confirmedAnswers = 0,
+    timedOutQuestions = 0;
+  for (const id of ids) {
+    if (expired.has(id)) timedOutQuestions++;
+    else if (hasAnswer(snapshot.responses[id])) confirmedAnswers++;
+  }
+  return {
+    outcome:
+      lastId && expired.has(lastId)
+        ? 'automatic_timeout'
+        : timedOutQuestions
+          ? 'completed_with_timeouts'
+          : 'completed',
+    totalQuestions: ids.size,
+    confirmedAnswers,
+    timedOutQuestions,
+    otherUnansweredQuestions: ids.size - confirmedAnswers - timedOutQuestions,
+  } as const;
+}
+
 export type Assignment = {
   id: string;
   organisation_id: string;
@@ -178,6 +214,7 @@ export class AssessmentResponses {
           questions: snapshot.questions,
           sections: snapshot.sections,
           expired: snapshot.timing?.expired,
+          completion: completionSummary(snapshot),
           responses: snapshot.responses,
           context: snapshot.context,
           files: snapshot.files,
@@ -570,6 +607,7 @@ export class AssessmentResponses {
         return {
           id,
           receipt: previous.id,
+          completion: completionSummary(this.snapshot(previous)),
           number: previous.number,
           version: a.version,
           status: a.status,
@@ -667,7 +705,14 @@ export class AssessmentResponses {
         'assessment-submitted:' + receipt,
         'assessment_review',
       );
-      return { id, receipt, number, version: expected + 1, status: 'submitted' };
+      return {
+        id,
+        receipt,
+        number,
+        version: expected + 1,
+        status: 'submitted',
+        completion: completionSummary(snapshot),
+      };
     });
   }
 }

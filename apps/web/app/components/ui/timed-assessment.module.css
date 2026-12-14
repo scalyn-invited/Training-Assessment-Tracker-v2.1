@@ -21,6 +21,7 @@
   overflow: hidden;
 }
 .card header {
+  overflow-wrap: anywhere;
   padding: 1.5rem;
   border-bottom: 1px solid var(--ui-border);
   font-weight: 600;
@@ -51,6 +52,68 @@
 .card main button {
   margin-top: 1rem;
   min-height: 44px;
+}
+.completion {
+  max-width: 44rem;
+  margin: auto;
+}
+.outcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-4);
+  border-radius: var(--ui-radius-control);
+}
+.outcome h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: 0;
+  font-size: var(--ui-text-title);
+  line-height: 1.5;
+  color: inherit;
+}
+.outcome h1::before {
+  content: '';
+  flex: 0 0 1em;
+  height: 1em;
+  background: currentColor;
+  mask: url('/images/overview/warning.svg') center / contain no-repeat;
+}
+.outcome[data-outcome='completed'] h1::before {
+  mask-image: url('/figma/assessment-builder/check-circle.svg');
+}
+.outcome p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  color: inherit;
+}
+.summary {
+  margin: var(--ui-space-6) 0;
+}
+.summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  padding-block: var(--ui-space-3);
+  border-bottom: 1px solid var(--ui-border);
+}
+.summary dt {
+  overflow-wrap: anywhere;
+}
+.summary dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.card .completion a {
+  min-height: var(--ui-touch-target);
+  text-align: center;
+}
+.card main [role='status']:not(:empty) {
+  margin-bottom: var(--ui-space-4);
 }
 .answer {
   border: 0;
@@ -84,6 +147,12 @@
   border-style: dashed;
 }
 @media (max-width: 640px) {
+  .outcome h1 {
+    font-size: var(--ui-text-title-mobile);
+  }
+  .completion a {
+    width: 100%;
+  }
   .progress {
     display: none;
   }

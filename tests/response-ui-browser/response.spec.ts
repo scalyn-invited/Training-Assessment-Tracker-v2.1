@@ -5,7 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 test('shared response and review preserve submission recovery and independent decisions', async ({
   page,
 }) => {
-  test.setTimeout(240000);
+  test.setTimeout(360000);
   const origin = 'http://127.0.0.1:3110',
     password = 'Isolated curriculum administrator',
     demo = 'Isolated curriculum demonstration';
@@ -187,6 +187,115 @@ test('shared response and review preserve submission recovery and independent de
   });
   const responseUrl = '/assessments/assignments/' + assignment.id;
   const responseApi = '**/api/assessments/responses/' + assignment.id;
+  async function summary(heading: string, message: string, total: number, expired: number) {
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(dialog.getByText(message, { exact: true })).toBeVisible();
+    const counts = dialog.locator('dl[aria-label="Submission summary"]');
+    await expect(counts.locator('dt')).toHaveText([
+      'Total questions',
+      'Confirmed answers',
+      'Timed-out questions',
+    ]);
+    await expect(counts.locator('dd')).toHaveText([
+      String(total),
+      String(total - expired),
+      String(expired),
+    ]);
+    await expect(dialog.getByText(/%|correct answer/i)).toHaveCount(0);
+    await expect(dialog.getByRole('link', { name: 'View assessment result' })).toBeVisible();
+    await expect(page).toHaveURL(/\?completed=[\da-f-]+$/);
+  }
+  async function completionLayouts(scenario: string) {
+    const root = page.locator('html');
+    const original = await root.getAttribute('data-theme');
+    try {
+      // Exercise the actual theme selectors without changing the learner's saved preference.
+      for (const theme of ['light', 'dark']) {
+        await root.evaluate((element, name) => element.setAttribute('data-theme', name), theme);
+        for (const width of [320, 375, 390, 430, 768, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await expect(root).toHaveAttribute('data-theme', theme);
+          const issues = await page
+            .locator('dialog[open] [data-outcome]')
+            .evaluate(async (panel) => {
+              await document.fonts.ready;
+              const heading = panel.querySelector('h1')!;
+              const message = panel.querySelector('#completion-message')!;
+              const summary = panel.parentElement!.querySelector('dl')!;
+              const button = panel.parentElement!.querySelector('a')!;
+              const box = panel.getBoundingClientRect();
+              const style = getComputedStyle(panel);
+              const problems: string[] = [];
+              const blocks = [heading, message, summary, button];
+              for (const [index, block] of blocks.entries()) {
+                const rect = block.getBoundingClientRect();
+                if (index && rect.top < blocks[index - 1].getBoundingClientRect().bottom - 1)
+                  problems.push(block.tagName + ' overlaps previous block');
+                if (
+                  rect.left < 0 ||
+                  rect.right > innerWidth ||
+                  block.scrollWidth > block.clientWidth + 1
+                )
+                  problems.push(block.tagName + ' overflows horizontally');
+              }
+              if (
+                box.bottom > summary.getBoundingClientRect().top ||
+                panel.scrollHeight > panel.clientHeight + 1
+              )
+                problems.push('Panel overlaps summary or clips content');
+              // Text presence and Playwright visibility alone do not detect a clipped last line.
+              for (const block of [heading, message]) {
+                const rect = block.getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(block);
+                const lines = [...range.getClientRects()];
+                if (!lines.length || block.scrollHeight > block.clientHeight + 1)
+                  problems.push(block.tagName + ' has missing or clipped lines');
+                for (const line of lines) {
+                  if (
+                    line.top < Math.max(rect.top, box.top + parseFloat(style.paddingTop)) - 1 ||
+                    line.bottom >
+                      Math.min(
+                        rect.bottom,
+                        box.bottom - parseFloat(style.paddingBottom),
+                        innerHeight,
+                      ) +
+                        1 ||
+                    line.left < box.left ||
+                    line.right > box.right
+                  )
+                    problems.push(
+                      block.tagName +
+                        ' line outside content area ' +
+                        JSON.stringify({ line, rect, box }),
+                    );
+                }
+              }
+              const icon = getComputedStyle(heading, '::before');
+              if (!parseFloat(icon.width) || !parseFloat(icon.height) || icon.maskImage === 'none')
+                problems.push('Missing completion icon');
+              if (
+                document.documentElement.scrollWidth > innerWidth ||
+                panel.closest('dialog')!.scrollWidth > innerWidth
+              )
+                problems.push('Horizontal page overflow');
+              return problems;
+            });
+          expect.soft(issues, scenario + ' ' + theme + ' ' + width).toEqual([]);
+          if (width === 390 || width === 1440) await a11y();
+          await screenshot(scenario + '-' + theme + '-' + width);
+        }
+      }
+    } finally {
+      await root.evaluate((element, name) => {
+        if (name === null) element.removeAttribute('data-theme');
+        else element.setAttribute('data-theme', name);
+      }, original);
+    }
+  }
+  const automatic =
+    'Your assessment has been automatically submitted. Unconfirmed answers were marked as unanswered.';
   await login('demo.1.3@example.invalid');
   await page.goto(responseUrl);
   await expect(page.locator('[data-application-shell]')).toHaveCount(1);
@@ -211,6 +320,7 @@ test('shared response and review preserve submission recovery and independent de
   // This section's introduction expires automatically.
   const answer = page.getByRole('textbox', { name: /Evidence.*Question 3/ });
   await answer.fill('First submitted evidence with a worked example.');
+  await expect(page.getByRole('dialog').getByText(/marked as unanswered/)).toHaveCount(0);
   let lost = false;
   await page.route(responseApi, async (route) => {
     if (!lost && route.request().postDataJSON().action === 'submit') {
@@ -221,11 +331,25 @@ test('shared response and review preserve submission recovery and independent de
   });
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('textbox', { name: /Question 4/ }).fill('Unconfirmed text');
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText(
+    'Time’s up for Question 4. Your unconfirmed answer was marked as unanswered.',
+  );
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Congratulations!' })).toBeVisible();
+  expect(lost).toBe(true);
+  await summary('Time’s up!', automatic, 4, 1);
+  await page.unroute(responseApi);
+  const completionUrl = page.url();
+  await page.reload();
+  await expect(page).toHaveURL(completionUrl);
+  await summary('Time’s up!', automatic, 4, 1);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /dark/);
+    await a11y();
+    await screenshot('automatic-dark-' + width);
+  }
   await page.getByRole('link', { name: 'View assessment result' }).click();
   await expect(page.getByText('Review status: submitted')).toBeVisible();
-  await page.unroute(responseApi);
   const snapshot = await (
     await page.request.get('/api' + responseUrl + '?clientId=' + client)
   ).json();
@@ -233,9 +357,12 @@ test('shared response and review preserve submission recovery and independent de
   expect(snapshot.attempts[0].expired).toEqual(['final']);
   expect(snapshot.attempts[0].responses).not.toHaveProperty('final');
   const receipt = snapshot.attempts[0].id;
+  expect(completionUrl).toBe(origin + responseUrl + '?completed=' + receipt);
   await login('demo.1.2@example.invalid');
-  await page.goto(responseUrl);
+  await page.goto(completionUrl);
   await expect(page.getByRole('heading', { name: 'Human review', exact: true })).toBeVisible();
+  await expect(page.getByText('Timed out · Unanswered')).toBeVisible();
+  await expect(page.getByText('Time’s up!', { exact: true })).toHaveCount(0);
   await page
     .getByLabel('Private decision rationale', { exact: true })
     .fill('Private rationale for the returned attempt.');
@@ -400,6 +527,120 @@ test('shared response and review preserve submission recovery and independent de
     await expect(
       page.getByRole('heading', { name: 'Submission history', exact: true }),
     ).toHaveCount(0);
+  }
+  for (const scenario of ['normal', 'mixed', 'all', 'boundary'] as const) {
+    await test.step('Timed multiple choice: ' + scenario, async () => {
+      await login('demo.1.2@example.invalid');
+      const quiz = await post('/assessments/definitions', {
+        clientId: client,
+        source: null,
+        version: 0,
+        saveToken: crypto.randomUUID(),
+        content: {
+          title: 'Timeout verification ' + scenario,
+          questions: ['one', 'two'].map((key, index) => ({
+            ...content.questions[1],
+            id: key,
+            prompt: 'Practice ' + key,
+            duration_seconds:
+              index === 0
+                ? scenario === 'mixed' || scenario === 'all'
+                  ? 3
+                  : 10
+                : scenario === 'all' || scenario === 'boundary'
+                  ? 3
+                  : 10,
+          })),
+          answer_key: { one: 'yes', two: 'yes' },
+          rubric: { threshold: 75, criteria: [] },
+        },
+      });
+      await post('/assessments/publish', { clientId: client, id: quiz.id, version: 1 });
+      const assigned = await post('/assessments/assignments', {
+        clientId: client,
+        definition: quiz.id,
+        mode: 'member',
+        target: id,
+        confirmed: true,
+      });
+      const path = '/assessments/assignments/' + assigned.id;
+      await login('demo.1.3@example.invalid');
+      await page.goto(path);
+      const start = page.getByRole('button', { name: 'Start assessment' });
+      await expect(start).toBeVisible();
+      if (scenario === 'normal') {
+        await page
+          .getByRole('button', { name: /^Theme(?: |$)/ })
+          .first()
+          .click();
+        await page.getByRole('button', { name: 'Light', exact: true }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', /light/);
+      }
+      await start.click();
+      const dialog = page.getByRole('dialog');
+      const radio = dialog.getByRole('radio', { name: 'Verify evidence', exact: true });
+      const advance = dialog.getByRole('button', { name: 'Next', exact: true });
+      await expect(dialog.getByText('Practice one')).toBeVisible();
+      if (scenario !== 'all') await radio.check();
+      if (scenario === 'normal' || scenario === 'boundary') await advance.click();
+      await expect(dialog.getByText('Practice two')).toBeVisible();
+      if (scenario === 'mixed' || scenario === 'all') {
+        const status = dialog.getByRole('status').filter({ hasText: /marked as unanswered/ });
+        await expect(status).toHaveAttribute('aria-atomic', 'true');
+        await expect(status).toContainText('Time’s up for Question 1.');
+        if (scenario === 'mixed') {
+          await expect(status).toContainText('Your unconfirmed answer was marked as unanswered.');
+          await screenshot('intermediate-timeout');
+        } else await expect(status).not.toContainText('Your unconfirmed answer');
+        await expect(radio).not.toBeChecked();
+      }
+      if (scenario === 'boundary') {
+        // Hold the real Next request in transit until the server's deadline has elapsed.
+        const draft = await (await page.request.get('/api' + path + '?clientId=' + client)).json();
+        const deadline = draft.draft.timing.deadline;
+        expect(deadline).toBeGreaterThan(Date.now());
+        await page.route(
+          '**/api/assessments/responses/' + assigned.id,
+          async (route) => {
+            expect(route.request().postDataJSON().action).toBe('next');
+            await new Promise((resolve) => setTimeout(resolve, deadline - Date.now() + 15));
+            await route.continue();
+          },
+          { times: 1 },
+        );
+      }
+      if (scenario !== 'all') {
+        await radio.check();
+        await advance.click();
+      }
+      if (scenario === 'normal') {
+        await summary('Congratulations!', 'You’ve completed the assessment.', 2, 0);
+      } else if (scenario === 'mixed') {
+        await summary(
+          'Assessment submitted',
+          'Your assessment has been submitted. Some questions timed out and were marked as unanswered.',
+          2,
+          1,
+        );
+      } else await summary('Time’s up!', automatic, 2, scenario === 'all' ? 2 : 1);
+      if (scenario !== 'boundary') await completionLayouts(scenario);
+      const record = await (await page.request.get('/api' + path + '?clientId=' + client)).json();
+      expect(record.attempts).toHaveLength(1);
+      const expired = { normal: [], mixed: ['one'], all: ['one', 'two'], boundary: ['two'] }[
+        scenario
+      ];
+      expect(record.attempts[0].expired).toEqual(expired);
+      for (const key of expired) expect(record.attempts[0].responses).not.toHaveProperty(key);
+      await login('demo.1.2@example.invalid');
+      await page.goto(path);
+      await expect(
+        page.getByText(
+          new RegExp((2 - expired.length) * 50 + '% - ' + (2 - expired.length) + ' of 2 correct'),
+        ),
+      ).toBeVisible();
+      await expect(page.getByText('Timed out · Unanswered')).toHaveCount(expired.length);
+      if (scenario === 'all') await screenshot('coordinator-zero-credit');
+    });
   }
   expect(errors).toEqual([]);
 });

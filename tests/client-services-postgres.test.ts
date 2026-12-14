@@ -7,7 +7,7 @@ import { AssessmentDefinitions } from '../packages/domain/src/assessment-definit
 import { AssessmentAssignments } from '../packages/domain/src/assessment-assignments.js';
 import { AssessmentResponses } from '../packages/domain/src/assessment-responses.js';
 import { AssessmentReviews } from '../packages/domain/src/assessment-reviews.js';
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { Database } from '../packages/database/src/database.js';
 import { migrate } from '../packages/database/src/migrate.js';
@@ -130,11 +130,35 @@ it.skipIf(!url)('rechecks revoked authority after real client/platform lock wait
   const member=await login(member3.email);await tenancy.select(member.token,member.csrf,client);
   const timedRecord=await enrolments.create(owner.token,owner.csrf,client,{memberId:member3.membership_id,coordinatorId:reviewer2.membership_id,groupId:null,title:'Timed concurrency',reason});
   const timedAssignment=await assignments.create(reviewer.token,reviewer.csrf,client,definition,'member',timedRecord.id);
-  const advance=(version:number,action:string)=>responses.timed(member.token,member.csrf,client,timedAssignment.id,version,{action});
+  const advance=(version:number,action:string,answer?:unknown)=>responses.timed(member.token,member.csrf,client,timedAssignment.id,version,{action,answer});
   const starts=await Promise.all([advance(1,'start'),advance(1,'start')]);
   expect(starts[0].timing).toEqual(starts[1].timing);
   const nexts=await Promise.all([advance(2,'next'),advance(2,'next')]);
   expect(nexts.map(n=>n.timing?.index)).toEqual([1,1]);
+  const confirmedMatrix={[area]:{rating_id:rating}};
+  const introduction=await advance(nexts[0].version,'next',confirmedMatrix);
+  const finalQuestion=await advance(introduction.version,'next');
+  const clock=vi.spyOn(Date,'now').mockReturnValue(finalQuestion.timing!.deadline);
+  try {
+   const finished=await Promise.all([
+    advance(finalQuestion.version,'next','Unconfirmed evidence'),
+    advance(finalQuestion.version,'expire')
+   ]);
+   for(const result of finished) {
+    expect(result.version).toBe(finalQuestion.version+1);
+    expect(result.timing).toMatchObject({deadline:0,expired:['written'],submissionKey:finalQuestion.timing!.submissionKey});
+   }
+   const receipts=await Promise.all(finished.map(result=>
+    responses.submit(member.token,member.csrf,client,timedAssignment.id,result.version,result.timing!.submissionKey)
+   ));
+   const completion={outcome:'automatic_timeout',totalQuestions:2,confirmedAnswers:1,timedOutQuestions:1,otherUnansweredQuestions:0};
+   expect(receipts[0]).toMatchObject({completion});
+   expect(receipts[1]).toEqual(receipts[0]);
+   const submitted=await responses.read(member.token,client,timedAssignment.id);
+   expect(submitted.attempts).toHaveLength(1);
+   expect(submitted.attempts[0]).toMatchObject({id:receipts[0].receipt,expired:['written'],responses:{matrix:confirmedMatrix},completion});
+   expect(submitted.attempts[0].responses).not.toHaveProperty('written');
+  } finally {clock.mockRestore();}
   const matrix={section_id:firstSection,navigate_to:lastSection,save_token:randomUUID(),responses:{matrix:{[area]:{rating_id:rating,note:'Observed safe practice'}}}};
   const saves=await Promise.all([0,1].map(()=>responses.save(member.token,member.csrf,client,assignment,1,matrix)));
   expect(saves[0]).toEqual(saves[1]);expect(saves[0].version).toBe(2);expect(saves[0].progress?.current).toBe(lastSection);

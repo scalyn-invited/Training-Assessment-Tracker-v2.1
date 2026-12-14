@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Assessment timeout feedback and receipts — 14 December 2026
+
+Timed assessments announce expired questions and distinguish normal completion, final timeout and manual submission after earlier timeouts. Immutable attempt data supplies counts on submit, retry and refresh. Five domain suites passed 43 tests. Isolated PostgreSQL verified one receipt at the deadline. See [timer expiration QA](ASSESSMENT_TIMER_EXPIRATION_QA.md) for browser coverage, screenshots and teardown details. Human review and owner acceptance remain deferred.
+
 ## Fullscreen timed learner assessments — 12 December 2026
 
 Fresh starts use revision-specific question and section timers with 60-second defaults. Existing in-progress drafts retain section editing. Isolated response and review browser QA exercised desktop/mobile layouts, required matrix validation, refresh, section and question expiry, lost submission acknowledgement, completion, pending results and approved results. The coordinator browser suite persisted a 90-second question and 45-second introduction through save and reload. The directory browser suite verified unsectioned timed submission and review. Four focused domain suites passed 26 tests. PostgreSQL verified concurrent starts and advances. Human UX and owner acceptance remain deferred.

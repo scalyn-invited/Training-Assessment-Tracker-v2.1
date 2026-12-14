@@ -6,7 +6,7 @@ import styles from './ui/assessment-response.module.css';
 import { useEffect, useRef, useState } from 'react';
 import { api, useContext, Guest } from './auth-ui';
 import { ResponseQuestions, type Question, type Section, type Answers } from './response-questions';
-import { TimedAssessment, type Timing } from './timed-assessment';
+import { TimedAssessment, TimedCompletion, type Completion, type Timing } from './timed-assessment';
 import { ResponseEvidence } from './response-evidence';
 import { AssessmentReview, ApprovedResult, type ReviewData } from './assessment-review';
 import { useRouter } from 'next/navigation';
@@ -22,6 +22,7 @@ type Attempt = Draft & {
   id: string;
   number: number;
   expired?: string[];
+  completion?: Completion;
   createdAt: string;
   questions: Question[];
   sections: Section[] | null;
@@ -65,13 +66,25 @@ async function request(id: string, body: Record<string, unknown>): Promise<Saved
     });
   return data;
 }
-export function AssessmentResponse({ id, result }: { id: string; result?: string }) {
+export function AssessmentResponse({
+  id,
+  result,
+  completed,
+}: {
+  id: string;
+  result?: string;
+  completed?: string;
+}) {
   const { context, error, load } = useContext(),
     [data, setData] = useState<Data | null>(null),
     [failure, setFailure] = useState(''),
     [reload, setReload] = useState(0);
   const client = context?.client?.id;
   const reviewingSubmission = data?.canReview && data.attempts.length > 0;
+  const submitted =
+    data?.member && completed
+      ? data.attempts.find((attempt) => attempt.id === completed)
+      : undefined;
   const router = useRouter();
   useEffect(() => {
     if (context && !context.user) router.replace('/login');
@@ -131,6 +144,13 @@ export function AssessmentResponse({ id, result }: { id: string; result?: string
                 )}
                 {result && data.member ? (
                   <AttemptResult data={data} receipt={result} client={client} />
+                ) : submitted?.completion ? (
+                  <TimedCompletion
+                    id={id}
+                    title={data.title}
+                    receipt={submitted.id}
+                    completion={submitted.completion}
+                  />
                 ) : (
                   <>
                     {data.member &&
