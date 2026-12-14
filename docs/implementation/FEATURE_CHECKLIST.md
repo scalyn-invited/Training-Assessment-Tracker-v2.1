@@ -1,5 +1,17 @@
 # V2.1 migration checklist
 
+## RET-10 cancelled recovery - 14 December 2026
+
+Resume checks the work guard before refreshing the assignment. Cancelling preserves the local file and context and restores keyboard focus. Chrome verified repeated cancellation, double-click recovery, a failed read, expiry during confirmation and completion in another tab. See [recovery QA](ASSESSMENT_RETAKE_QA.md). Final independent verification remains pending.
+
+## Retake conflict controls - 14 December 2026
+
+RET-08 hides the stale countdown and warnings while server time continues. RET-09 removes appeal actions and disables evidence changes on a conflicting start. Real tabs verified recovery at three widths in both themes. See [QA and screenshots](ASSESSMENT_RETAKE_QA.md). Final independent verification remains pending.
+
+## Timed assessment retakes and concurrent tabs - 14 December 2026
+
+Learners see permitted feedback and history before starting a fresh fullscreen attempt. The server verifies the decision and blocks open appeals and legacy saves. Matching timed retries return current progress. Conflicting requests return 409 and offer a resume action. Existing untimed drafts remain recoverable. All 45 focused domain tests passed. Isolated PostgreSQL and real browser tabs verified conflict handling. See [retake QA](ASSESSMENT_RETAKE_QA.md) for RET-01 through RET-07, screenshots and limits. Independent re-review and owner acceptance remain pending.
+
 ## Assessment timeout feedback and receipts — 14 December 2026
 
 Timed assessments announce expired questions and distinguish normal completion, final timeout and manual submission after earlier timeouts. Immutable attempt data supplies counts on submit, retry and refresh. Five domain suites passed 43 tests. Isolated PostgreSQL verified one receipt at the deadline. See [timer expiration QA](ASSESSMENT_TIMER_EXPIRATION_QA.md) for browser coverage, screenshots and teardown details. Human review and owner acceptance remain deferred.

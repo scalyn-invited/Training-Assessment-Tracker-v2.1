@@ -128,37 +128,167 @@ it.skipIf(!url)('rechecks revoked authority after real client/platform lock wait
   const assigned=await Promise.all([0,1].map(()=>assignments.create(reviewer.token,reviewer.csrf,client,definition,'member',enrolment)));
   expect(assigned[0].id).toBe(assigned[1].id);const assignment=assigned[0].id;
   const member=await login(member3.email);await tenancy.select(member.token,member.csrf,client);
-  const timedRecord=await enrolments.create(owner.token,owner.csrf,client,{memberId:member3.membership_id,coordinatorId:reviewer2.membership_id,groupId:null,title:'Timed concurrency',reason});
-  const timedAssignment=await assignments.create(reviewer.token,reviewer.csrf,client,definition,'member',timedRecord.id);
-  const advance=(version:number,action:string,answer?:unknown)=>responses.timed(member.token,member.csrf,client,timedAssignment.id,version,{action,answer});
-  const starts=await Promise.all([advance(1,'start'),advance(1,'start')]);
+  const timedRecord = await enrolments.create(owner.token, owner.csrf, client, {
+    memberId: member3.membership_id,
+    coordinatorId: reviewer2.membership_id,
+    groupId: null,
+    title: 'Timed concurrency',
+    reason,
+  });
+  const timedAssignment = await assignments.create(
+    reviewer.token,
+    reviewer.csrf,
+    client,
+    definition,
+    'member',
+    timedRecord.id,
+  );
+  const advance = (version: number, action: string, answer?: unknown) =>
+    responses.timed(member.token, member.csrf, client, timedAssignment.id, version, {
+      action,
+      answer,
+    });
+  const starts = await Promise.all([advance(1, 'start'), advance(1, 'start')]);
   expect(starts[0].timing).toEqual(starts[1].timing);
-  const nexts=await Promise.all([advance(2,'next'),advance(2,'next')]);
-  expect(nexts.map(n=>n.timing?.index)).toEqual([1,1]);
-  const confirmedMatrix={[area]:{rating_id:rating}};
-  const introduction=await advance(nexts[0].version,'next',confirmedMatrix);
-  const finalQuestion=await advance(introduction.version,'next');
-  const clock=vi.spyOn(Date,'now').mockReturnValue(finalQuestion.timing!.deadline);
+  const nexts = await Promise.all([advance(2, 'next'), advance(2, 'next')]);
+  expect(nexts.map((n) => n.timing?.index)).toEqual([1, 1]);
+  const confirmedMatrix = { [area]: { rating_id: rating } };
+  const introduction = await advance(nexts[0].version, 'next', confirmedMatrix);
+  const finalQuestion = await advance(introduction.version, 'next');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(finalQuestion.timing!.deadline);
   try {
-   const finished=await Promise.all([
-    advance(finalQuestion.version,'next','Unconfirmed evidence'),
-    advance(finalQuestion.version,'expire')
-   ]);
-   for(const result of finished) {
-    expect(result.version).toBe(finalQuestion.version+1);
-    expect(result.timing).toMatchObject({deadline:0,expired:['written'],submissionKey:finalQuestion.timing!.submissionKey});
-   }
-   const receipts=await Promise.all(finished.map(result=>
-    responses.submit(member.token,member.csrf,client,timedAssignment.id,result.version,result.timing!.submissionKey)
-   ));
-   const completion={outcome:'automatic_timeout',totalQuestions:2,confirmedAnswers:1,timedOutQuestions:1,otherUnansweredQuestions:0};
-   expect(receipts[0]).toMatchObject({completion});
-   expect(receipts[1]).toEqual(receipts[0]);
-   const submitted=await responses.read(member.token,client,timedAssignment.id);
-   expect(submitted.attempts).toHaveLength(1);
-   expect(submitted.attempts[0]).toMatchObject({id:receipts[0].receipt,expired:['written'],responses:{matrix:confirmedMatrix},completion});
-   expect(submitted.attempts[0].responses).not.toHaveProperty('written');
-  } finally {clock.mockRestore();}
+    const finished = await Promise.all([
+      advance(finalQuestion.version, 'next', 'Unconfirmed evidence'),
+      advance(finalQuestion.version, 'expire'),
+    ]);
+    for (const result of finished) {
+      expect(result.version).toBe(finalQuestion.version + 1);
+      expect(result.timing).toMatchObject({
+        deadline: 0,
+        expired: ['written'],
+        submissionKey: finalQuestion.timing!.submissionKey,
+      });
+    }
+    const receipts = await Promise.all(
+      finished.map((result) =>
+        responses.submit(
+          member.token,
+          member.csrf,
+          client,
+          timedAssignment.id,
+          result.version,
+          result.timing!.submissionKey,
+        ),
+      ),
+    );
+    const completion = {
+      outcome: 'automatic_timeout',
+      totalQuestions: 2,
+      confirmedAnswers: 1,
+      timedOutQuestions: 1,
+      otherUnansweredQuestions: 0,
+    };
+    expect(receipts[0]).toMatchObject({ completion });
+    expect(receipts[1]).toEqual(receipts[0]);
+    const submitted = await responses.read(member.token, client, timedAssignment.id);
+    expect(submitted.attempts).toHaveLength(1);
+    expect(submitted.attempts[0]).toMatchObject({
+      id: receipts[0].receipt,
+      expired: ['written'],
+      responses: { matrix: confirmedMatrix },
+      completion,
+    });
+    expect(submitted.attempts[0].responses).not.toHaveProperty('written');
+    const rejected = await reviews.decide(
+      reviewer.token,
+      reviewer.csrf,
+      client,
+      timedAssignment.id,
+      receipts[0].receipt,
+      receipts[0].version,
+      'rejected',
+      reason,
+      null,
+    );
+    const startRetake = (context: string, files: string[] = []) =>
+      responses.timed(member.token, member.csrf, client, timedAssignment.id, rejected.version, {
+        action: 'start',
+        context,
+        files,
+      });
+    await expect(startRetake('invalid', [randomUUID()])).rejects.toMatchObject({
+      code: 'invalid_evidence',
+    });
+    const attempts = await Promise.allSettled(
+      ['first context', 'second context'].map((value) => startRetake(value)),
+    );
+    expect(attempts.filter((r) => r.status === 'rejected')).toMatchObject([
+      { reason: { status: 409, code: 'timed_conflict' } },
+    ]);
+    const accepted = attempts[0].status === 'fulfilled' ? 'first context' : 'second context';
+    const starts = await Promise.all([startRetake(accepted), startRetake(accepted)]);
+    await expect(startRetake(accepted, [randomUUID()])).rejects.toMatchObject({
+      code: 'timed_conflict',
+    });
+    await expect(advance(1, 'start')).rejects.toMatchObject({ code: 'timed_conflict' });
+    expect(starts[1].timing).toEqual(starts[0].timing);
+    expect(starts[0].timing).toMatchObject({ index: 0, expired: [] });
+    expect(starts[0].timing!.submissionKey).not.toBe(submitted.draft!.timing!.submissionKey);
+    const resumed = await responses.read(member.token, client, timedAssignment.id);
+    expect(resumed.version).toBe(rejected.version + 1);
+    expect(resumed.draft).toMatchObject({ responses: {}, files: [], context: accepted });
+    expect(
+      (
+        await db.pool.query(
+          "SELECT id FROM audit_events WHERE action='assessment.retake_started' AND target_id=$1",
+          [timedAssignment.id],
+        )
+      ).rowCount,
+    ).toBe(1);
+    const matrixStep = await advance(resumed.version, 'next');
+    const options = ['A', 'B'].map((note) => ({ [area]: { rating_id: rating, note } }));
+    const results = await Promise.allSettled(
+      options.map((answer) => advance(matrixStep.version, 'next', answer)),
+    );
+    expect(results.filter((r) => r.status === 'rejected')).toMatchObject([
+      { reason: { status: 409, code: 'timed_conflict' } },
+    ]);
+    const confirmed = options[results.findIndex((r) => r.status === 'fulfilled')];
+    const saved = await responses.read(member.token, client, timedAssignment.id);
+    expect(saved.draft?.responses.matrix).toMatchObject(confirmed);
+    expect(saved.version).toBe(matrixStep.version + 1);
+    expect((await advance(matrixStep.version, 'next', confirmed)).timing).toEqual(
+      saved.draft?.timing,
+    );
+    await expect(advance(matrixStep.version, 'expire')).rejects.toMatchObject({
+      code: 'timed_conflict',
+    });
+    const writtenStep = await advance(saved.version, 'next');
+    const answers = await Promise.all(
+      [0, 1].map(() => advance(writtenStep.version, 'next', 'Identical answer')),
+    );
+    expect(answers[0].timing).toEqual(answers[1].timing);
+    await expect(advance(writtenStep.version, 'next', 'Changed')).rejects.toMatchObject({
+      code: 'timed_conflict',
+    });
+    await responses.submit(
+      member.token,
+      member.csrf,
+      client,
+      timedAssignment.id,
+      answers[0].version,
+      answers[0].timing!.submissionKey,
+    );
+    await expect(advance(writtenStep.version, 'next', 'Identical answer')).rejects.toMatchObject({
+      code: 'closed',
+    });
+    expect(
+      (await responses.read(member.token, client, timedAssignment.id)).attempts.slice(1),
+    ).toEqual(submitted.attempts);
+    expect(resumed.attempts).toEqual(submitted.attempts);
+  } finally {
+    clock.mockRestore();
+  }
   const matrix={section_id:firstSection,navigate_to:lastSection,save_token:randomUUID(),responses:{matrix:{[area]:{rating_id:rating,note:'Observed safe practice'}}}};
   const saves=await Promise.all([0,1].map(()=>responses.save(member.token,member.csrf,client,assignment,1,matrix)));
   expect(saves[0]).toEqual(saves[1]);expect(saves[0].version).toBe(2);expect(saves[0].progress?.current).toBe(lastSection);

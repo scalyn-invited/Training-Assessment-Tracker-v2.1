@@ -81,6 +81,24 @@ export function AssessmentResponse({
     [reload, setReload] = useState(0);
   const client = context?.client?.id;
   const reviewingSubmission = data?.canReview && data.attempts.length > 0;
+  const [stalePreparation, setStalePreparation] = useState(false);
+  const retake = data?.member && data.status === 'rejected' && !data.appealOpen;
+  const delivery = data && client && context && (
+    <TimedAssessment
+      onResume={() => setReload((n) => n + 1)}
+      onStartConflict={() => setStalePreparation(true)}
+      id={id}
+      title={data.title}
+      client={client}
+      csrf={context.csrf}
+      enrolment={data.enrolmentId}
+      version={data.version}
+      serverNow={data.serverNow}
+      retake={data.status === 'rejected' ? data.attempts.length + 1 : undefined}
+      initial={data.status === 'draft' ? data.draft?.timing : undefined}
+      definition={data.definition}
+    />
+  );
   const submitted =
     data?.member && completed
       ? data.attempts.find((attempt) => attempt.id === completed)
@@ -92,6 +110,7 @@ export function AssessmentResponse({
   useEffect(() => {
     if (!context?.user || !client) return;
     let active = true;
+    setStalePreparation(false);
     setData(null);
     setFailure('');
     api<Data>('/assessments/assignments/' + id + '?clientId=' + client)
@@ -156,19 +175,10 @@ export function AssessmentResponse({
                     {data.member &&
                     !data.appealOpen &&
                     ['assigned', 'draft', 'rejected'].includes(data.status) ? (
-                      data.status === 'assigned' ||
-                      (data.status === 'draft' && data.draft?.timing) ? (
-                        <TimedAssessment
-                          id={id}
-                          title={data.title}
-                          client={client}
-                          csrf={context.csrf}
-                          enrolment={data.enrolmentId}
-                          version={data.version}
-                          serverNow={data.serverNow}
-                          initial={data.draft?.timing}
-                          definition={data.definition}
-                        />
+                      data.status !== 'draft' || data.draft?.timing ? (
+                        retake ? null : (
+                          delivery
+                        )
                       ) : (
                         <Editor
                           key={data.id + ':' + data.version}
@@ -186,6 +196,8 @@ export function AssessmentResponse({
                       </p>
                     )}
                     <AssessmentReview
+                      preparationConflict={stalePreparation}
+                      preparation={retake ? delivery : null}
                       history={
                         data.attempts.length ? (
                           <section className={layout.page}>
@@ -194,7 +206,13 @@ export function AssessmentResponse({
                               <details
                                 key={attempt.id}
                                 className={`${layout.panel} ${styles.panel}`}
-                                open={!reviewingSubmission || index === 0}
+                                open={
+                                  !(
+                                    data.member &&
+                                    (data.status === 'rejected' || data.draft?.timing)
+                                  ) &&
+                                  (!reviewingSubmission || index === 0)
+                                }
                               >
                                 <summary>
                                   Attempt {attempt.number} -{' '}

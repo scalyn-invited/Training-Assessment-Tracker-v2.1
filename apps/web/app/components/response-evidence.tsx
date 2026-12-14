@@ -110,7 +110,7 @@ export function ResponseEvidence({
           {file.status === 'clean' && <a href={'/api/files/' + file.id}>Download {file.name}</a>}
         </div>
       ))}
-      <Button type="button" onClick={() => void refresh()}>
+      <Button type="button" disabled={disabled} onClick={() => void refresh()}>
         Refresh evidence
       </Button>
       <form onSubmit={upload}>

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { requestWorkLeave } from './work-guard';
 import { Button, Textarea } from './ui/controls';
 import { ResponseEvidence } from './response-evidence';
 import { ResponseQuestions, type Question, type Section, type Answers } from './response-questions';
@@ -112,6 +113,9 @@ function timeoutNotice(
 }
 type Props = {
   id: string;
+  retake?: number;
+  onResume: () => void;
+  onStartConflict?: () => void;
   title: string;
   client: string;
   csrf: string;
@@ -136,6 +140,10 @@ export function TimedAssessment(props: Props) {
   const [error, setError] = useState(''),
     [retry, setRetry] = useState<Action | null>(null),
     [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState('');
+  const recovering = useRef(false);
+  const [warning, setWarning] = useState('');
+  const previous = useRef({ index: -1, seconds: 0 });
   const lock = useRef(false),
     dialog = useRef<HTMLDialogElement>(null),
     heading = useRef<HTMLHeadingElement>(null);
@@ -153,13 +161,25 @@ export function TimedAssessment(props: Props) {
     heading.current?.focus();
   }, [timing?.index]);
   useEffect(() => {
-    if (!timing || submission) return;
+    if (!timing || submission || conflict) return;
     const tick = () => setClock(Date.now() + offset.current);
     tick();
     const timer = setInterval(tick, 200);
     return () => clearInterval(timer);
-  }, [timing, submission]);
+  }, [timing, submission, conflict]);
+  useEffect(() => {
+    if (!timing || conflict || submission || !seconds) {
+      setWarning('');
+      return;
+    }
+    const last = previous.current;
+    if (last.index !== timing.index) setWarning('');
+    else if ((last.seconds > 10 && seconds <= 10) || (last.seconds > 30 && seconds <= 30))
+      setWarning(seconds + ' seconds remaining.');
+    previous.current = { index: timing.index, seconds };
+  }, [timing, seconds, conflict, submission]);
   async function advance(action: Action) {
+    if (conflict) return;
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -189,8 +209,15 @@ export function TimedAssessment(props: Props) {
           setClock(Date.now() + offset.current);
           return;
         }
-        if (data.code === 'closed') {
-          window.location.reload();
+        if (res.status === 409) {
+          if (action === 'start') props.onStartConflict?.();
+          setConflict(
+            action === 'start'
+              ? 'This assessment has already started or changed in another tab. The additional context or attachments selected on this screen were not applied. Resume the assessment to continue.'
+              : action === 'next'
+                ? 'This assessment has continued in another tab. Your answer on this screen was not saved. Resume to continue from the latest question. The assessment timer is still running.'
+                : 'This assessment has changed. Resume to see the latest progress or result.',
+          );
           return;
         }
         if (res.status !== 422 || action === 'submit') setRetry(action);
@@ -218,15 +245,41 @@ export function TimedAssessment(props: Props) {
     }
   }
   useEffect(() => {
-    if (!timing || busy || retry || submission) return;
+    if (!timing || busy || retry || submission || conflict) return;
     if (!step) void advance('submit');
     else if (seconds === 0) void advance('expire');
-  }, [timing, seconds, busy, retry, submission]);
+  }, [timing, seconds, busy, retry, submission, conflict]);
   if (submission) return <TimedCompletion id={id} title={title} {...submission} />;
   const questionIds = steps.flatMap((s) => (s.id ? [s.id] : []));
   const completed = new Set(steps.slice(0, timing?.index ?? 0).map((s) => s.id));
   const feedback = (
     <>
+      {conflict && (
+        <>
+          <p className={`${controls.feedback} ${controls.warning}`} role="alert">
+            {conflict}
+          </p>
+          <Button
+            variant="primary"
+            autoFocus
+            style={{ marginBlock: '0.75rem', marginInlineEnd: '0.75rem' }}
+            onClick={async (event) => {
+              if (recovering.current) return;
+              const button = event.currentTarget;
+              recovering.current = true;
+              if (!(await requestWorkLeave())) {
+                recovering.current = false;
+                button.focus();
+                return;
+              }
+              // Refresh the authorized assignment in place. The parent owns loading and retry.
+              props.onResume();
+            }}
+          >
+            Resume assessment
+          </Button>
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
       {retry && (
         <Button disabled={busy} onClick={() => void advance(retry)}>
@@ -238,7 +291,13 @@ export function TimedAssessment(props: Props) {
   if (!timing)
     return (
       <section>
-        <h2>Before you start</h2>
+        <h2>{props.retake ? `Prepare for attempt ${props.retake}` : 'Before you start'}</h2>
+        {props.retake && (
+          <p>
+            Your answers and attachments start empty. The timer starts when you select Retake
+            assessment.
+          </p>
+        )}
         <p>
           Each question has a time limit. Select Next to confirm your answer. When time runs out,
           unconfirmed answers count as unanswered and receive no credit. You cannot return to
@@ -249,6 +308,8 @@ export function TimedAssessment(props: Props) {
           <label>
             Additional context
             <Textarea
+              aria-label="Additional context"
+              disabled={busy || !!retry || !!conflict}
               value={context}
               maxLength={6000}
               onChange={(e) => setContext(e.target.value)}
@@ -260,12 +321,16 @@ export function TimedAssessment(props: Props) {
             csrf={csrf}
             selected={files}
             onChange={setFiles}
-            disabled={busy}
+            disabled={busy || !!retry || !!conflict}
           />
         </details>
         {feedback}
-        <Button variant="primary" disabled={busy || !!retry} onClick={() => void advance('start')}>
-          Start assessment
+        <Button
+          variant="primary"
+          disabled={busy || !!retry || !!conflict}
+          onClick={() => void advance('start')}
+        >
+          {props.retake ? 'Retake assessment' : 'Start assessment'}
         </Button>
       </section>
     );
@@ -316,20 +381,29 @@ export function TimedAssessment(props: Props) {
                   );
                 })}
               </ol>
-              <p>Time remaining</p>
-              <b role="timer">
-                {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-              </b>
+              {!conflict && (
+                <>
+                  <p>Time remaining</p>
+                  <b role="timer">
+                    {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+                  </b>
+                </>
+              )}
             </aside>
             <main>
               <h1 ref={heading} tabIndex={-1}>
                 {step.section?.title || title}
               </h1>
+              {!conflict && (
+                <span className="sr-only" aria-live="polite" aria-atomic="true">
+                  {warning}
+                </span>
+              )}
               {timeoutFeedback}
               {question ? (
                 <fieldset
                   className={styles.answer}
-                  disabled={busy || !!retry || seconds === 0}
+                  disabled={busy || !!retry || !!conflict || seconds === 0}
                   aria-label="Current question"
                 >
                   <ResponseQuestions
@@ -346,7 +420,7 @@ export function TimedAssessment(props: Props) {
               {feedback}
               <Button
                 variant="primary"
-                disabled={busy || !!retry || seconds === 0}
+                disabled={busy || !!retry || !!conflict || seconds === 0}
                 onClick={() => void advance('next')}
               >
                 {question ? 'Next' : 'Begin questions'}
