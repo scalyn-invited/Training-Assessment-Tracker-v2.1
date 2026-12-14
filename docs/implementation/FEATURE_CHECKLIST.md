@@ -887,7 +887,7 @@ Allocated learner list and detail routes use the authenticated client and alloca
 
 Learner Detail now uses the mobile stacked layout and desktop summary/action columns. Signed-in directory/detail navigation passed at 390 and 1440 px and both detail screenshots were inspected. TypeScript and seven enrolment domain tests passed. Additional browser checks covered 320 px overflow and simulated no-plan, restricted foundation, retry and multiple-plan selection states.
 
-## Coordinator Learning Plans ï¿½ 2 December 2026
+## Coordinator Learning Plans — 2 December 2026
 The Coordinator directory at /enrolments shows searchable plan cards on mobile and programme, member, coordinator and stage columns on desktop. Open leads to training record detail. The view uses current and historical access rules, checks sensitive access before revealing a primary coordinator and filters before pagination. The isolated Coordinator browser scenario passed stage retention, empty search recovery, record navigation and overflow at 320/390/1440 px. Desktop and mobile screenshots were inspected in output/playwright/learning-plans. Ten enrolment and API-contract tests passed, including personal plans, privacy, pagination and bounded query count. TypeScript and a local production build passed. Human review remains pending.
 The shared training-directory browser scenario also passed after correcting client-theme badge and pagination contrast. It covers role-scoped views, keyboard navigation, pagination, retry and accessibility checks.
 
