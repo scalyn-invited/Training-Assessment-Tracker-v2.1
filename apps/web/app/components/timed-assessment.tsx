@@ -127,7 +127,9 @@ type Props = {
 };
 type Action = 'start' | 'next' | 'expire' | 'submit';
 export function TimedAssessment(props: Props) {
-  const { id, title, client, csrf, enrolment, definition } = props;
+  const { id, title, client, csrf, enrolment } = props;
+  const [definition, setDefinition] = useState(props.definition);
+  const [uploading, setUploading] = useState(false);
   const [timing, setTiming] = useState(props.initial),
     [version, setVersion] = useState(props.version);
   const [answers, setAnswers] = useState<Answers>({}),
@@ -179,7 +181,7 @@ export function TimedAssessment(props: Props) {
     previous.current = { index: timing.index, seconds };
   }, [timing, seconds, conflict, submission]);
   async function advance(action: Action) {
-    if (conflict) return;
+    if (conflict || (action === 'start' && uploading)) return;
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -233,6 +235,7 @@ export function TimedAssessment(props: Props) {
       offset.current = data.now - Date.now();
       setClock(data.now);
       setNotice(timeoutNotice(timing, data.timing, questionIds, answers));
+      setDefinition(data.definition);
       setTiming(data.timing);
       setVersion(data.version);
       setAnswers({});
@@ -321,13 +324,19 @@ export function TimedAssessment(props: Props) {
             csrf={csrf}
             selected={files}
             onChange={setFiles}
+            onPendingChange={setUploading}
             disabled={busy || !!retry || !!conflict}
           />
         </details>
+        {uploading && (
+          <p role="status">
+            Uploading evidence. Wait for scanning to finish, then select the file before starting.
+          </p>
+        )}
         {feedback}
         <Button
           variant="primary"
-          disabled={busy || !!retry || !!conflict}
+          disabled={uploading || busy || !!retry || !!conflict}
           onClick={() => void advance('start')}
         >
           {props.retake ? 'Retake assessment' : 'Start assessment'}

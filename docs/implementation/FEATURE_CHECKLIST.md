@@ -4,6 +4,10 @@
 
 TRAINING_DEV_DISABLE_IDLE_TIMEOUT=true skips the 30-minute idle check for signed-in development sessions in the test environment. Guest sessions, local production and absolute expiry retain their limits. The example defaults to false. All 12 auth tests and typecheck passed.
 
+## PR 26 assessment delivery - 14 December 2026
+
+Timed starts wait for pending evidence uploads. Learner delivery limits prompt content to the current unexpired question. See [review follow-up](ASSESSMENT_RETAKE_QA.md).
+
 ## RET-10 cancelled recovery - 14 December 2026
 
 Resume checks the work guard before refreshing the assignment. Cancelling preserves the local file and context and restores keyboard focus. Chrome verified repeated cancellation, double-click recovery, a failed read, expiry during confirmation and completion in another tab. See [recovery QA](ASSESSMENT_RETAKE_QA.md). Final independent verification remains pending.

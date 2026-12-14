@@ -299,7 +299,31 @@ test('shared response and review preserve submission recovery and independent de
   await login('demo.1.3@example.invalid');
   await page.goto(responseUrl);
   await expect(page.locator('[data-application-shell]')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Start assessment' }).click();
+  const initialStart = page.getByRole('button', { name: 'Start assessment' });
+  await page.getByText('Additional context and supporting evidence').click();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'pending.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Upload test'),
+    });
+  let releaseUpload!: () => void;
+  const uploadGate = new Promise<void>((resolve) => {
+    releaseUpload = resolve;
+  });
+  await page.route('**/api/enrolments/*/files', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await uploadGate;
+    await route.fulfill({ status: 201, json: { id: crypto.randomUUID() } });
+  });
+  await page.getByRole('button', { name: 'Upload evidence', exact: true }).click();
+  await expect(initialStart).toBeDisabled();
+  await expect(page.getByText(/Uploading evidence. Wait for scanning/)).toBeVisible();
+  releaseUpload();
+  await expect(initialStart).toBeEnabled();
+  await page.unroute('**/api/enrolments/*/files');
+  await initialStart.click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('button', { name: 'Begin questions' }).click();
   await expect(page.getByRole('radio', { name: 'Verify evidence', exact: true })).toHaveCount(0);

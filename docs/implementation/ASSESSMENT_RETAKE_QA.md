@@ -2,6 +2,12 @@
 
 14 December 2026
 
+## PR 26 review follow-up
+
+Start and Retake wait for active uploads and explain that learners must select clean files. An upload finishing does not automatically attach a file. The browser fixture holds a POST open and verifies that Start is disabled until release.
+
+Assigned and rejected learner views provide question IDs for numbering. Active timed reads, transitions and matching retries return content only for the current unexpired step. Earlier submissions remain readable in history. The domain test checks preparation, section introduction, current matrix, replay and deadline equality.
+
 ## RET-10 recovery after cancelling confirmation
 
 Chrome reproduced the stuck loading state with a selected, unuploaded file. The original click set Resuming before requesting reload. Cancelling the browser prompt left the component mounted in that state.

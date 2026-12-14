@@ -27,6 +27,23 @@ function timedSteps(definition: Definition) {
     ]) ?? definition.questions.map((q) => question(q.id))
   );
 }
+// The learner needs stable IDs for progress and numbering, but only the
+// server-selected step may expose question content.
+function timedDefinition(definition: Definition, timing: Timing | undefined, now: number) {
+  const step = timing && timing.deadline > now ? timedSteps(definition)[timing.index] : undefined;
+  return {
+    questions: definition.questions.map((q) =>
+      step?.kind === 'question' && step.id === q.id ? q : { id: q.id },
+    ),
+    sections:
+      definition.sections?.map((s) => ({
+        id: s.id,
+        title: s.title,
+        question_ids: s.question_ids,
+        instructions: step?.kind === 'intro' && step.id === s.id ? s.instructions : '',
+      })) ?? null,
+  };
+}
 type Timing = { index: number; deadline: number; expired: string[]; submissionKey: string };
 // Keep receipts inside the encrypted draft, scoped to this attempt. Assignment
 // versions increase across retakes and identify exactly one source step.
@@ -234,11 +251,17 @@ export class AssessmentResponses {
         };
       });
       const saved = this.draft(a);
+      const now = Date.now();
+      const timedLearner =
+        own &&
+        (a.status === 'assigned' ||
+          a.status === 'rejected' ||
+          (a.status === 'draft' && saved.timing));
       return {
         id: a.id,
         enrolmentId: e.id,
         title: definition.title,
-        serverNow: Date.now(),
+        serverNow: now,
         memberName: (
           await sql.query<{ name: string }>(
             'SELECT name FROM users WHERE id=$1 AND environment=$2',
@@ -255,7 +278,9 @@ export class AssessmentResponses {
             ? await alternateReviewer(sql, actor, id, e)
             : permissions.manage),
         appealOpen: Boolean(await openAppeal(sql, id)),
-        definition: { questions: definition.questions, sections: definition.sections },
+        definition: timedLearner
+          ? timedDefinition(definition, a.status === 'draft' ? saved.timing : undefined, now)
+          : { questions: definition.questions, sections: definition.sections },
         draft:
           own && a.status !== 'rejected'
             ? {
@@ -344,7 +369,12 @@ export class AssessmentResponses {
           'timed_conflict',
           'Assessment progress changed. Resume the latest step.',
         );
-        return { version: a.version, timing: draft.timing, now };
+        return {
+          version: a.version,
+          timing: draft.timing,
+          now,
+          definition: timedDefinition(definition, draft.timing, now),
+        };
       }
       const index = draft.timing?.index ?? -1;
       const expiredStep = !!draft.timing && now >= draft.timing.deadline;
@@ -458,7 +488,12 @@ export class AssessmentResponses {
         "UPDATE assessment_assignments SET draft=$1,version=version+1,status='draft',updated_at=now() WHERE id=$2",
         [encrypt(JSON.stringify(draft), this.key), id],
       );
-      return { version: expected + 1, timing: draft.timing, now };
+      return {
+        version: expected + 1,
+        timing: draft.timing,
+        now,
+        definition: timedDefinition(definition, draft.timing, now),
+      };
     });
   }
   async save(

@@ -465,15 +465,25 @@ it('persists timed deadlines and locks unanswered questions at expiry', async ()
   const a = await assigned();
   const step = (version: number, action: string, answer?: unknown) =>
     responses.timed(member.token, member.csrf, client, a.id, version, { action, answer });
+  const read = () => responses.read(member.token, client, a.id);
+  const ids = (await read()).definition.questions.map(({ id }) => ({ id }));
+  expect((await read()).definition.questions).toEqual(ids);
   const start = await step(1, 'start');
+  expect(start.definition.questions).toEqual(ids);
   expect(start.timing!.deadline - start.now).toBe(60000);
   expect((await responses.read(member.token, client, a.id)).draft?.timing).toEqual(start.timing);
   await expect(step(2, 'expire')).rejects.toMatchObject({ code: 'early_timeout' });
   const matrix = await step(2, 'next');
+  expect(matrix.definition.questions.filter((q) => 'prompt' in q)).toMatchObject([
+    { id: 'matrix' },
+  ]);
+  expect((await read()).definition).toEqual(matrix.definition);
+  expect((await step(1, 'start')).definition).toEqual(matrix.definition);
   await expect(step(3, 'next', {})).rejects.toMatchObject({ code: 'required_matrix' });
   const clock = vi.spyOn(Date, 'now');
   try {
     clock.mockReturnValue(matrix.timing!.deadline);
+    expect((await read()).definition.questions).toEqual(ids);
     const expired = await step(3, 'next', { [area]: { rating_id: rating } });
     expect(expired.timing?.expired).toEqual(['matrix']);
     expect((await step(3, 'expire')).version).toBe(expired.version);

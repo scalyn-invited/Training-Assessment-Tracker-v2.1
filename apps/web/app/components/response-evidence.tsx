@@ -13,6 +13,7 @@ export function ResponseEvidence({
   csrf,
   selected,
   onChange,
+  onPendingChange,
   disabled,
 }: {
   enrolment: string;
@@ -20,6 +21,7 @@ export function ResponseEvidence({
   csrf: string;
   selected: string[];
   onChange: (ids: string[]) => void;
+  onPendingChange?: (pending: boolean) => void;
   disabled: boolean;
 }) {
   const [files, setFiles] = useState<FileRow[] | null>(null),
@@ -54,6 +56,7 @@ export function ResponseEvidence({
     body.set('clientId', client);
     body.set('purpose', 'evidence');
     pending.current = true;
+    onPendingChange?.(true);
     setBusy(true);
     setError('');
     setMessage('');
@@ -73,6 +76,7 @@ export function ResponseEvidence({
       setError((e as Error).message + ' Refresh the list before uploading again.');
     } finally {
       pending.current = false;
+      onPendingChange?.(false);
       setBusy(false);
     }
   }
