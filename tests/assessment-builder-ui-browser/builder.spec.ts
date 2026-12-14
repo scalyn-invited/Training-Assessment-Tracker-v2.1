@@ -181,6 +181,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Remove section and questions' }).click();
   await expect(page.getByRole('button', { name: 'Add question', exact: true })).toBeFocused();
+  await step('review');
+  await page.getByRole('button', { name: 'Fix: Add at least one section.' }).click();
+  await expect(page.getByRole('button', { name: 'Add section', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Add question', exact: true }).click();
   await page.getByTestId('prompt-editor').fill('Added after removal');
   await openOutline();
@@ -694,6 +697,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.reload();
   // A real competing save makes the visible version stale. Preserve edits and compare before explicit discard.
   const fork = await read(forkId);
+  await expect(page.getByLabel('Assessment title', { exact: true })).toHaveValue(fork.title);
   await post('/assessments/definitions', {
     clientId: client,
     source: forkId,

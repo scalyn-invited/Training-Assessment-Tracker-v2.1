@@ -408,7 +408,7 @@ export function TimedAssessment(props: Props) {
 
 export function AssessmentStep({
   definition,
-  references = definition.questions,
+  references,
   errors,
   step,
   question,
@@ -454,7 +454,7 @@ export function AssessmentStep({
       <aside>
         <strong>
           {question
-            ? 'Question ' + number + ' of ' + definition.questions.length
+            ? 'Question ' + number + ' of ' + (references ?? definition.questions).length
             : 'Section ' +
               ((definition.sections?.findIndex((s) => s.id === step.section?.id) ?? 0) + 1) +
               ' of ' +
@@ -462,6 +462,7 @@ export function AssessmentStep({
         </strong>
         <ol className={styles.progress} aria-label="Question progress">
           {questionIds.map((id, index) => {
+            const referenceNumber = references ? references.findIndex((q) => q.id === id) + 1 : index + 1;
             const state = expired.includes(id)
               ? 'Timed out'
               : completed.has(id)
@@ -474,9 +475,9 @@ export function AssessmentStep({
                 key={id}
                 data-state={state}
                 aria-current={state === 'Current' ? 'step' : undefined}
-                aria-label={'Question ' + (index + 1) + ': ' + state}
+                aria-label={'Question ' + referenceNumber + ': ' + state}
               >
-                {index + 1}
+                {referenceNumber}
               </li>
             );
           })}
@@ -504,7 +505,7 @@ export function AssessmentStep({
           <fieldset className={styles.answer} disabled={disabled} aria-label="Current question">
             <ResponseQuestions
               questions={[question]}
-              allQuestions={references}
+              allQuestions={references ?? definition.questions}
               errors={errors}
               sections={definition.sections}
               answers={answers}

@@ -3,10 +3,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 const source = readFileSync('docs/implementation/samples/assessment-proposals-v1.json', 'utf8');
 test('JSON proposals require author review, append safely and keep rubric independent', async ({
-  page,
+  page, baseURL,
 }) => {
   test.setTimeout(240000);
-  const origin = 'http://127.0.0.1:3110';
+  const origin = baseURL!;
   async function post(path: string, data: Record<string, unknown>) {
     const ctx = await (await page.request.get('/api/auth/context')).json();
     return page.request.post('/api' + path, {

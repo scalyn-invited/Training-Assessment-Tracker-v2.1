@@ -1,5 +1,15 @@
 # V2.1 migration checklist
 
+## Assessment Builder integrated review, Phases 1–5 — 14 December 2026
+
+- [x] PASS for the ten requested scenarios, including sectionless touch authoring, a legacy draft, 30 questions in three sections, published learner order, expiry, rejection and resubmission.
+- [x] PASS after fixing repeated section undo, the empty-section Fix target, scoped preview numbering and plain-text readiness. Persisted readback verified both restored sections and all 30 questions.
+- [x] PASS for Chrome checks at 1440, 1024, 768, 390 and 320px, 117 assessment tests, eight readiness tests, server/web type checking and production build.
+- [x] PASS on real PostgreSQL for six standard qualification cases and nine assessment-topic cases. Chrome workflows used isolated PGlite and private storage.
+- [ ] BLOCKED for standalone lint because the project defines no lint command. Human technical and UX review, physical-device verification and owner acceptance are NOT TESTED.
+
+[Scenario results, code and UX findings, retest history, screenshots and limitations](ASSESSMENT_BUILDER_INTEGRATED_QA.md)
+
 ## Assessment Builder Enhancement, Phase 5 - 14 December 2026
 
 - [x] Added assessment and section preview from the authorised in-memory editor draft.

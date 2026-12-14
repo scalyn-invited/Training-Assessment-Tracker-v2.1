@@ -160,7 +160,7 @@ function Preview({ draft, close }: { draft: Draft; close: () => void }) {
             step={step}
             question={question}
             questionIds={ids}
-            number={steps.slice(0, index + 1).filter((s) => s.id).length}
+            number={draft.references.findIndex((q) => q.id === question?.id) + 1}
             expired={expired}
             completed={new Set(steps.slice(0, index).map((s) => s.id))}
             seconds={seconds}

@@ -133,6 +133,8 @@ test('author previews an unsaved draft without learner mutations', async ({ page
   await expect(scoped.getByText('Read the practice notes.')).toBeVisible();
   await button('Begin questions').click();
   await expect(scoped.getByRole('heading', { name: /Question 2/ })).toBeVisible();
+  await expect(scoped.getByText('Question 2 of 3', { exact: true })).toBeVisible();
+  await expect(scoped.locator('[aria-current="step"]')).toHaveAttribute('aria-label', 'Question 2: Current');
   await scoped.getByRole('radio').first().check();
   await button('Next').click();
   await button('Next').click();

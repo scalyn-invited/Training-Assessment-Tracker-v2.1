@@ -25,7 +25,8 @@ state.answer_key ||= {};
 const newQuestion = () => ({ id: uuid(), type: 'open_response', prompt: '', choices: [] });
 if (!state.id && !state.questions.length) state.questions.push(newQuestion());
 state.sections ??= null;
-let selectedSection = state.sections?.[0]?.id, sectionUndo = null;
+let selectedSection = state.sections?.[0]?.id;
+const removedSections = [];
 syncOrder();
 selectedSection = state.sections?.find(s => s.question_ids.includes(state.questions[0]?.id))?.id ?? selectedSection;
 state.questions.forEach(q => { q.type ||= 'open_response'; q.choices ||= []; });
@@ -178,7 +179,7 @@ function updateSectionErrors() {
     host.replaceChildren(errorList(Object.fromEntries(messages))); host.hidden = !messages.length;
 }
 function removeSection(current, destination) {
-    sectionUndo = clone({ section: current, index: state.sections.indexOf(current), questions: state.questions.filter(q => current.question_ids.includes(q.id)), keys: state.answer_key });
+    removedSections.push(clone({ section: current, index: state.sections.indexOf(current), questions: state.questions.filter(q => current.question_ids.includes(q.id)), keys: state.answer_key }));
     if (destination) state.sections.find(s => s.id === destination).question_ids.push(...current.question_ids);
     else { current.question_ids.forEach(id => delete state.answer_key[id]); state.questions = state.questions.filter(q => !current.question_ids.includes(q.id)); }
     state.sections = state.sections.filter(s => s.id !== current.id); syncOrder(); changed(); selectAssessmentSection(destination || state.sections[0]?.id);
@@ -463,6 +464,7 @@ function renderList() {
         }
         state.sections ??= []; state.sections.push(group); changed(); selectAssessmentSection(group.id);
     });
+    add.id = 'add-assessment-section';
     add.disabled = state.sections?.length >= 30; host.append(add);
     updateOutlineStatus();
     const sectionCount = state.sections?.length || 0;
@@ -474,7 +476,8 @@ function renderList() {
         else if (row.bottom > bounds.bottom) host.scrollTop += row.bottom - bounds.bottom;
     }
     renderAuthoringSummary();
-    if (sectionUndo) host.append(button('Undo section removal', () => {
+    if (removedSections.length) host.append(button('Undo section removal', () => {
+        const sectionUndo = removedSections.at(-1);
         const missing = sectionUndo.questions.filter(q => !state.questions.some(existing => existing.id === q.id));
         if (state.questions.length + missing.length > 30 || (state.sections?.length || 0) >= 30) { status('Make room before restoring this section (30 questions and 30 sections maximum).'); return; }
         const restored = clone(sectionUndo.section);
@@ -488,7 +491,7 @@ function renderList() {
         missing.forEach(q => { if (sectionUndo.keys[q.id]) state.answer_key[q.id] = sectionUndo.keys[q.id]; });
         removed = removed.filter(entry => !missing.some(q => q.id === entry.question.id));
         updateRemovalNotice();
-        sectionUndo = null; syncOrder(); changed(); selectAssessmentSection(restored.id); status('Section removal undone. Unsaved changes.');
+        removedSections.pop(); syncOrder(); changed(); selectAssessmentSection(restored.id); status('Section removal undone. Unsaved changes.');
     }));
 }
 function renderQuestion() {
@@ -760,7 +763,7 @@ function goError(key) {
             collapsed.delete(group.id); selectAssessmentSection(group.id);
             if (field === 'question_ids') { showOutline(true); target = $('items-' + group.id).nextElementSibling; }
             else target = $(field === 'introduction_seconds' ? field : 'section-title');
-        } else { showOutline(true); target = $('question-list').lastElementChild; }
+        } else { showOutline(true); target = $('add-assessment-section'); }
     } else if (group === 'criteria') {
         section('rubric');
         const c = state.criteria[index]; renderRubric(c?.id);
@@ -990,7 +993,7 @@ async function save() {
         savedQuestions.clear();
         payload.questions.forEach(q => { savedQuestions.add(q.id); reviewedQuestions.add(q.id); });
         if (dirty) renderList();
-        if (!dirty) { if (matrixRemoved.length) { matrixRemoved = []; renderQuestion(); } sectionUndo = null; renderList(); removed = []; $('removed-question').hidden = true; }
+        if (!dirty) { if (matrixRemoved.length) { matrixRemoved = []; renderQuestion(); } removedSections.length = 0; renderList(); removed = []; $('removed-question').hidden = true; }
         history.replaceState(null, '', '/assessments/definitions/' + state.id);
         status(dirty ? 'Previous changes saved. Save again to keep your latest edits.' : 'Draft saved. Not published.');
         $('builder-errors').hidden = true;

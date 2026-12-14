@@ -108,6 +108,13 @@ test('matrix distinguishes missing content and duplicate nonblank rating heading
   q.matrix.ratings[1].text = 'Rarely';
   assert.equal(questionStatuses(draft.questions, builderIssues(draft)).get('self'), 'Incomplete');
 });
+test('plain-text proposal length uses the same limit as the draft schema', () => {
+  const draft = valid();
+  draft.questions[0].prompt = '😀'.repeat(2001);
+  assert.equal(questionStatuses(draft.questions, builderIssues(draft)).get('open'), 'Invalid');
+  draft.questions[0].prompt = '😀'.repeat(2000);
+  assert.deepEqual(builderIssues(draft), {});
+});
 test('invalid durations take precedence over missing prompt and clear after correction', () => {
   const draft = valid(),
     q = draft.questions[0];

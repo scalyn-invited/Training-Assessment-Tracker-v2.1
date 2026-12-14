@@ -27,6 +27,9 @@ export function builderIssues(state) {
       errors[`questions.${i}.duration_seconds`] =
         `Question ${i + 1}: enter a positive whole number of seconds.`;
     if (!q.prompt.trim()) errors[`questions.${i}.prompt`] = `Question ${i + 1}: add a prompt.`;
+    // Rich-text length is checked after server-side HTML normalization.
+    else if (q.prompt_html === undefined && q.prompt.length > 4000)
+      errors[`questions.${i}.prompt`] = `Question ${i + 1}: keep the prompt within 4,000 characters.`;
     if (q.type === 'self_assessment') Object.assign(errors, matrixReadiness(q, i));
     if (q.type === 'multiple_choice') {
       if (q.choices.length < 2)

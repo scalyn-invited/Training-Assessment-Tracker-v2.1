@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 test('synthetic topic proposals are queued and explicitly reviewed, never auto-saved', async ({
-  page,
+  page, baseURL,
 }) => {
   test.setTimeout(180000);
   async function post(path: string, data: Record<string, unknown>) {
     const ctx = await (await page.request.get('/api/auth/context')).json();
     return page.request.post('/api' + path, {
-      headers: { Origin: 'http://127.0.0.1:3110' },
+      headers: { Origin: baseURL! },
       data: { ...data, csrf: ctx.csrf },
     });
   }
@@ -43,7 +43,7 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
   const csrf = (await (await page.request.get('/api/auth/context')).json()).csrf;
   for (const [origin, suppliedCsrf] of [
     ['https://foreign.invalid', csrf],
-    ['http://127.0.0.1:3110', 'invalid'],
+    [baseURL!, 'invalid'],
   ]) {
     expect(
       (
