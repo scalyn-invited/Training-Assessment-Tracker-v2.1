@@ -1,7 +1,7 @@
 import sanitizeHtml from 'sanitize-html';
 import { Parser } from 'htmlparser2';
 import { z } from 'zod';
-import { requireCondition } from './errors.js';
+import { DomainError, requireCondition } from './errors.js';
 const text = (max: number) =>
   z
     .string()
@@ -219,16 +219,16 @@ export function mediaIds(questions: Question[]) {
 export function draft(input: unknown): AssessmentDraft {
   const data = schema.parse(input);
   const keys: Record<string, string | null> = Object.create(null);
-  for (const q of data.questions) {
+  for (const [index, q] of data.questions.entries()) {
     if (q.prompt_html !== undefined) {
       q.prompt_html = sanitize(q.prompt_html);
       q.prompt = plain(q.prompt_html);
-      requireCondition(
-        [...q.prompt].length <= 4000,
-        422,
-        'prompt_too_long',
-        'Keep the prompt within 4,000 characters.',
-      );
+      if ([...q.prompt].length > 4000) {
+        const message = 'Keep the prompt within 4,000 characters.';
+        throw new DomainError(422, 'prompt_too_long', message, {
+          [`questions.${index}.prompt`]: message,
+        });
+      }
     }
     if (q.type === 'self_assessment') q.matrix ??= matrixSchema.parse({ areas: [], ratings: [] });
     else delete q.matrix;

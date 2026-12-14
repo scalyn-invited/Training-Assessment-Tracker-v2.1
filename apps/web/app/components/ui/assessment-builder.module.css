@@ -1003,3 +1003,51 @@
     grid-column: 3;
   }
 }
+
+.root [data-question-status] {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ui-muted);
+  font-weight: 400;
+}
+.root :global(.outline-question) {
+  display: block;
+}
+.root [data-validation='Complete']::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.25em;
+  background: url('/figma/assessment-builder/check-circle.svg') center / contain no-repeat;
+}
+.root [data-validation='Invalid'] {
+  color: var(--ui-danger);
+}
+.root :global(.builder-checklist) li button {
+  margin-inline-start: var(--ui-space-2);
+}
+.root :global(#readiness-list) > p,
+.root :global(#readiness-list) > h4 {
+  padding-inline: var(--ui-space-4);
+}
+.root :global(#readiness-list) > h4 {
+  margin-block: var(--ui-space-3) 0;
+}
+.root :global(#readiness-list) :global(.builder-checklist) {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  list-style: none;
+}
+.root :global(#readiness-list) :global(.builder-checklist) li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.root [data-question-title] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

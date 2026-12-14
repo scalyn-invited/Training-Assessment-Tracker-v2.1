@@ -274,12 +274,9 @@ export class AssessmentDefinitions {
         answer_key: JSON.parse(decrypt(row.answer_key, this.key)),
       } as AssessmentDraft;
       const errors = readiness(data);
-      requireCondition(
-        !Object.keys(errors).length,
-        422,
-        'assessment_not_ready',
-        Object.values(errors).join(' '),
-      );
+      if (Object.keys(errors).length) {
+        throw new DomainError(422, 'assessment_not_ready', Object.values(errors).join(' '), errors);
+      }
       const ids = mediaIds(data.questions);
       if (ids.length) {
         const ready = await sql.query(

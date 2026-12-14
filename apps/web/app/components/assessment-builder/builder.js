@@ -6,7 +6,8 @@ import { Editor } from '@tiptap/core';
 import { mountPromptEditor, renderPromptPreview, promptExtensions } from '../rich-text-editor/editor.js';
 import { registerWorkGuard } from '../work-guard';
 import { questionReference } from '../question-reference';
-import { defaultMatrix, matrixReadiness, matrixPreview } from './assessment-matrix.js';
+import { builderIssues, questionStatuses } from './readiness.js';
+import { defaultMatrix, matrixPreview } from './assessment-matrix.js';
 
 export function mountAssessmentBuilder(root, initial) {
 const lifetime = new AbortController();
@@ -28,6 +29,10 @@ state.questions.forEach(q => { q.type ||= 'open_response'; q.choices ||= []; });
 let selected = state.questions[0]?.id, editor, dirty = !state.id, saving = false, generation = 0, retryPayload = null;
 let serverErrors = {}, removed = [], uploadPending = false;
 // Keep upload/retry state with its question, not a disposable editor render.
+let publicationMessage = '', rejectedFields;
+let checkedGeneration, checkedServer, checkedErrors;
+const savedQuestions = new Set(state.id ? state.questions.map(q => q.id) : []);
+const reviewedQuestions = new Set(savedQuestions);
 const imageUploads = new Map();
 let matrixRemoved = [];
 let publication = null, conflict = false;
@@ -46,12 +51,20 @@ function button(text, action, attrs = {}) {
     return node;
 }
 function changed() {
-    dirty = true; generation++; serverErrors = {};
+    publicationMessage = ''; dirty = true; generation++;
+    serverErrors = rejectedFields ? mapSaveErrors(rejectedFields.errors, rejectedFields.payload) : {};
+    if (rejectedFields) {
+        const list = $('builder-errors').querySelector('ul');
+        if (list) list.replaceWith(errorList(serverErrors));
+        if (!Object.keys(serverErrors).length) { rejectedFields = undefined; $('builder-errors').hidden = true; }
+    }
     status('Unsaved changes');
     $('save-definition').textContent = 'Save draft';
     updatePublish();
+    updateOutlineStatus();
     updateCardErrors();
     updateSectionErrors();
+    refreshFieldMessage();
 }
 function field(parent, label, value, change, id, type = 'text') {
     const input = el(type === 'textarea' ? 'textarea' : 'input', null, { id });
@@ -77,6 +90,7 @@ function section(name, focus = true) {
     root.querySelectorAll('[data-section]').forEach(b => {
         if (b.dataset.section === name) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
     });
+    clearFieldMessage();
     root.querySelectorAll('.builder-section').forEach(s => s.hidden = s.id !== 'section-' + name);
 
     if (name === 'review') renderReview();
@@ -334,6 +348,7 @@ function renderList() {
             const q = newQuestion(); state.questions.push(q); group?.question_ids.push(q.id);
             syncOrder(); changed(); selectQuestion(q.id);
         });
+        add.dataset.addQuestion = '';
         add.disabled = state.questions.length >= 30;
         return add;
     }
@@ -343,7 +358,10 @@ function renderList() {
             const i = state.questions.findIndex(q => q.id === id);
             const title = state.questions[i].prompt.trim() || 'Untitled question';
             const row = el('li', null);
-            row.append(button((i + 1) + '. ' + title, () => selectQuestion(id), {title, 'aria-pressed': String(id === selected), class: 'secondary outline-question'}));
+            const select = button('', () => selectQuestion(id), {title, 'aria-pressed': String(id === selected), class: 'secondary outline-question'});
+            select.append(el('span', (i + 1) + '. ' + title, {'data-question-title': id}), el('small', '', {'data-question-status': id}));
+            if (!savedQuestions.has(id)) select.append(el('small', 'New', {class: 'builder-badge'}));
+            row.append(select);
             const q = state.questions[i], n = ids.indexOf(id);
             const entries = [
                 ['Edit question', () => selectQuestion(id)],
@@ -380,7 +398,7 @@ function renderList() {
                 if (selected && selectedSection === group.id) { selected = undefined; renderQuestion(); }
             }
             renderList(); $(expand.id).focus();
-        }, {id: 'expand-' + group.id, 'aria-label': 'Questions in ' + name, 'aria-controls': list.id, 'aria-expanded': String(!list.hidden)});
+        }, {id: 'expand-' + group.id, 'aria-describedby': 'progress-' + group.id, 'aria-label': 'Questions in ' + name, 'aria-controls': list.id, 'aria-expanded': String(!list.hidden)});
         const header = el('div', null, {class: 'outline-row outline-section-row'});
         header.append(expand, button(name, () => selectAssessmentSection(group.id), {'aria-pressed': String(!selected && selectedSection === group.id)}));
         const addQuestion = addButton(group);
@@ -396,7 +414,7 @@ function renderList() {
                 removal.open = true; removal.querySelector('summary').focus();
             }],
         ]);
-        const count = el('small', String(group.question_ids.length) + (group.question_ids.length === 1 ? ' question' : ' questions'));
+        const count = el('small', '', {'data-section-status': group.id, id: 'progress-' + group.id});
         block.append(header, count, list, addQuestion);
         host.append(block);
     }
@@ -408,6 +426,7 @@ function renderList() {
         state.sections ??= []; state.sections.push(group); changed(); selectAssessmentSection(group.id);
     });
     add.disabled = state.sections?.length >= 30; host.append(add);
+    updateOutlineStatus();
     const sectionCount = state.sections?.length || 0;
     $('question-count').textContent = `${sectionCount} section${sectionCount === 1 ? '' : 's'} · ${state.questions.length} of 30 questions`;
     const current = host.querySelector('[aria-pressed="true"]');
@@ -486,7 +505,12 @@ function renderQuestion() {
     if (imageUploads.get(q.id)?.question !== q) imageUploads.set(q.id, { question: q });
     const imageUpload = imageUploads.get(q.id);
     editor = mountPromptEditor(editorHost, { content, labelledBy: 'prompt-label',
-        onUpdate: instance => { q.prompt_html = instance.getHTML(); q.prompt = instance.getText(); changed(); renderList(); },
+        onUpdate: instance => { q.prompt_html = instance.getHTML(); q.prompt = instance.getText(); changed();
+            const title = root.querySelector('[data-question-title="' + q.id + '"]');
+            if (title) {
+                title.parentElement.title = q.prompt.trim() || 'Untitled question';
+                title.textContent = (index + 1) + '. ' + title.parentElement.title;
+            } },
         onImage: () => { if (!uploadPending) { imageUpload.pickerPosition = editor.state.selection.to; imageUpload.file.click(); } },
         canImage: () => !uploadPending,
         getBusy: () => imageUpload.busy || '',
@@ -555,7 +579,7 @@ function renderQuestion() {
     card.append(...imageUpload.nodes);
     if (q.type === 'multiple_choice') renderChoices(card, q);
     if (q.type === 'self_assessment') renderMatrix(card, q);
-    const errors = readiness();
+    const errors = reviewedQuestions.has(q.id) ? readiness() : {};
     const relevant = Object.entries(errors).filter(([key]) => key.startsWith(`questions.${index}.`));
     { const list = el('ul', null, { class: 'builder-field-errors' }); relevant.forEach(([, message]) => list.append(el('li', message))); list.hidden = !relevant.length; card.append(list); }
     const heading = card.querySelector('h3');
@@ -648,62 +672,164 @@ function weightTotal() {
 $('add-criterion').addEventListener('click', () => { const c = { id: uuid(), category: '', label: '', guidance: '', weight: null }; state.criteria.push(c); changed(); renderRubric(c.id); $(`criterion-${c.id}-category`).focus(); });
 $('equal-weights').addEventListener('click', () => { const n = state.criteria.length, base = Math.floor(1000000 / n), extra = 1000000 % n; state.criteria.forEach((c, i) => c.weight = (base + (i < extra ? 1 : 0)) / 1000000); changed(); renderRubric(state.criteria[0]?.id); });
 function readiness() {
-    const errors = {};
-    const validDuration = value => value === undefined || (Number.isInteger(value) && value > 0 && value <= 2147483647);
-    if (state.sections !== null) {
-        if (!state.sections.length) errors.sections = 'Add at least one section.';
-        state.sections.forEach((s, i) => {
-            if (!validDuration(s.introduction_seconds)) errors[`sections.${i}.introduction_seconds`] = `Section ${i + 1}: enter a positive whole number of seconds.`;
-            if (!s.title?.trim()) errors[`sections.${i}.title`] = `Section ${i + 1}: add a title.`;
-            if (!s.question_ids.length) errors[`sections.${i}.question_ids`] = `Section ${i + 1}: add at least one question.`;
-        });
+    if (generation === checkedGeneration && checkedServer === serverErrors) return checkedErrors;
+    checkedGeneration = generation;
+    checkedServer = serverErrors;
+    checkedErrors = { ...builderIssues(state), ...serverErrors };
+    return checkedErrors;
+}
+function updateOutlineStatus() {
+    const statuses = questionStatuses(state.questions, readiness());
+    for (const node of root.querySelectorAll('[data-question-status]')) {
+        const id = node.dataset.questionStatus;
+        node.dataset.validation = statuses.get(id) || '';
+        const value = statuses.get(id) || '';
+        if (node.textContent !== value) node.textContent = value;
     }
-    if (!state.title.trim()) errors.title = 'Add an assessment title.';
-    if (state.threshold !== null && (!Number.isFinite(state.threshold) || state.threshold < 0 || state.threshold > 100)) errors.threshold = 'Use a threshold from 0 to 100.';
-    if (!state.questions.length) errors.questions = 'Add at least one question.';
-    state.questions.forEach((q, i) => {
-        if (!validDuration(q.duration_seconds)) errors[`questions.${i}.duration_seconds`] = `Question ${i + 1}: enter a positive whole number of seconds.`;
-        if (!q.prompt.trim()) errors[`questions.${i}.prompt`] = `Question ${i + 1}: add a prompt.`;
-        if (q.type === 'self_assessment') Object.assign(errors, matrixReadiness(q, i));
-        if (q.type === 'multiple_choice') {
-            if (q.choices.length < 2 || q.choices.some(c => !c.text?.trim())) errors[`questions.${i}.choices`] = `Question ${i + 1}: add at least two choices and complete every choice.`;
-            if (!q.choices.some(c => c.id === state.answer_key[q.id])) errors[`questions.${i}.correct`] = `Question ${i + 1}: select one correct answer.`;
-        }
-    });
-    if (state.questions.some(q => q.type === 'open_response') && !state.criteria.length) errors.criteria = 'Add a rubric for open responses.';
-    state.criteria.forEach((c, i) => { for (const field of ['category', 'label', 'guidance', 'weight']) if (!c[field] || (typeof c[field] === 'string' && !c[field].trim())) errors[`criteria.${i}.${field}`] = `Criterion ${i + 1}: complete ${field}.`; });
-    if (state.criteria.length && Math.abs(state.criteria.reduce((n, c) => n + Number(c.weight || 0), 0) - 1) >= 0.000001) errors.criteria = 'Criterion weights must total 100%.';
-    return { ...errors, ...serverErrors };
+    for (const node of root.querySelectorAll('[data-section-status]')) {
+        const group = state.sections?.find(s => s.id === node.dataset.sectionStatus);
+        if (!group) continue;
+        const value = group.question_ids.filter(id => statuses.get(id) === 'Complete').length + ' of ' + group.question_ids.length + ' complete';
+        if (node.textContent !== value) node.textContent = value;
+    }
 }
 function updateCardErrors() {
-    const list = $('question-card').querySelector('.builder-field-errors');
+    const list = $('question-card').querySelector('ul.builder-field-errors');
     if (!list) return;
     const index = state.questions.findIndex(q => q.id === selected);
-    const errors = Object.entries(readiness()).filter(([key]) => key.startsWith(`questions.${index}.`));
+    const errors = Object.entries(reviewedQuestions.has(selected) ? readiness() : {}).filter(([key]) => key.startsWith(`questions.${index}.`));
     list.replaceChildren(...errors.map(([, message]) => el('li', Array.isArray(message) ? message.join(' ') : message)));
     list.hidden = !errors.length;
 }
 function goError(key) {
-    if (key.startsWith('sections')) { const s = state.sections?.[Number(key.split('.')[1])]; section('questions'); selectAssessmentSection(s?.id || selectedSection); if (key.endsWith('question_ids')) { showOutline(true); $('expand-' + selectedSection)?.closest('.outline-group').lastElementChild.focus(); } }
-    else if (key.startsWith('questions')) { const q = state.questions[Number(key.split('.')[1])]; if (q) { selected = q.id; selectedSection = state.sections?.find(s => s.question_ids.includes(q.id))?.id; collapsed.delete(selectedSection); showOutline(false); } section('questions'); renderList(); renderQuestion(); const parts = key.split('.'); if (parts[2] === 'matrix') { const item = q?.matrix?.[parts[3]]?.[Number(parts[4])]; (item ? $(`matrix-${parts[3]}-${item.id}`) : $(`add-matrix-${parts[3]}`))?.focus(); } else editor?.commands.focus(); }
-    else if (key.startsWith('criteria') || key.startsWith('rubric.criteria')) { const parts = key.replace('rubric.', '').split('.'); const c = state.criteria[Number(parts[1])]; section('rubric'); renderRubric(c?.id); if (c) $(`criterion-${c.id}-${parts[2] || 'category'}`)?.focus(); }
-    else { section('details'); $(key.includes('threshold') ? 'assessment-threshold' : 'assessment-title').focus(); }
+    const [group, index, field, part, item] = key.replace(/^rubric\./, '').split('.');
+    let target;
+    if (group === 'questions') {
+        section('questions');
+        const q = state.questions[index];
+        if (q) {
+            reviewedQuestions.add(q.id); selectQuestion(q.id);
+            if (field === 'choices') target = $('choice-' + q.choices[part]?.id) || $('add-choice');
+            else if (field === 'correct') target = $('question-card').querySelector('input[type=radio]') || $('add-choice');
+            else if (field === 'matrix') target = $('matrix-' + part + '-' + q.matrix?.[part]?.[item]?.id) || $('add-matrix-' + part);
+            else if (field === 'duration_seconds') target = $(field);
+            target ||= editor?.view.dom;
+        } else { showOutline(true); target = $('question-list').querySelector('[data-add-question]'); }
+    } else if (group === 'sections') {
+        section('questions');
+        const group = state.sections?.[index];
+        if (group) {
+            collapsed.delete(group.id); selectAssessmentSection(group.id);
+            if (field === 'question_ids') { showOutline(true); target = $('items-' + group.id).nextElementSibling; }
+            else target = $(field === 'introduction_seconds' ? field : 'section-title');
+        } else { showOutline(true); target = $('question-list').lastElementChild; }
+    } else if (group === 'criteria') {
+        section('rubric');
+        const c = state.criteria[index]; renderRubric(c?.id);
+        target = c ? $('criterion-' + c.id + '-' + field) : (state.criteria.length ? $('criterion-' + state.criteria[0].id + '-weight') : $('add-criterion'));
+    } else {
+        section('details'); target = $(group === 'threshold' ? 'assessment-threshold' : 'assessment-title');
+    }
+    if (target) {
+        target.scrollIntoView({block: 'center'}); target.focus();
+        showFieldMessage(target, key);
+    }
 }
+let activeIssue;
+function showFieldMessage(target, key) {
+    if (activeIssue?.target !== target) clearFieldMessage();
+    activeIssue = { target, key };
+    refreshFieldMessage();
+}
+function refreshFieldMessage() {
+    if (!activeIssue) return;
+    const { target, key } = activeIssue;
+    const message = readiness()[key];
+    if (!target.isConnected || !message) { clearFieldMessage(); return; }
+    let note = $('active-field-issue');
+    if (!note) {
+        note = el('p', '', {id: 'active-field-issue', class: 'builder-field-errors'});
+        const anchor = target.closest('.tiptap')?.parentElement || target;
+        anchor.after(note);
+    }
+    note.textContent = Array.isArray(message) ? message.join(' ') : message;
+    target.setAttribute('aria-errormessage', note.id);
+    target.setAttribute('aria-invalid', 'true');
+}
+function clearFieldMessage() {
+    activeIssue?.target.removeAttribute('aria-errormessage');
+    activeIssue?.target.removeAttribute('aria-invalid');
+    $('active-field-issue')?.remove(); activeIssue = undefined;
+}
+// Finish pointer activation before inserting feedback that could shift the clicked control.
+let pointerDown = false, pendingFeedback;
+root.addEventListener('pointerdown', () => { pointerDown = true; }, {signal: lifetime.signal});
+function finishPointer() {
+    pointerDown = false;
+    const feedback = pendingFeedback;
+    pendingFeedback = undefined;
+    if (feedback) setTimeout(feedback, 0);
+}
+window.addEventListener('pointerup', finishPointer, {signal: lifetime.signal});
+window.addEventListener('pointercancel', finishPointer, {signal: lifetime.signal});
+root.addEventListener('focusout', event => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.isConnected) return;
+    const q = state.questions.find(q => q.id === selected);
+    const prefix = 'questions.' + state.questions.indexOf(q) + '.';
+    let key;
+    if (target.matches('[contenteditable=true]')) key = prefix + 'prompt';
+    else if (target.id === 'duration_seconds') key = prefix + target.id;
+    else if (target.id.startsWith('choice-')) key = prefix + 'choices.' + q?.choices.findIndex(c => 'choice-' + c.id === target.id) + '.text';
+    else if (target.id.startsWith('matrix-')) {
+        for (const kind of ['areas', 'ratings']) {
+            const index = q?.matrix?.[kind]?.findIndex(v => 'matrix-' + kind + '-' + v.id === target.id);
+            if (index >= 0) key = prefix + 'matrix.' + kind + '.' + index + '.text';
+        }
+    } else if (['assessment-title','assessment-threshold'].includes(target.id)) key = target.id.slice(11);
+    else if (['section-title','introduction_seconds'].includes(target.id)) key = 'sections.' + state.sections?.indexOf(activeSection()) + '.' + (target.id === 'section-title' ? 'title' : target.id);
+    else if (target.id.startsWith('criterion-')) {
+        const field = target.id.split('-').pop();
+        const index = state.criteria.findIndex(c => target.id === 'criterion-' + c.id + '-' + field);
+        key = 'criteria.' + index + '.' + field;
+    }
+    if (key && readiness()[key]) {
+        const feedback = () => {
+            if (target.isConnected && !target.closest('[hidden]') && readiness()[key]) showFieldMessage(target, key);
+        };
+        if (pointerDown) pendingFeedback = feedback;
+        else feedback();
+    }
+}, {signal: lifetime.signal});
 function errorList(errors) {
     const list = el('ul', null, { class: 'builder-checklist' });
-    Object.entries(errors).forEach(([key, value]) => { const li = el('li', null); li.append(button(Array.isArray(value) ? value.join(' ') : value, () => goError(key))); list.append(li); });
+    Object.entries(errors).forEach(([key, value]) => { const li = el('li', null); li.append(el('span', Array.isArray(value) ? value.join(' ') : value), button('Fix', () => goError(key), {'aria-label': 'Fix: ' + value})); list.append(li); });
     return list;
+}
+function issueValue(draft, key) {
+    const [group, index, field] = key.split('.');
+    if (group === 'questions' && field === 'correct') return draft.answer_key[draft.questions[index].id];
+    if (group === 'questions' && field === 'prompt') return draft.questions[index].prompt_html ?? draft.questions[index].prompt;
+    return key.split('.').reduce((object, part) => object?.[part], draft);
 }
 function mapSaveErrors(errors, payload) {
     const mapped = {};
     Object.entries(errors).forEach(([key, value]) => {
-        key = key.replace(/^rubric\.criteria/, 'criteria');
+        key = key.replace(/^rubric\./, '');
+        const original = key;
         const match = /^(questions|criteria|sections)\.(\d+)(.*)$/.exec(key);
         if (match) {
             const id = payload[match[1]][Number(match[2])]?.id;
-            const index = state[match[1]].findIndex(item => item.id === id);
+            const index = state[match[1]]?.findIndex(item => item.id === id) ?? -1;
             if (index < 0) return;
             key = `${match[1]}.${index}${match[3]}`;
+            const choice = /^\.choices\.(\d+)(.*)$/.exec(match[3]);
+            if (match[1] === 'questions' && choice) {
+                const id = payload.questions[Number(match[2])]?.choices[Number(choice[1])]?.id;
+                const current = state.questions[index].choices.findIndex(item => item.id === id);
+                if (current < 0) return;
+                key = `questions.${index}.choices.${current}${choice[2]}`;
+            }
             const matrix = /^\.matrix\.(areas|ratings)\.(\d+)(.*)$/.exec(match[3]);
             if (match[1] === 'questions' && matrix) {
                 const itemId = payload.questions[Number(match[2])]?.matrix?.[matrix[1]]?.[Number(matrix[2])]?.id;
@@ -712,13 +838,13 @@ function mapSaveErrors(errors, payload) {
                 key = `questions.${index}.matrix.${matrix[1]}.${current}${matrix[3]}`;
             }
         }
-        mapped[key] = value;
+        if (JSON.stringify(issueValue(payload, original)) === JSON.stringify(issueValue(state, key))) mapped[key] = value;
     });
     return mapped;
 }
 function renderReview() {
-    const errors = readiness(); $('readiness-list').replaceChildren(Object.keys(errors).length ? errorList(errors) : el('p', 'Ready for publication checks. The server verifies the saved revision before publishing.'));
-    $('readiness-status').textContent = Object.keys(errors).length ? `${Object.keys(errors).length} to resolve` : 'All checks passed';
+    const errors = readiness();
+    $('readiness-status').textContent = Object.keys(errors).length ? `${Object.keys(errors).length} to resolve` : 'Ready for server checks';
     $('readiness-status').classList.toggle('builder-tone-success', !Object.keys(errors).length);
     if (!Object.keys(errors).length) {
         const checks = ['The assessment has a title.', 'Every question has a prompt.'];
@@ -729,6 +855,24 @@ function renderReview() {
         const list = el('ul', null, { class: 'builder-ready-list' });
         checks.forEach(text => { const row = el('li', null); row.append(el('img', null, { src: '/figma/assessment-builder/check-circle.svg', alt: '', width: '20', height: '20' }), el('span', text), el('strong', 'Ready')); list.append(row); });
         $('readiness-list').replaceChildren(list, el('p', 'The server verifies the saved revision before publishing.', { class: 'builder-readiness-note' }));
+    }
+    const complete = [...questionStatuses(state.questions, errors).values()].filter(status => status === 'Complete').length;
+    const categories = {title: 'Assessment details', threshold: 'Assessment details', sections: 'Sections', questions: 'Questions', criteria: 'Rubric'};
+    if (Object.keys(errors).length) {
+        const groups = new Map();
+        for (const [key, message] of Object.entries(errors)) {
+            const category = categories[key.split('.')[0]] || 'Other requirements';
+            if (!groups.has(category)) groups.set(category, {});
+            groups.get(category)[key] = message;
+        }
+        $('readiness-list').replaceChildren();
+        groups.forEach((issues, category) => $('readiness-list').append(el('h4', category), errorList(issues)));
+    }
+    $('readiness-list').prepend(el('p', complete + ' of ' + questionCountText() + ' complete'));
+    if (publicationMessage) {
+        $('readiness-status').textContent = 'Publication blocked';
+        $('readiness-status').classList.remove('builder-tone-success');
+        $('readiness-list').prepend(el('p', publicationMessage));
     }
     const preview = $('learner-preview'); preview.replaceChildren(el('h4', state.title || 'Untitled assessment'));
     preview.append(el('p', 'Content preview — responses are not saved'), el('p', dirty ? 'Current unsaved local edits' : `Saved revision ${state.revision ?? '—'} · ${state.status} · version ${state.version}`), el('p', 'Content only: save, submission, permissions and file scanning are not simulated. Author rubric is separate; answer keys are not shown.'));
@@ -754,10 +898,13 @@ function renderReview() {
     if (!state.criteria.length) summary.append(el('p', 'No rubric criteria.'));
     updatePublish();
 }
+function questionCountText() {
+    return state.questions.length + (state.questions.length === 1 ? ' question' : ' questions');
+}
 function updatePublish() {
     $('definition-status').textContent = state.status === 'published' ? 'Published' : 'Draft';
     $('publish-revision').textContent = state.id ? `Revision ${state.revision ?? 'not yet known'} · ${dirty ? 'unsaved local changes' : state.status === 'published' ? 'published' : 'saved draft'}` : 'Not saved yet';
-    $('publish-contents').textContent = `${state.questions.length} questions · ${state.criteria.length} rubric criteria · ${state.threshold === null ? 'no threshold' : `threshold ${state.threshold}`}`;
+    $('publish-contents').textContent = `${questionCountText()} · ${state.criteria.length} rubric ${state.criteria.length === 1 ? 'criterion' : 'criteria'} · ${state.threshold === null ? 'no threshold' : `threshold ${state.threshold}`}`;
     const provenance = $('definition-provenance');
     if (provenance) {
         provenance.replaceChildren(el('p', `${state.status === 'published' ? 'Published definition' : 'Draft'} ${state.id ?? 'not saved'} · revision ${state.revision ?? 'not yet known'} · edit version ${state.version}`));
@@ -801,7 +948,10 @@ async function save() {
         if (result.revision !== undefined) state.revision = result.revision;
         if (result.source_definition_id !== undefined) { state.source_definition_id = result.source_definition_id; state.source_revision = result.source_revision; }
         dirty = replay || generation !== sentGeneration;
-        serverErrors = dirty ? {} : result.readiness; retryPayload = null;
+        rejectedFields = undefined; serverErrors = dirty ? {} : result.readiness; retryPayload = null;
+        savedQuestions.clear();
+        payload.questions.forEach(q => { savedQuestions.add(q.id); reviewedQuestions.add(q.id); });
+        if (dirty) renderList();
         if (!dirty) { if (matrixRemoved.length) { matrixRemoved = []; renderQuestion(); } sectionUndo = null; renderList(); removed = []; $('removed-question').hidden = true; }
         history.replaceState(null, '', '/assessments/definitions/' + state.id);
         status(dirty ? 'Previous changes saved. Save again to keep your latest edits.' : 'Draft saved. Not published.');
@@ -810,10 +960,11 @@ async function save() {
         if (![422, 403, 404, 409, 419].includes(error.status)) retryPayload = payload;
         else retryPayload = null;
         if (error.status === 409) { conflict = true; compareButton.hidden = false; }
+        rejectedFields = error.errors && Object.keys(error.errors).length ? {errors: error.errors, payload} : undefined;
         serverErrors = mapSaveErrors(error.errors || {}, payload);
-        $('builder-errors').replaceChildren(el('p', error.status === 409 ? 'This draft changed in another window. Writes are stopped. Your complete local draft remains here. Compare with the saved definition before deciding to discard and reload.' : 'Draft could not be saved. Your entered content remains here. Retry after correcting the problem.'), errorList(serverErrors)); $('builder-errors').hidden = false;
+        $('builder-errors').replaceChildren(el('p', error.status === 409 ? 'This draft changed in another window. Writes are stopped. Your complete local draft remains here. Compare with the saved definition before deciding to discard and reload.' : 'Draft could not be saved. ' + error.message + ' Your entered content remains here.'), errorList(serverErrors)); $('builder-errors').hidden = false;
         status('Save failed. Your content is preserved.'); $('save-definition').textContent = 'Retry save';
-    } finally { saving = false; $('save-definition').disabled = false; updatePublish(); }
+    } finally { saving = false; $('save-definition').disabled = false; updatePublish(); updateOutlineStatus(); updateCardErrors(); if (root.dataset.activeSection === 'review') renderReview(); }
 }
 $('save-definition').addEventListener('click', save);
 const comparison = el('div', null, {id:'definition-comparison'});
@@ -866,17 +1017,20 @@ async function reconcilePublication() {
         }
     } catch (error) {
         status('Publication outcome unknown. Writes are stopped; check status again when access and connection are restored. ' + error.message);
-    } finally { reconcileButton.hidden = !publication; reconcileButton.disabled = false; updatePublish(); }
+    } finally { reconcileButton.hidden = !publication; reconcileButton.disabled = false; updatePublish(); if (root.dataset.activeSection === 'review') renderReview(); }
 }
 $('publish-definition').addEventListener('click', async () => {
     if (saving || publication || conflict || dirty) return;
     if (!confirm('Publish this saved revision? Its questions and scoring rules will be frozen for new assignments.')) return;
+    publicationMessage = '';
+    const submitted = clone(state);
     publication = {id: state.id, version: state.version};
     saving = true; updatePublish(); status('Publishing assessment…');
-    try { const result = await request(root.dataset.endpoint, { action: 'publish', id: publication.id, expected_version: publication.version }); state.version = result.version; state.status = result.status; publication = null; status('Assessment published. Save further edits as a new draft revision.'); }
+    try { const result = await request(root.dataset.endpoint, { action: 'publish', id: publication.id, expected_version: publication.version }); state.version = result.version; state.status = result.status; publicationMessage = ''; publication = null; renderReview(); status('Assessment published. Save further edits as a new draft revision.'); }
     catch (error) {
-        serverErrors = error.errors || {};
-        if ([400, 401, 403, 404, 419, 422].includes(error.status)) { publication = null; status('Publication was not accepted. Your local content remains here. ' + error.message); renderReview(); }
+        rejectedFields = error.errors ? {errors: error.errors, payload: submitted} : undefined;
+        serverErrors = mapSaveErrors(error.errors || {}, submitted);
+        if ([400, 401, 403, 404, 419, 422].includes(error.status)) { publicationMessage = error.message; publication = null; status('Publication was not accepted. Your local content remains here. ' + error.message); renderReview(); }
         else await reconcilePublication();
     }
     finally { saving = false; updatePublish(); }

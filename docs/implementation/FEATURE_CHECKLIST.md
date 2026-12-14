@@ -1,5 +1,17 @@
 # V2.1 migration checklist
 
+## Assessment Builder Enhancement, Phase 3 - 14 December 2026
+
+- [x] Added contextual validation, section completion counts and a readiness summary to the existing builder.
+- [x] Matched authoring feedback to existing draft and publication checks, including actionable server error paths.
+- [x] Qualified the three question types, optional sections, choice keys, timing and scoring rules in automated tests.
+- [x] Completed dedicated PostgreSQL isolation and concurrency qualification.
+
+- [x] Passed 116 assessment regressions, seven focused readiness tests, six PostgreSQL tests and the isolated authoring-to-publication browser journey.
+- [x] Verified all five viewport widths, corrected independent automated review findings and retained screenshots. Human acceptance remains deferred.
+
+[Phase checklist, browser evidence and qualification limits](ASSESSMENT_BUILDER_PHASE_3_QA.md).
+
 ## Assessment Builder Enhancement, Phase 2 — 14 December 2026
 
 - [x] Added contextual question and section management, independent duplication and drag reordering with keyboard and touch alternatives.

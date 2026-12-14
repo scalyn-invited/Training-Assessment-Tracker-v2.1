@@ -3,9 +3,12 @@ import { test, expect } from '@playwright/test';
 import sharp from 'sharp';
 import AxeBuilder from '@axe-core/playwright';
 
-test('shared builder preserves authoring, immutable publication and recovery', async ({ page }) => {
+test('shared builder preserves authoring, immutable publication and recovery', async ({
+  page,
+  baseURL,
+}) => {
   test.setTimeout(240000);
-  const origin = 'http://127.0.0.1:3110',
+  const origin = baseURL!,
     password = 'Isolated curriculum administrator',
     demo = 'Isolated curriculum demonstration';
   const errors: string[] = [];
@@ -121,7 +124,16 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   // A separate draft exercises sectionless persistence and recovery after removing the last section.
   await page.getByLabel('Assessment title', { exact: true }).fill('Sectionless verification');
   await step('questions');
+  await page.getByTestId('prompt-editor').fill('x'.repeat(4001));
+  await page.locator('#save-definition').click();
+  await expect(page.locator('#builder-errors')).toContainText('4,000 characters');
+  await step('details');
+  await page.locator('#assessment-title').fill('Updated sectionless verification');
+  await expect(page.locator('[data-question-status]').first()).toHaveText('Invalid');
+  await page.locator('#builder-errors').getByRole('button', { name: /Fix/ }).click();
+  await expect(page.getByTestId('prompt-editor')).toBeFocused();
   await page.getByTestId('prompt-editor').fill('Direct question');
+  await expect(page.locator('#builder-errors')).toBeHidden();
   const actions = (name: string) => page.getByRole('button', { name, exact: true });
   await actions('Question 1 actions').click();
   await page
@@ -142,16 +154,19 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(targetRow).not.toHaveAttribute('data-insert');
-  await expect(targetRow.locator('.outline-question')).toHaveText('1. Direct question');
-  await actions('Reorder Question 2').dragTo(page.locator('li.outline-row').first(), {
-    targetPosition: { x: 8, y: 2 },
-  });
-  await expect(page.locator('.outline-question').first()).toHaveText('1. Independent copy');
+  await expect(targetRow.locator('[data-question-title]')).toHaveText('1. Direct question');
+  await page.mouse.move(sourceBox.x + 12, sourceBox.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(targetBox.x + 18, targetBox.y + 12, { steps: 12 });
+  await page.mouse.move(targetBox.x + 20, targetBox.y + 12);
+  await expect(targetRow).toHaveAttribute('data-insert', 'before');
+  await page.mouse.up();
+  await expect(page.locator('[data-question-title]').first()).toHaveText('1. Independent copy');
   await expect(page.locator('.outline-question').first()).toHaveAttribute('aria-pressed', 'true');
   await actions('Question 1 actions').click();
   await actions('Move down').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.outline-question').first()).toHaveText('1. Direct question');
+  await expect(page.locator('[data-question-title]').first()).toHaveText('1. Direct question');
   await actions('Question 2 actions').click();
   await actions('Delete question').click();
   await page.locator('#save-definition').click();
@@ -172,8 +187,8 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.getByRole('button', { name: 'Undo section removal' }).click();
   await openOutline();
   await expect(page.locator('.outline-question')).toHaveCount(2);
-  await expect(page.locator('.outline-question').first()).toHaveText('1. Direct question');
-  await expect(page.locator('.outline-question').last()).toHaveText('2. Added after removal');
+  await expect(page.locator('[data-question-title]').first()).toHaveText('1. Direct question');
+  await expect(page.locator('[data-question-title]').last()).toHaveText('2. Added after removal');
   await page.locator('#save-definition').click();
   await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -194,13 +209,25 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     page.getByRole('button', { name: 'Publish assessment', exact: true }),
   ).toBeDisabled();
   await expect(page.locator('#readiness-list')).toContainText('Question 1: add a prompt');
-  await step('questions');
+  await expect(page.locator('#readiness-list')).toContainText('0 of 1 question complete');
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await a11y();
+    await screenshot('phase3-readiness-' + width);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Fix: Question 1: add a prompt.' }).click();
+  await expect(page.getByTestId('prompt-editor')).toBeFocused();
+  await expect(page.locator('#active-field-issue')).toBeVisible();
   async function openOutline() {
     const toggle = page.locator('#outline-toggle');
     if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
       await toggle.click();
   }
-  await page.getByTestId('prompt-editor').fill('Unsectioned draft edit');
+  const outlineRow = await page.locator('.outline-question').elementHandle();
+  await page.getByTestId('prompt-editor').pressSequentially('Unsectioned draft edit');
+  expect(await outlineRow!.evaluate((node) => node.isConnected)).toBe(true);
+  await expect(page.locator('[data-question-status]').first()).toContainText('Complete');
   await openOutline();
   await page.getByRole('button', { name: 'Add question', exact: true }).click();
   await page.getByTestId('prompt-editor').fill('Restorable question');
@@ -227,10 +254,18 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await openOutline();
   await page.locator('.outline-question').first().click();
   await expect(page.getByLabel('Time allowed (seconds)', { exact: true })).toHaveValue('60');
+  await page.getByLabel('Time allowed (seconds)', { exact: true }).fill('0');
+  await expect(page.locator('[data-question-status]').first()).toContainText('Invalid');
+  await step('review');
+  await page.getByRole('button', { name: /Fix: Question 1: enter a positive/ }).click();
+  await expect(page.getByLabel('Time allowed (seconds)', { exact: true })).toBeFocused();
   await page.getByLabel('Time allowed (seconds)', { exact: true }).fill('90');
 
   await page.getByLabel('Question type', { exact: true }).selectOption('multiple_choice');
   await page.getByTestId('prompt-editor').fill('Choose the supported practice.');
+  await step('review');
+  await page.getByRole('button', { name: 'Fix: Question 1: enter text for choice 1.' }).click();
+  await expect(page.getByLabel('Choice 1', { exact: true })).toBeFocused();
   await page.getByLabel('Choice 1', { exact: true }).fill('Verify the evidence');
   await page.getByLabel('Choice 2', { exact: true }).fill('Skip the evidence');
   await page.getByRole('radio', { name: 'Correct answer: choice 1', exact: true }).check();
@@ -243,6 +278,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await expect(page.locator('#question-type')).toBeFocused();
   await page.getByLabel('Question type', { exact: true }).selectOption('self_assessment');
   await page.getByTestId('prompt-editor').fill('Reflect on current practice.');
+  await step('review');
+  await page.getByRole('button', { name: 'Fix: Enter a statement for area 1.' }).click();
+  await expect(page.getByLabel('Assessment area 1', { exact: true })).toBeFocused();
   await page.getByLabel('Assessment area 1', { exact: true }).fill('I verify the evidence.');
   await page.getByLabel('Require a rating for every area', { exact: true }).check();
   await page.getByLabel('Include optional Notes column', { exact: true }).check();
@@ -269,6 +307,8 @@ test('shared builder preserves authoring, immutable publication and recovery', a
       expect(outlineBox.width).toBeCloseTo(editorBox.width, 0);
     }
     await a11y();
+    await expect(page.locator('[data-section-status]').first()).toHaveText('2 of 2 complete');
+    await screenshot('phase3-outline-' + width);
     const trigger = page.getByRole('button', { name: 'Question 1 actions', exact: true });
     await trigger.focus();
     await page.keyboard.press('Enter');
@@ -385,16 +425,32 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await copy
     .locator('li [draggable]')
     .last()
-    .dragTo(copy.locator('li').first(), { targetPosition: { x: 8, y: 2 } });
+    .dragTo(copy.locator('li').first(), { targetPosition: { x: 8, y: 8 }, steps: 12 });
   await expect(copy.locator('li [id^="actions-"]').first()).toHaveAttribute('id', copiedIds[0]);
   await copyHeader.locator('[draggable]').dragTo(groups.first().locator('li').first());
   await expect(copy.locator('li [id^="actions-"]').first()).toHaveAttribute('id', copiedIds[0]);
-  await copy
-    .locator('li [draggable]')
-    .first()
-    .dragTo(groups.last().locator('.outline-section-row'));
+  async function appendByDragging(
+    handle: import('@playwright/test').Locator,
+    header: import('@playwright/test').Locator,
+  ) {
+    await header.scrollIntoViewIfNeeded();
+    await handle.scrollIntoViewIfNeeded();
+    const from = (await handle.boundingBox())!,
+      to = (await header.boundingBox())!;
+    await page.mouse.move(from.x + 12, from.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 22, from.y + 15, { steps: 4 });
+    await page.mouse.move(to.x + 75, to.y + 16, { steps: 16 });
+    await page.mouse.move(to.x + 77, to.y + 16);
+    await expect(header).toHaveAttribute('data-insert', 'inside');
+    await page.mouse.up();
+  }
+  await appendByDragging(
+    copy.locator('li [draggable]').first(),
+    groups.last().locator('.outline-section-row'),
+  );
   await expect(groups.last().locator('li')).toHaveCount(2);
-  await groups.last().locator('li [draggable]').last().dragTo(copyHeader);
+  await appendByDragging(groups.last().locator('li [draggable]').last(), copyHeader);
   await expect(copy.locator('li')).toHaveCount(2);
   await groups.first().locator('.outline-section-row').scrollIntoViewIfNeeded();
   await copyHeader.locator('[draggable]').dragTo(groups.first().locator('.outline-section-row'), {
@@ -506,9 +562,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   // The Figma summaries must follow the real saved draft, without saving on tab changes.
   await expect(page.locator('#publish-revision')).toContainText(`Revision ${snapshot.revision}`);
   await expect(page.locator('#publish-contents')).toHaveText(
-    '3 questions · 1 rubric criteria · threshold 75',
+    '3 questions · 1 rubric criterion · threshold 75',
   );
-  await expect(page.locator('#readiness-status')).toHaveText('All checks passed');
+  await expect(page.locator('#readiness-status')).toHaveText('Ready for server checks');
   let tabWrites = 0;
   const countWrites = (request: import('@playwright/test').Request) => {
     if (request.method() === 'POST' && request.url().endsWith('/assessments/builder')) tabWrites++;
@@ -565,6 +621,20 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   page.once('dialog', (d) => d.dismiss());
   await page.getByRole('button', { name: 'Publish assessment', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Publish assessment', exact: true })).toBeEnabled();
+  await page.route(builderApi, (route) =>
+    route.fulfill({
+      status: 422,
+      json: {
+        code: 'media_not_ready',
+        message: 'Wait for image scanning or replace the failed image.',
+      },
+    }),
+  );
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#publish-definition').click();
+  await expect(page.locator('#readiness-status')).toHaveText('Publication blocked');
+  await expect(page.locator('#readiness-list')).toContainText('Wait for image scanning');
+  await page.unroute(builderApi);
   // The real server commits publication; its response is deliberately lost. Existing readback must reconcile it.
   await page.route(builderApi, async (r) => {
     const response = await r.fetch();
