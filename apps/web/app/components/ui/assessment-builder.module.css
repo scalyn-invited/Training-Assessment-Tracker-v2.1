@@ -811,9 +811,6 @@
   .root :global(#builder-mobile-actions) button {
     width: 100%;
   }
-  .root :global(#add-question-sticky) {
-    display: none;
-  }
   .root :global(.builder-header) > :global(.builder-actions):has(> a[hidden]) {
     gap: 0;
   }
@@ -881,4 +878,70 @@
   .root :global(.builder-criterion) summary {
     padding-right: var(--ui-space-4);
   }
+}
+.root :global(#assessment-outline),
+.root :global(#assessment-section-manager) {
+  padding: var(--ui-space-4);
+  min-width: 0;
+}
+.root :global(.outline-group) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  border-bottom: 1px solid var(--ui-border);
+  padding-block: var(--ui-space-2);
+}
+.root :global(.outline-group) ol,
+.root :global(.outline-group) > button:last-child {
+  grid-column: 1 / -1;
+  margin-inline-start: var(--ui-space-3);
+}
+.root :global(#question-list) button {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  padding-inline: var(--ui-space-2);
+}
+.root :global(#question-list) button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--ui-text);
+  font-weight: 700;
+}
+.root :global(.outline-question) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.root :global(#question-list) li {
+  min-width: 0;
+}
+.root :global(#outline-toggle),
+.root :global(.builder-question-layout) [hidden] {
+  display: none;
+}
+@media (min-width: 801px) {
+  .root :global(#question-list) {
+    max-height: 65dvh;
+    overflow-y: auto;
+  }
+  .root :global(.builder-question-layout) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+  }
+}
+@media (max-width: 800px) {
+  .root :global(#outline-toggle) {
+    display: inline-flex;
+  }
+  .root :global(#outline-toggle)[aria-expanded='false'] + :global(.builder-question-layout) aside {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .root :global(.builder-nav) button {
+    flex: 1 1 auto;
+    padding-inline: var(--ui-space-1);
+    white-space: nowrap;
+  }
+}
+.root :global(#question-card) h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

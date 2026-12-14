@@ -69,6 +69,7 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await page.goto('/assessments/definitions/new');
   await page.getByLabel('Assessment title', { exact: true }).fill('JSON import review');
   await page.locator('[data-section=questions]').click();
+  await page.getByRole('button', { name: 'Organise into sections' }).click();
   await page.getByLabel('Section title (required for publication)').fill('First section');
   await expect(page.getByLabel('JSON proposal file')).toBeHidden();
   const modal = page.getByRole('dialog', { name: 'Import questions', exact: true });
@@ -316,6 +317,8 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await expect(page.getByRole('heading', { name: 'Review proposed questions' })).toBeVisible();
   // Apply to the section selected at action time, not the section at import time.
   await close();
+  const outlineToggle = page.locator('#outline-toggle');
+  if (await outlineToggle.isVisible()) await outlineToggle.click();
   await page.getByRole('button', { name: 'Add section', exact: true }).click();
   await page.getByLabel('Section title (required for publication)').fill('Second section');
   let releaseSave!: () => void;
@@ -358,7 +361,17 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await open();
   await upload();
   await close();
-  for (let i = 5; i < 30; i++) await page.locator('#add-question').click();
+  for (let i = 5; i < 30; i++) {
+    if (
+      (await outlineToggle.isVisible()) &&
+      (await outlineToggle.getAttribute('aria-expanded')) === 'false'
+    )
+      await outlineToggle.click();
+    await page
+      .getByRole('group', { name: '2. Second section' })
+      .getByRole('button', { name: 'Add question' })
+      .click();
+  }
   await open();
   await page.getByRole('button', { name: 'Append selected questions' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '30 questions' })).toBeVisible();

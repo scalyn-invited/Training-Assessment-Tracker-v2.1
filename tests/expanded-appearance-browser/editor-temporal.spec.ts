@@ -89,7 +89,11 @@ test('responsive editor controls through authority and section transitions', asy
       'aria-current',
       'step',
     );
-    await expect(page.locator('#add-question-sticky')).toBeVisible();
+    await expect(
+      width <= 800
+        ? page.locator('#outline-toggle')
+        : page.getByRole('button', { name: 'Add question', exact: true }),
+    ).toBeVisible();
     await page.getByTestId('prompt-editor').first().scrollIntoViewIfNeeded();
     await start(
       page,

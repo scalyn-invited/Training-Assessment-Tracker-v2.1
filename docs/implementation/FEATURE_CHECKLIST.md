@@ -1,5 +1,14 @@
 # V2.1 migration checklist
 
+## Assessment Builder Enhancement, Phase 1 — 14 December 2026
+
+- [x] Questions has a hierarchical outline and contextual section or question editor, with direct authoring for sectionless drafts.
+- [x] Browser QA covered creation within a collapsed section, selection and unsaved edits, save/reload, undo across section changes, reordering, validation and revision publication.
+- [x] Responsive and automated accessibility checks passed at 1440, 1024, 768, 390 and 320px. Independent automated code and UX review findings were fixed and re-reviewed.
+- [x] Ten assessment domain suites passed 89 tests. Dedicated PostgreSQL isolation/concurrency qualification, TypeScript, proposal import, synthetic topic generation, prompt editing and responsive editor transition checks passed.
+
+[Phase checklist, test results and seven screenshots](ASSESSMENT_BUILDER_PHASE_1_QA.md). Human technical review, human UX review and owner acceptance remain deferred.
+
 ## Assessment directory row actions — 14 December 2026
 
 The definition and assigned-assessment tables use one row-specific ellipsis disclosure. Assigned titles also link directly to the assignment. Isolated Chrome directory QA passed at 320, 390, 800 and 1440px, including action destinations, keyboard focus and dismissal, offscreen dismissal, accessibility checks, filtering, paging and role-specific access. Builder appearance, Next navigation and the integrated foundation browser workflow passed, as did TypeScript. The foundation check verifies that uploaded evidence stays disabled in either pending scan state. The designer agent checked the final desktop and mobile captures and the reviewer agent checked the scroll fix. Human technical, UX and owner acceptance remain deferred.
