@@ -216,6 +216,8 @@ Retain twenty-item pagination, fetched page/total information, Back to workspace
 
 ## Assessment directory and appeal routing
 
+Both tables place a horizontal ellipsis in the trailing Actions column. Draft definitions offer Edit draft. Published definitions offer Revise assessment and Assign assessment. Assigned rows offer Open assessment and link the title to the same destination. Use the design system's 24px icon, 40px table header, 56px baseline row height and 44px touch targets. The disclosure closes on Escape, outside interaction or scrolling its trigger offscreen.
+
 `/assessments` retains the definition library, assigned-assessment list and independent appeal routing in that order. Shared directory tables retain every column and row action in labeled stacked rows below 1270px, matching the global directory rules. Keep separate twenty-item pagination and permission-dependent build/edit/revise/assign/open destinations. Use shared panels, header, buttons, select/textarea, feedback and pagination with 24px sections, 16px form gaps and wrapping titles/identifiers. Coarse-pointer links/disclosures have 44px targets; mobile fields use 16px type. Keep the native reviewer confirmation, required reason and case-only authority. Shared dirty/pending guards cover selections and reasons; paging and routing-refresh errors retain mounted forms. Keep entered reasons after successful assignment while marking that submitted value saved. Definition/assignment editors and response/review pages remain separate bounded migrations.
 
 ## Assessment response and review

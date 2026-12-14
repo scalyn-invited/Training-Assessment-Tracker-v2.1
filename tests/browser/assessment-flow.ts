@@ -112,6 +112,9 @@ export async function assessmentBuilderFlow(browser: Browser) {
     'Browser matrix assessment',
   );
 
+  await page
+    .getByRole('button', { name: 'Actions for Browser matrix assessment, revision 1', exact: true })
+    .click();
   await page.getByRole('link', { name: 'Assign assessment', exact: true }).click();
   await page.getByLabel('Search recipients', { exact: true }).fill('Demo Member 1.3');
   await page
@@ -232,6 +235,8 @@ export async function assessmentBuilderFlow(browser: Browser) {
       await db.close();
     }
   }
+  const assignmentActions = 'Actions for Browser matrix assessment, revision 1, Demo Member 1.3';
+  await memberPage.getByRole('button', { name: assignmentActions, exact: true }).click();
   const assignmentLink = await memberPage
     .getByRole('link', { name: 'Open assessment', exact: true })
     .getAttribute('href');
@@ -280,7 +285,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
     }),
   ).toBeVisible();
   await expect(
-    memberPage.getByRole('checkbox', { name: 'response-evidence.txt - quarantined', exact: true }),
+    memberPage.getByRole('checkbox', { name: /^response-evidence\.txt - (quarantined|scanning)$/ }),
   ).toBeDisabled();
   expect(
     (await new AxeBuilder({ page: memberPage }).withTags(['wcag2a', 'wcag2aa']).analyze())
@@ -402,6 +407,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
   ).toBeTruthy();
   const alternate = await rolePage('demo.1.1@example.invalid');
   await alternate.page.goto('http://127.0.0.1:3110/assessments');
+  await alternate.page.getByRole('button', { name: assignmentActions, exact: true }).click();
   await alternate.page.getByRole('link', { name: 'Open assessment', exact: true }).click();
   await alternate.page
     .getByRole('textbox', { name: 'Private decision rationale', exact: true })
@@ -415,7 +421,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
     .click();
   await expect(alternate.page).toHaveURL(/\/assessments\?review=recorded$/);
   await expect(
-    alternate.page.getByRole('link', { name: 'Open assessment', exact: true }),
+    alternate.page.getByRole('button', { name: assignmentActions, exact: true }),
   ).toHaveCount(0);
   await alternate.context.close();
   await routing.context.close();

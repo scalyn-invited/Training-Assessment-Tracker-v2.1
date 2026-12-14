@@ -17,6 +17,7 @@ import {
   assignmentStatuses,
   assignmentStatusLabels,
 } from '../../../../packages/contracts/src/assessment-directory';
+import { RowActions } from '../components/ui/row-actions';
 import { DirectoryTable, Pagination } from '../components/ui/directory';
 import controls from '../components/ui/controls.module.css';
 import layout from '../components/ui/form-layout.module.css';
@@ -54,9 +55,6 @@ function Status({ value }: { value: string }) {
         : (assignmentStatusLabels[value] ?? value.replaceAll('_', ' '))}
     </Badge>
   );
-}
-function Arrow() {
-  return <span aria-hidden="true" className={styles.arrow} />;
 }
 export default function Assessments() {
   const { context, error, load } = useContext(),
@@ -191,28 +189,27 @@ export default function Assessments() {
                                   <Status value={row.status} />
                                 </td>
                                 <td data-label="Actions">
-                                  <div className={styles.actions}>
-                                    <Link
-                                      className={styles.open}
-                                      href={'/assessments/definitions/' + row.id}
-                                    >
-                                      {row.status === 'published'
-                                        ? 'Revise assessment'
-                                        : 'Edit draft'}
-                                      <Arrow />
-                                    </Link>
-                                    {row.status === 'published' && (
-                                      <>
-                                        <Link
-                                          className={styles.open}
-                                          href={'/assessments/definitions/' + row.id + '/assign'}
-                                        >
-                                          Assign assessment
-                                          <Arrow />
-                                        </Link>
-                                      </>
-                                    )}
-                                  </div>
+                                  <RowActions
+                                    label={`Actions for ${row.title || 'Untitled assessment'}, revision ${row.revision}`}
+                                    actions={[
+                                      {
+                                        label:
+                                          row.status === 'published'
+                                            ? 'Revise assessment'
+                                            : 'Edit draft',
+                                        href: '/assessments/definitions/' + row.id,
+                                      },
+                                      ...(row.status === 'published'
+                                        ? [
+                                            {
+                                              label: 'Assign assessment',
+                                              href:
+                                                '/assessments/definitions/' + row.id + '/assign',
+                                            },
+                                          ]
+                                        : []),
+                                    ]}
+                                  />
                                 </td>
                               </tr>
                             ))}
@@ -306,20 +303,31 @@ export default function Assessments() {
                         {data.assigned.assignments.map((row) => (
                           <tr key={row.id}>
                             <td data-label="Assessment">
-                              {row.title} · Revision {row.revision}
+                              <span>
+                                {' '}
+                                <Link
+                                  className={styles.titleLink}
+                                  href={'/assessments/assignments/' + row.id}
+                                >
+                                  {row.title}
+                                </Link>{' '}
+                                · Revision {row.revision}
+                              </span>
                             </td>
                             <td data-label="Member">{row.memberName}</td>
                             <td data-label="Status">
                               <Status value={row.status} />
                             </td>
                             <td data-label="Actions">
-                              <Link
-                                className={styles.open}
-                                href={'/assessments/assignments/' + row.id}
-                              >
-                                Open assessment
-                                <Arrow />
-                              </Link>
+                              <RowActions
+                                label={`Actions for ${row.title}, revision ${row.revision}, ${row.memberName}`}
+                                actions={[
+                                  {
+                                    label: 'Open assessment',
+                                    href: '/assessments/assignments/' + row.id,
+                                  },
+                                ]}
+                              />
                             </td>
                           </tr>
                         ))}

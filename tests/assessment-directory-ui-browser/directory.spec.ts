@@ -4,9 +4,10 @@ import AxeBuilder from '@axe-core/playwright';
 
 test('shared assessment directory preserves author permissions and independent appeal routing', async ({
   page,
+  baseURL,
 }) => {
   test.setTimeout(240000);
-  const origin = 'http://127.0.0.1:3110',
+  const origin = baseURL!,
     password = 'Isolated curriculum administrator',
     demo = 'Isolated curriculum demonstration';
   const errors: string[] = [];
@@ -151,7 +152,11 @@ test('shared assessment directory preserves author permissions and independent a
   });
   // Compare the requested empty-assignment frame in the built-in Dark theme.
   await page.reload();
-  await expect(page.getByRole('link', { name: 'Edit draft', exact: true })).toBeVisible();
+  const draftTrigger = page.getByRole('button', {
+    name: 'Actions for Unpublished directory draft, revision 1',
+    exact: true,
+  });
+  await expect(draftTrigger).toHaveAttribute('aria-expanded', 'false');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page
     .getByRole('button', { name: /^Theme(?: |$)/ })
@@ -175,7 +180,7 @@ test('shared assessment directory preserves author permissions and independent a
       }),
     );
   for (const [asset, size] of [
-    ['arrow', '16px'],
+    ['ellipsis', '24px'],
     ['search', '18px'],
     ['filter', '18px'],
     ['checklist', '24px'],
@@ -192,6 +197,19 @@ test('shared assessment directory preserves author permissions and independent a
   await page.setViewportSize({ width: 390, height: 900 });
   await a11y();
   await screenshot('figma-empty-dark-mobile');
+  await page.setViewportSize({ width: 390, height: 400 });
+  await draftTrigger.scrollIntoViewIfNeeded();
+  await draftTrigger.press('Space');
+  const darkEdit = page.getByRole('link', { name: 'Edit draft', exact: true });
+  await expect(darkEdit).toBeInViewport({ ratio: 1 });
+  await darkEdit.click({ trial: true });
+  await a11y();
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Workspace', exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(draftTrigger).not.toBeInViewport();
+  await expect(draftTrigger).toHaveAttribute('aria-expanded', 'false');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page
     .getByRole('button', { name: /^Theme(?: |$)/ })
@@ -210,21 +228,47 @@ test('shared assessment directory preserves author permissions and independent a
   await expect(page.locator('[data-application-shell]')).toHaveCount(1);
   const definitionsTable = page.getByRole('table', { name: 'Assessment definitions', exact: true });
   const assignmentsTable = page.getByRole('table', { name: 'Assigned assessments', exact: true });
+  const publishedTrigger = definitionsTable.getByRole('button', {
+    name: 'Actions for Directory evidence assessment, revision 1',
+    exact: true,
+  });
+  const assignmentTrigger = assignmentsTable.getByRole('button', {
+    name: 'Actions for Directory evidence assessment, revision 1, Demo Member 1.3',
+    exact: true,
+  });
+  const openAssignment = page.getByRole('link', { name: 'Open assessment', exact: true });
+  const editDraft = page.getByRole('link', { name: 'Edit draft', exact: true });
+  const revise = page.getByRole('link', { name: 'Revise assessment', exact: true });
+  const assignPublished = page.getByRole('link', { name: 'Assign assessment', exact: true });
   await expect(
-    definitionsTable.getByRole('link', { name: 'Revise assessment', exact: true }),
-  ).toHaveAttribute('href', '/assessments/definitions/' + published.id);
-  await expect(
-    definitionsTable.getByRole('link', { name: 'Edit draft', exact: true }),
-  ).toHaveAttribute('href', '/assessments/definitions/' + draft.id);
-  await expect(
-    definitionsTable.getByRole('link', { name: 'Assign assessment', exact: true }),
-  ).toHaveAttribute('href', '/assessments/definitions/' + published.id + '/assign');
-  await expect(
-    assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }),
+    assignmentsTable.getByRole('link', { name: /Directory evidence assessment/ }),
   ).toHaveAttribute('href', assignmentUrl);
+  await publishedTrigger.focus();
+  await publishedTrigger.press('Enter');
+  await expect(revise).toHaveAttribute('href', '/assessments/definitions/' + published.id);
+  await expect(assignPublished).toHaveAttribute(
+    'href',
+    '/assessments/definitions/' + published.id + '/assign',
+  );
+  await expect(editDraft).toBeHidden();
+  await draftTrigger.click();
+  await expect(publishedTrigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(assignPublished).toBeHidden();
+  await expect(editDraft).toHaveAttribute('href', '/assessments/definitions/' + draft.id);
+  await draftTrigger.press('Tab');
+  await expect(editDraft).toBeFocused();
+  await editDraft.press('Escape');
+  await expect(draftTrigger).toBeFocused();
+  await expect(editDraft).toBeHidden();
   for (const width of [320, 390, 800, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
+    await assignmentTrigger.click();
+    await expect(openAssignment).toHaveAttribute('href', assignmentUrl);
+    await expect(openAssignment).toBeInViewport({ ratio: 1 });
+    await openAssignment.click({ trial: true });
     await a11y();
+    await page.getByRole('searchbox', { name: 'Search assessments', exact: true }).click();
+    await expect(openAssignment).toBeHidden();
   }
   await screenshot('directory-desktop');
   await page.setViewportSize({ width: 390, height: 900 });
@@ -255,15 +299,11 @@ test('shared assessment directory preserves author permissions and independent a
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
   await expect(search).toHaveValue('');
   await expect(statusFilter).toHaveValue('');
-  await expect(
-    assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }),
-  ).toBeVisible();
+  await expect(assignmentTrigger).toBeVisible();
   await search.fill('no matching title');
   await expect(assignmentsTable).toContainText('No matching assessments');
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-  await expect(
-    assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }),
-  ).toBeVisible();
+  await expect(assignmentTrigger).toBeVisible();
   expect(
     (
       await page.request.get(
@@ -284,10 +324,9 @@ test('shared assessment directory preserves author permissions and independent a
   await page.goto('/assessments');
   await expect(definitionsTable).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Build an assessment', exact: true })).toHaveCount(0);
-  await expect(
-    assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }),
-  ).toHaveAttribute('href', assignmentUrl);
-  await assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }).click();
+  await assignmentTrigger.click();
+  await expect(openAssignment).toHaveAttribute('href', assignmentUrl);
+  await openAssignment.click();
   await expect(page).toHaveURL(new RegExp(assignmentUrl + '$'));
   expect((await page.request.get('/api/assessments/definitions?clientId=' + client)).status()).toBe(
     403,
@@ -474,10 +513,7 @@ test('shared assessment directory preserves author permissions and independent a
   await expect(page).toHaveURL(/\/dashboard$/);
   await login('demo.1.1@example.invalid');
   await page.goto('/assessments');
-  await expect(
-    assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }),
-  ).toHaveAttribute('href', assignmentUrl);
-  await assignmentsTable.getByRole('link', { name: 'Open assessment', exact: true }).click();
+  await assignmentsTable.getByRole('link', { name: /Directory evidence assessment/ }).click();
   await expect(page).toHaveURL(new RegExp(assignmentUrl + '$'));
   const independent = await (
     await page.request.get('/api/assessments/reviews/' + assignment.id + '?clientId=' + client)
