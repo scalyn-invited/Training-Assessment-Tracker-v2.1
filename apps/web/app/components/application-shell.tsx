@@ -1,6 +1,6 @@
 'use client';
 import { learningWorkspace } from './learning-workspace';
-import { useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ThemePicker, type Brand } from './brand-header';
 import { OverviewIcon } from './overview-icon';
@@ -19,6 +19,15 @@ import shared from './ui/application-shell.module.css';
 import loading from './ui/loading-state.module.css';
 import { DevUserSwitcher, DevSessionChangeGuard } from './dev-user-switcher';
 import devStyles from './ui/dev-user-switcher.module.css';
+
+const adminIcons: Record<string, string> = {
+  home: 'Home',
+  book: 'MenuBook',
+  check: 'Checklist',
+  bell: 'Notifications',
+  users: 'Group',
+  settings: 'Settings',
+};
 
 type Props = {
   context: Context;
@@ -78,6 +87,20 @@ export function ApplicationShell({
   const switchName = platform ? workspaceName : (context.client?.name ?? 'Choose your client');
   const home = platform ? '/platform' : '/dashboard';
   const canManageAccounts = Boolean(context.user?.global_admin || context.canAdmin);
+  const clientAdmin = !platform && learningWorkspace(context) === 'admin';
+  const [plansHash, setPlansHash] = useState(false);
+  useEffect(() => {
+    if (!clientAdmin || pathname !== '/dashboard') return;
+    const sync = () => setPlansHash(window.location.hash === '#learning-plans');
+    sync();
+    window.addEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
+    return () => {
+      window.removeEventListener('hashchange', sync);
+      window.removeEventListener('popstate', sync);
+    };
+  }, [clientAdmin, pathname]);
+  const HomeLink = clientAdmin && pathname === '/dashboard' && plansHash ? 'a' : Link;
   const learningLinks = [
     ...(context.user?.global_admin
       ? [{ href: '/platform', label: 'Platform administration', icon: 'grid' }]
@@ -97,6 +120,12 @@ export function ApplicationShell({
       : []),
     { href: '/assessments', label: 'Assessments', icon: 'check' },
     { href: '/notifications', label: 'Updates', icon: 'bell' },
+  ];
+  const manageLinks = [
+    { href: '/people', label: 'People', icon: 'users' },
+    { href: '/settings/appearance', label: 'Settings', icon: 'settings' },
+  ];
+  const otherLinks = [
     ...(context.canAdmin
       ? [
           { href: '/people', label: 'People', icon: 'users' },
@@ -110,33 +139,67 @@ export function ApplicationShell({
       ? [{ href: '/account/security', label: 'Account security', icon: 'shield' }]
       : []),
   ];
+  const groups = clientAdmin
+    ? [
+        { title: 'Learn', links: learningLinks },
+        { title: 'Manage', links: manageLinks },
+      ]
+    : [{ title: '', links: [...learningLinks, ...otherLinks] }];
+  function isCurrent(href: string) {
+    if (href === '/dashboard#learning-plans') {
+      return (
+        (clientAdmin && pathname === '/dashboard' && plansHash) ||
+        pathname === '/enrolments' ||
+        pathname.startsWith('/enrolments/')
+      );
+    }
+    if (clientAdmin && href === '/dashboard') return pathname === href && !plansHash;
+    if (clientAdmin && href === '/settings/appearance') return pathname.startsWith('/settings/');
+    const matchChildren = clientAdmin || href === '/people' || href === '/dashboard/learners';
+    return pathname === href || (matchChildren && pathname.startsWith(href + '/'));
+  }
   function learningNavigation(mobile = false) {
     return (
       <nav
         className={styles.navigation + (mobile ? ' ' + shared.menuLinks : '')}
         aria-label={mobile ? 'Mobile learning navigation' : 'Main navigation'}
       >
-        {learningLinks.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={
-              (
-                item.href === '/dashboard#learning-plans'
-                  ? pathname === '/enrolments' || pathname.startsWith('/enrolments/')
-                  : pathname === item.href ||
-                    (item.href === '/people' && pathname.startsWith('/people/')) ||
-                    (item.href === '/dashboard/learners' &&
-                      pathname.startsWith('/dashboard/learners/'))
-              )
-                ? 'page'
-                : undefined
-            }
-            onClick={() => menu.current?.close()}
-          >
-            <Icon name={item.icon} />
-            <span>{item.label}</span>
-          </Link>
+        {groups.map(({ title, links }) => (
+          <Fragment key={title}>
+            {title && <h2 className={shared.sectionLabel}>{title}</h2>}
+            {links.map((item) => {
+              const plans = item.href === '/dashboard#learning-plans';
+              const current = isCurrent(item.href);
+              // Native fragment navigation reveals the closed dashboard disclosure.
+              const Anchor =
+                item.href === '/dashboard'
+                  ? HomeLink
+                  : clientAdmin && pathname === '/dashboard' && plans
+                    ? 'a'
+                    : Link;
+              return (
+                <Anchor
+                  key={item.href}
+                  href={item.href}
+                  aria-current={current ? 'page' : undefined}
+                  onClick={() => menu.current?.close()}
+                >
+                  {clientAdmin ? (
+                    <span
+                      aria-hidden="true"
+                      className={shared.navIcon}
+                      style={{
+                        maskImage: `url("/client-workspace/Nav${adminIcons[item.icon]}.svg")`,
+                      }}
+                    />
+                  ) : (
+                    <Icon name={item.icon} />
+                  )}
+                  <span>{item.label}</span>
+                </Anchor>
+              );
+            })}
+          </Fragment>
         ))}
       </nav>
     );
@@ -233,7 +296,7 @@ export function ApplicationShell({
       >
         {decorated && (
           <>
-            <Link href={home} className={styles.brand} aria-label={`${brandName} — Overview`}>
+            <HomeLink href={home} className={styles.brand} aria-label={`${brandName} — Overview`}>
               <span className={styles.brandMark}>
                 {customLogo ? (
                   <img src={brand!.logo!} alt="" />
@@ -245,7 +308,7 @@ export function ApplicationShell({
                 <strong>{brandName}</strong>
                 <small>{brand?.appName ?? 'Assessment Training Tracker'}</small>
               </span>
-            </Link>
+            </HomeLink>
             {brand?.mode === 'co-branded' && <p className={shared.coBrand}>Part of Cerebru</p>}
             <WorkspacePopover
               label={switchLabel + ' ' + switchName}
@@ -267,7 +330,7 @@ export function ApplicationShell({
                   Platform administration
                 </Link>
               )}
-              <Link href="/dashboard">Learning workspace</Link>
+              <HomeLink href="/dashboard">Learning workspace</HomeLink>
               {coordinatorShell && (
                 <button
                   className={shared.coordinatorMenu}
@@ -295,7 +358,7 @@ export function ApplicationShell({
                 <Icon name="menu" /> Menu
               </Button>
             )}
-            <p className={styles.navLabel}>{workspaceName}</p>
+            {!clientAdmin && <p className={styles.navLabel}>{workspaceName}</p>}
             {platform ? navigation() : learningNavigation()}
             <div className={styles.desktopTheme}>{themePicker()}</div>
           </>
@@ -443,9 +506,15 @@ export function ApplicationShell({
                 </Link>
               </>
             )}
-            {canManageAccounts && <Link href="/accounts">Manage account access</Link>}
+            {canManageAccounts && (
+              <Link href="/accounts" onNavigate={() => settings.current?.close()}>
+                Manage account access
+              </Link>
+            )}
             {authMode === 'local_password' && (
-              <Link href="/account/security">Account security</Link>
+              <Link href="/account/security" onNavigate={() => settings.current?.close()}>
+                Account security
+              </Link>
             )}
           </nav>
           {themePicker()}

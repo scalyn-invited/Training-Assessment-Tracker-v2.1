@@ -33,3 +33,22 @@
     display: block;
   }
 }
+.sectionLabel {
+  padding: 16px 10px 6px;
+  color: var(--ui-tertiary);
+  font: 600 11px/14px var(--ui-font);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+.navIcon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  background-color: var(--ui-tertiary);
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+}
+[aria-current] > .navIcon {
+  background-color: var(--ui-link);
+}

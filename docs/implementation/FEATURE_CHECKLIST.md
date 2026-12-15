@@ -1,5 +1,11 @@
 # V2.1 migration checklist
 
+## Client Admin navigation — 15 December 2026
+
+- [x] Grouped desktop and mobile navigation under Learn and Manage using Figma frame `7017:8959`. Kept 44px targets and added My Learners and Review queue under Learn for users with coordinator access.
+- [x] Server and web TypeScript checks passed. Isolated Chrome workspace QA passed all six admin and both coordinator destinations, same-page and cross-page Learning plans, AI settings highlighting, client switching, recovery and dashboard axe checks at 1440, 800 and 390px. Used local test data and disabled live services.
+- [Screenshots](screenshots/client-admin-navigation/) include dark admin, light dual-role and two mobile menu widths. Human review and owner acceptance remain deferred.
+
 ## Timed assessment progress - 15 December 2026
 
 - [x] Show the countdown before the scrollable question list and reveal the current badge after resizing. The 150-question regression failed before and passed after at 768x768, 1440x900 and 390x844. Workflow QA passed (25/25) and both type checks passed.

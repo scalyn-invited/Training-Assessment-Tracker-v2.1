@@ -289,9 +289,10 @@ test('learning Overview retains scoped plans, receipts, navigation and responsiv
       await p.goto('/dashboard');
       await expect(p.locator('[data-application-shell="learning"]')).toBeVisible();
       const nav = p.getByRole('navigation', { name: 'Main navigation', exact: true });
-      await expect(nav.getByRole('link', { name: 'Administration', exact: true })).toHaveCount(
-        admin ? 1 : 0,
-      );
+      await expect(nav.getByRole('link', { name: 'Administration', exact: true })).toHaveCount(0);
+      for (const name of ['People', 'Settings']) {
+        await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(admin ? 1 : 0);
+      }
       await expect(nav.getByRole('link', { name: 'Review queue', exact: true })).toHaveCount(
         coordinator ? 1 : 0,
       );
