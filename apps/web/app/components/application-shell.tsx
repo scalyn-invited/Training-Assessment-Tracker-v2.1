@@ -20,7 +20,7 @@ import loading from './ui/loading-state.module.css';
 import { DevUserSwitcher, DevSessionChangeGuard } from './dev-user-switcher';
 import devStyles from './ui/dev-user-switcher.module.css';
 
-const adminIcons: Record<string, string> = {
+const groupedIcons: Record<string, string> = {
   home: 'Home',
   book: 'MenuBook',
   check: 'Checklist',
@@ -74,12 +74,13 @@ export function ApplicationShell({
   const devSwitchTrigger = useRef<HTMLButtonElement>(null);
   const devBannerTrigger = useRef<HTMLButtonElement>(null);
   const devSwitchFromMenu = useRef(false);
+  const coordinator = !platform && learningWorkspace(context) === 'coordinator';
   const coordinatorShell =
     (pathname === '/enrolments' ||
       pathname === '/dashboard' ||
       pathname === '/dashboard/learners' ||
       pathname.startsWith('/dashboard/learners/')) &&
-    learningWorkspace(context) === 'coordinator';
+    coordinator;
   const standalone = frame === 'standalone';
   const menu = useRef<HTMLDialogElement>(null);
   const workspaceName = platform ? 'Platform administration' : 'Learning workspace';
@@ -88,6 +89,7 @@ export function ApplicationShell({
   const home = platform ? '/platform' : '/dashboard';
   const canManageAccounts = Boolean(context.user?.global_admin || context.canAdmin);
   const clientAdmin = !platform && learningWorkspace(context) === 'admin';
+  const grouped = clientAdmin || coordinator;
   const [plansHash, setPlansHash] = useState(false);
   useEffect(() => {
     if (!clientAdmin || pathname !== '/dashboard') return;
@@ -102,7 +104,7 @@ export function ApplicationShell({
   }, [clientAdmin, pathname]);
   const HomeLink = clientAdmin && pathname === '/dashboard' && plansHash ? 'a' : Link;
   const learningLinks = [
-    ...(context.user?.global_admin
+    ...(context.user?.global_admin && !coordinator
       ? [{ href: '/platform', label: 'Platform administration', icon: 'grid' }]
       : []),
     { href: '/dashboard', label: 'Overview', icon: 'home' },
@@ -112,7 +114,7 @@ export function ApplicationShell({
       label: 'Learning plans',
       icon: 'book',
     },
-    ...(context.canCoordinate
+    ...(context.canCoordinate && !coordinator
       ? [
           { href: '/dashboard/learners', label: 'My Learners', icon: 'users' },
           { href: '/learning-reviews', label: 'Review queue', icon: 'check' },
@@ -122,7 +124,9 @@ export function ApplicationShell({
     { href: '/notifications', label: 'Updates', icon: 'bell' },
   ];
   const manageLinks = [
-    { href: '/people', label: 'People', icon: 'users' },
+    coordinator
+      ? { href: '/dashboard/learners', label: 'My Learners', icon: 'users' }
+      : { href: '/people', label: 'People', icon: 'users' },
     { href: '/settings/appearance', label: 'Settings', icon: 'settings' },
   ];
   const otherLinks = [
@@ -139,7 +143,7 @@ export function ApplicationShell({
       ? [{ href: '/account/security', label: 'Account security', icon: 'shield' }]
       : []),
   ];
-  const groups = clientAdmin
+  const groups = grouped
     ? [
         { title: 'Learn', links: learningLinks },
         { title: 'Manage', links: manageLinks },
@@ -154,8 +158,10 @@ export function ApplicationShell({
       );
     }
     if (clientAdmin && href === '/dashboard') return pathname === href && !plansHash;
-    if (clientAdmin && href === '/settings/appearance') return pathname.startsWith('/settings/');
-    const matchChildren = clientAdmin || href === '/people' || href === '/dashboard/learners';
+    if (grouped && href === '/settings/appearance') return pathname.startsWith('/settings/');
+    const matchChildren = grouped
+      ? href !== '/dashboard'
+      : href === '/people' || href === '/dashboard/learners';
     return pathname === href || (matchChildren && pathname.startsWith(href + '/'));
   }
   function learningNavigation(mobile = false) {
@@ -184,12 +190,12 @@ export function ApplicationShell({
                   aria-current={current ? 'page' : undefined}
                   onClick={() => menu.current?.close()}
                 >
-                  {clientAdmin ? (
+                  {grouped ? (
                     <span
                       aria-hidden="true"
                       className={shared.navIcon}
                       style={{
-                        maskImage: `url("/client-workspace/Nav${adminIcons[item.icon]}.svg")`,
+                        maskImage: `url("/client-workspace/Nav${groupedIcons[item.icon]}.svg")`,
                       }}
                     />
                   ) : (
@@ -331,6 +337,22 @@ export function ApplicationShell({
                 </Link>
               )}
               <HomeLink href="/dashboard">Learning workspace</HomeLink>
+              {coordinator && (
+                <Link
+                  href="/learning-reviews"
+                  aria-current={isCurrent('/learning-reviews') ? 'page' : undefined}
+                >
+                  Review queue
+                </Link>
+              )}
+              {coordinator &&
+                otherLinks
+                  .filter(({ href }) => href !== '/accounts' && href !== '/settings/appearance')
+                  .map(({ href, label }) => (
+                    <Link key={href} href={href} aria-current={isCurrent(href) ? 'page' : undefined}>
+                      {label}
+                    </Link>
+                  ))}
               {coordinatorShell && (
                 <button
                   className={shared.coordinatorMenu}
@@ -358,7 +380,7 @@ export function ApplicationShell({
                 <Icon name="menu" /> Menu
               </Button>
             )}
-            {!clientAdmin && <p className={styles.navLabel}>{workspaceName}</p>}
+            {!grouped && <p className={styles.navLabel}>{workspaceName}</p>}
             {platform ? navigation() : learningNavigation()}
             <div className={styles.desktopTheme}>{themePicker()}</div>
           </>
