@@ -218,6 +218,30 @@ test('D03 stale save stops writes and offers authorized structured comparison', 
   await screenshot(page, 'D03-conflict-retry');
   expect(errors).toEqual([]);
 });
+test('D03 checks UTF-8 bytes before sending oversized drafts', async ({ page }) => {
+  let posts = 0;
+  await boot(page, async (route) => {
+    if (!route.request().url().endsWith('/api/assessments/builder')) return false;
+    posts++;
+    await route.abort();
+    return true;
+  });
+  await page.evaluate(() => {
+    const fixture = (window as any).fixture;
+    fixture.questions = Array.from({ length: 150 }, (_, index) => ({
+      ...fixture.questions[0],
+      id: 'q' + index,
+      prompt: '界'.repeat(3600),
+      prompt_html: '<p>' + '界'.repeat(3600) + '</p>',
+    }));
+    fixture.sections = null;
+  });
+  await page.addScriptTag({ content: builder });
+  await page.locator('#save-definition').click();
+  await expect(page.locator('#builder-errors')).toContainText(/too large/i);
+  expect(posts).toBe(0);
+});
+
 test('D03 oversized save allows a smaller draft on retry', async ({ page }) => {
   const posts: { title: string; save_token: string }[] = [];
   await boot(page, async (route) => {
