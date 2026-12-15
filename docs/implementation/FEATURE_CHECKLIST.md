@@ -1,5 +1,10 @@
 # V2.1 migration checklist
 
+## Assessment builder PR fixes — 15 December 2026
+
+- [x] Undoing section removal restores the latest deleted question and answer key, including an intentional key removal. The isolated Chrome builder suite passed (1/1), verifying a changed prompt and replacement key after moving, deleting and restoring a question.
+- [x] Check serialized request size before sending and handle HTTP 413 without replaying rejected content. Local workflow.spec.ts passed (19/19), including oversized request recovery and public icons.
+
 ## Assessment capacity - 15 December 2026
 
 - [x] Raised the assessment maximum to 150 questions. The same limit applies to a single section, learner response maps and JSON proposal counts. The 256 KiB file limit and generation batch limits are unchanged.

@@ -538,9 +538,21 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await actions('Delete section').click();
   await actions('Move questions and remove section').click();
   await page.locator('.workspace-all').click();
-  await actions('Question 4 actions').click();
+  const movedCard = page.locator(`[data-card="${copiedMc.id}"]`);
+  const showMovedEditor = async () => {
+    if (!(await movedCard.getByTestId('prompt-editor').count()))
+      await movedCard.locator('.workspace-summary').click();
+  };
+  await showMovedEditor();
+  await movedCard.getByTestId('prompt-editor').fill('Edited after moving');
+  const editedKey = movedCard.getByRole('radio', { name: 'Correct answer: choice 2', exact: true });
+  await editedKey.check();
+  await movedCard.locator('[id^="actions-"]').click();
   await actions('Delete question').click();
   await actions('Undo section removal').click();
+  await showMovedEditor();
+  await expect(movedCard.getByTestId('prompt-editor')).toHaveText('Edited after moving');
+  await expect(editedKey).toBeChecked();
   await page.locator('.workspace-all').click();
   await expect(page.locator('li.workspace-card > .workspace-row')).toHaveCount(5);
   await expect(actions('Undo removal')).toBeHidden();

@@ -696,8 +696,14 @@ function renderList() {
             state.sections = [];
         }
         state.sections.forEach(s => s.question_ids = s.question_ids.filter(id => !restored.question_ids.includes(id)));
-        state.sections.splice(sectionUndo.index, 0, restored); state.questions.push(...missing);
-        missing.forEach(q => { if (sectionUndo.keys[q.id]) state.answer_key[q.id] = sectionUndo.keys[q.id]; });
+        state.sections.splice(sectionUndo.index, 0, restored);
+        for (const q of missing) {
+            // A moved question may have been edited and deleted after removing its section.
+            const latest = removed.find(entry => entry.question.id === q.id);
+            state.questions.push(latest ? latest.question : q);
+            const key = latest ? latest.key : sectionUndo.keys[q.id];
+            if (key !== undefined) state.answer_key[q.id] = key;
+        }
         removed = removed.filter(entry => !missing.some(q => q.id === entry.question.id));
         updateRemovalNotice();
         removedSections.pop(); syncOrder(); changed(); selectAssessmentSection(restored.id); status('Section removal undone. Unsaved changes.');
@@ -1183,7 +1189,11 @@ function updatePublish() {
 }
 async function request(url, body) {
     if(url.startsWith('/assessments/media/'))url='/api'+url;
-    const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', signal: AbortSignal.any([lifetime.signal,AbortSignal.timeout(30000)]), headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }, ...(body === undefined ? {} : { body: JSON.stringify({...body,csrf,clientId:root.dataset.client}) }) });
+    const serialized = body === undefined ? undefined : JSON.stringify({...body,csrf,clientId:root.dataset.client});
+    const tooLarge = () => Object.assign(Error('This request is too large. Shorten the draft and try again.'), { status: 413 });
+    if (serialized && new TextEncoder().encode(serialized).byteLength > 3 * 1024 * 1024) throw tooLarge();
+    const response = await fetch(url, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', signal: AbortSignal.any([lifetime.signal,AbortSignal.timeout(30000)]), headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }, body: serialized });
+    if (response.status === 413) throw tooLarge();
     let result; try { result = await response.json(); } catch { throw Error('The server did not return a save receipt. Retry or copy your content before reloading.'); }
     if (!response.ok) { const error = Error(result.message || 'The request failed. Retry when connected.'); error.errors = result.errors; error.status = response.status; throw error; } return result;
 }
@@ -1219,7 +1229,7 @@ async function save() {
         status(dirty ? 'Previous changes saved. Save again to keep your latest edits.' : 'Draft saved. Not published.');
         $('builder-errors').hidden = true;
     } catch (error) {
-        if (![422, 403, 404, 409, 419].includes(error.status)) retryPayload = payload;
+        if (![422, 403, 404, 409, 413, 419].includes(error.status)) retryPayload = payload;
         else retryPayload = null;
         if (error.status === 409) { conflict = true; compareButton.hidden = false; }
         rejectedFields = error.errors && Object.keys(error.errors).length ? {errors: error.errors, payload} : undefined;
