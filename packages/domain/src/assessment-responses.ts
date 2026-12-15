@@ -1,3 +1,4 @@
+import { MAX_ASSESSMENT_QUESTIONS } from '../../contracts/src/assessment-limits.js';
 import { recordNotice, primaryRecipient } from './notification-records.js';
 import { randomUUID } from 'node:crypto';
 import { alternateReviewer, openAppeal } from './assessment-access.js';
@@ -130,7 +131,9 @@ type Attempt = {
   created_at: Date;
 };
 const inputSchema = z.object({
-  responses: z.record(z.string(), z.unknown()).refine((r) => Object.keys(r).length <= 30),
+  responses: z
+    .record(z.string(), z.unknown())
+    .refine((r) => Object.keys(r).length <= MAX_ASSESSMENT_QUESTIONS),
   context: z.string().max(6000).nullable().optional(),
   files: z
     .array(z.uuid())

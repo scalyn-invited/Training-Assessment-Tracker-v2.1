@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 test('synthetic topic proposals are queued and explicitly reviewed, never auto-saved', async ({
-  page, baseURL,
+  page,
+  baseURL,
 }) => {
   test.setTimeout(180000);
   async function post(path: string, data: Record<string, unknown>) {
@@ -61,16 +62,16 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
   }
   await page.getByLabel('Assessment title', { exact: true }).fill('Topic review fixture');
   await page.locator('[data-section=questions]').click();
-  await page.getByRole('button', { name: 'Organise into sections' }).click();
+  await page.getByRole('button', { name: 'Add section' }).click();
   await page.getByLabel('Section title (required for publication)').fill('Private section heading');
-  await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.locator('#workspace-toolbar [data-add-question]').click();
   const contextual = page.getByRole('button', { name: 'Generate with AI' });
   await contextual.click();
   await expect(
     page.getByRole('combobox', { name: 'Add questions to' }).locator('option:checked'),
   ).toHaveText('1. Private section heading');
   await page.keyboard.press('Escape');
-  await expect(contextual).toBeFocused();
+  await expect(page.locator('#workspace-toolbar [data-add-question]')).toBeFocused();
   const modal = page.getByRole('dialog', { name: 'Generate questions', exact: true });
   const entry = page.getByRole('button', { name: 'Generate questions', exact: true });
   const open = async () => {
@@ -108,6 +109,9 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
   await expect(page.getByLabel('Generation topic', { exact: true })).toHaveValue(
     'Cedar workshop safety',
   );
+  const types = modal.getByLabel('Question type to generate', { exact: true });
+  await expect(types).toHaveValue('mixed');
+  await types.selectOption('open_response');
   // A stale API's real-shaped missing route response is a definite first rejection.
   let unavailableRequests = 0;
   await page.route('**/api/assessments/proposals/topic', async (route) => {
@@ -135,6 +139,7 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
   await page.getByLabel('Generation difficulty', { exact: true }).selectOption('easy');
   await discard('Cancel generation / clear preview', true);
   await expect(page.getByLabel('Generation difficulty', { exact: true })).toHaveValue('medium');
+  await expect(types).toHaveValue('mixed');
   expect(unavailableRequests).toBe(1);
   await page.unroute('**/api/assessments/proposals/topic');
   await page.getByLabel('Generation topic', { exact: true }).fill('Arbitrary real topic');
@@ -219,6 +224,7 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
     await expect(modal.getByRole('status')).toContainText('Request outcome not confirmed');
     await expect(page.getByLabel('Generation topic', { exact: true })).toBeDisabled();
     await expect(page.getByLabel('Generation difficulty', { exact: true })).toBeDisabled();
+    await expect(types).toBeDisabled();
     await expect(retry).toBeEnabled();
     expect(admissions[admissions.length - 1]).toEqual(admissions[0]);
     await close();
@@ -340,21 +346,28 @@ test('synthetic topic proposals are queued and explicitly reviewed, never auto-s
   await open();
   await discard('Clear generation preview', true);
   await expect(page.getByRole('heading', { name: 'Review proposed questions' })).toHaveCount(0);
-  await expect(page.locator('#question-count')).toContainText('6 of 30');
+  await expect(page.locator('#question-count')).toContainText('6 of 150');
   await close();
   await page.reload();
   await page.locator('[data-section=questions]').click();
-  await expect(page.locator('#question-count')).toContainText('6 of 30');
-  // Both previews remain mounted, but only one modal may be visible at a time.
+  await expect(page.locator('#question-count')).toContainText('6 of 150');
   await open();
-  await page.getByRole('button', { name: 'Generate synthetic proposals', exact: true }).click();
-  await expect(async () => {
-    if (
-      await page.getByRole('button', { name: 'Refresh generation status', exact: true }).isEnabled()
-    )
-      await page.getByRole('button', { name: 'Refresh generation status', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Review proposed questions' })).toBeVisible();
-  }).toPass({ timeout: 45000 });
+  for (const [type, label] of [
+    ['open_response', 'Open response'],
+    ['multiple_choice', 'Multiple choice'],
+  ] as const) {
+    await types.selectOption(type);
+    await modal.getByRole('button', { name: 'Generate synthetic proposals' }).click();
+    const refresh = modal.getByRole('button', { name: 'Refresh generation status' });
+    await expect(async () => {
+      if (await refresh.isEnabled()) await refresh.click();
+      await expect(modal.getByRole('heading', { name: 'Review proposed questions' })).toBeVisible();
+    }).toPass({ timeout: 45000 });
+    await expect(modal.locator('legend').filter({ hasText: label })).toHaveCount(5);
+    if (type === 'open_response') await discard('Clear generation preview', true);
+    else await expect(modal.getByText('No rubric proposed.', { exact: false })).toBeVisible();
+  }
+  // Both previews remain mounted, but only one modal may be visible at a time.
   await close();
   await page.getByRole('button', { name: 'Import questions', exact: true }).click();
   const importModal = page.getByRole('dialog', { name: 'Import questions', exact: true });

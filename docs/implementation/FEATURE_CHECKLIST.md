@@ -1,5 +1,23 @@
 # V2.1 migration checklist
 
+## Assessment capacity - 15 December 2026
+
+- [x] Raised the assessment maximum to 150 questions. The same limit applies to a single section, learner response maps and JSON proposal counts. The 256 KiB file limit and generation batch limits are unchanged.
+- [x] Isolated Chrome capacity, JSON import and topic generation suites passed. The capacity test expanded 150 editors, edited and reordered the last question, saved, restored two removed sections and checked persisted data. All 45 focused domain tests and both type checks passed. Domain tests published and submitted 150 answers and rejected 151 questions or responses.
+
+## Assessment Builder section workspace — 15 December 2026
+
+- [x] Manual additions start with two empty multiple-choice options and no key. The automatic starter remains open response. Isolated Chrome builder and preview tests passed, including switching types.
+- [x] Synthetic topic generation supports mixed (default), multiple choice and open response. The worker validates the requested type and omits the rubric for automatic-only sets. Isolated Chrome verified all three modes. All 13 topic and contract tests plus server and web type checks passed.
+- [x] Edit section opens a shared modal from either section menu. Web typecheck and isolated Chrome assessment-builder-ui suite passed (1/1), including initial and restored focus, Escape, Cancel, invalid duration, Apply changes, draft readback and axe checks.
+- [x] Section navigation, grouped questions, scoped expansion, independent editors, validation focus and contextual actions implemented.
+- [x] Chrome authoring, JSON import, synthetic generation, isolated preview, publication, pinned learner order, recovery, touch authoring, 30-question save and restore passed. UI-only stress fixtures exercised 10, 50 and 100 questions. The original workspace test used the previous limit of 30.
+- [x] Server and web type checks, 117 assessment and eight readiness cases passed.
+- [ ] Human technical, UX and owner acceptance remain deferred.
+
+[Workspace evidence, performance and limitations](ASSESSMENT_WORKSPACE_QA.md)
+
+
 ## Assessment Builder integrated review, Phases 1–5 — 14 December 2026
 
 - [x] PASS for the ten requested scenarios, including sectionless touch authoring, a legacy draft, 30 questions in three sections, published learner order, expiry, rejection and resubmission.

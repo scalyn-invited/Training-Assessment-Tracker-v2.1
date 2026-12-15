@@ -83,6 +83,7 @@ test('responsive editor controls through authority and section transitions', asy
       'section-switch',
     );
     await page.locator('[data-section="questions"]').click();
+    await page.locator('.workspace-summary').first().click();
     await expect(page.getByTestId('prompt-editor').first()).toBeVisible();
     await finish(page, 'editor-questions-' + width, ['back']);
     await expect(page.locator('[data-section="questions"]')).toHaveAttribute(

@@ -7,7 +7,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   page,
   baseURL,
 }) => {
-  test.setTimeout(240000);
+  test.setTimeout(420000);
   const origin = baseURL!,
     password = 'Isolated curriculum administrator',
     demo = 'Isolated curriculum demonstration';
@@ -124,6 +124,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   // A separate draft exercises sectionless persistence and recovery after removing the last section.
   await page.getByLabel('Assessment title', { exact: true }).fill('Sectionless verification');
   await step('questions');
+  await page.locator('.workspace-summary').click();
   await page.getByTestId('prompt-editor').fill('x'.repeat(4001));
   await page.locator('#save-definition').click();
   await expect(page.locator('#builder-errors')).toContainText('4,000 characters');
@@ -140,9 +141,11 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     .locator('.outline-menu:visible')
     .getByText('Duplicate question', { exact: true })
     .click();
+  await page.locator('.workspace-summary').first().click();
   await page.getByTestId('prompt-editor').fill('Independent copy');
   const handle = actions('Reorder Question 2');
-  const targetRow = page.locator('li.outline-row').first();
+  const targetRow = page.locator('li.workspace-card > .workspace-row').first();
+  await actions('Collapse all questions').click();
   await handle.scrollIntoViewIfNeeded();
   const sourceBox = (await handle.boundingBox())!,
     targetBox = (await targetRow.boundingBox())!;
@@ -154,29 +157,33 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(targetRow).not.toHaveAttribute('data-insert');
-  await expect(targetRow.locator('[data-question-title]')).toHaveText('1. Direct question');
+  await expect(targetRow.locator('[data-question-title]')).toHaveText('Direct question');
   await page.mouse.move(sourceBox.x + 12, sourceBox.y + 12);
   await page.mouse.down();
   await page.mouse.move(targetBox.x + 18, targetBox.y + 12, { steps: 12 });
   await page.mouse.move(targetBox.x + 20, targetBox.y + 12);
   await expect(targetRow).toHaveAttribute('data-insert', 'before');
   await page.mouse.up();
-  await expect(page.locator('[data-question-title]').first()).toHaveText('1. Independent copy');
-  await expect(page.locator('.outline-question').first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-question-title]').first()).toHaveText('Independent copy');
+  await expect(page.locator('.workspace-summary').first()).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await actions('Question 1 actions').click();
   await actions('Move down').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-question-title]').first()).toHaveText('1. Direct question');
+  await expect(page.locator('[data-question-title]').first()).toHaveText('Direct question');
   await actions('Question 2 actions').click();
   await actions('Delete question').click();
   await page.locator('#save-definition').click();
   await expect(page).toHaveURL(/definitions\/[0-9a-f-]{36}$/);
   await page.reload();
   await step('questions');
+  await page.locator('.workspace-summary').click();
   await expect(page.getByTestId('prompt-editor')).toHaveText('Direct question');
   await page.setViewportSize({ width: 320, height: 900 });
   await openOutline();
-  await page.getByRole('button', { name: 'Organise into sections' }).click();
+  await page.getByRole('button', { name: 'Add section' }).click();
   await page.getByText('Remove section', { exact: true }).click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Remove section and questions' }).click();
@@ -185,13 +192,14 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.getByRole('button', { name: 'Fix: Add at least one section.' }).click();
   await expect(page.getByRole('button', { name: 'Add section', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await expect(page.locator('[data-field=question-type]')).toHaveValue('multiple_choice');
   await page.getByTestId('prompt-editor').fill('Added after removal');
   await openOutline();
   await page.getByRole('button', { name: 'Undo section removal' }).click();
   await openOutline();
-  await expect(page.locator('.outline-question')).toHaveCount(2);
-  await expect(page.locator('[data-question-title]').first()).toHaveText('1. Direct question');
-  await expect(page.locator('[data-question-title]').last()).toHaveText('2. Added after removal');
+  await expect(page.locator('.workspace-summary')).toHaveCount(2);
+  await expect(page.locator('[data-question-title]').first()).toHaveText('Direct question');
+  await expect(page.locator('[data-question-title]').last()).toHaveText('Added after removal');
   await page.locator('#save-definition').click();
   await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -227,35 +235,54 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
       await toggle.click();
   }
-  const outlineRow = await page.locator('.outline-question').elementHandle();
+  const outlineRow = await page.locator('.workspace-summary').elementHandle();
   await page.getByTestId('prompt-editor').pressSequentially('Unsectioned draft edit');
   expect(await outlineRow!.evaluate((node) => node.isConnected)).toBe(true);
   await expect(page.locator('[data-question-status]').first()).toContainText('Complete');
   await openOutline();
+  await page.locator('.workspace-summary').first().click();
   await page.getByRole('button', { name: 'Add question', exact: true }).click();
   await page.getByTestId('prompt-editor').fill('Restorable question');
   await page.getByRole('button', { name: 'Previous question' }).click();
-  await expect(page.getByTestId('prompt-editor')).toHaveText('Unsectioned draft edit');
-  await page.getByRole('button', { name: 'Next question' }).click();
+  await expect(page.getByTestId('prompt-editor').first()).toHaveText('Unsectioned draft edit');
+  await page.getByRole('button', { name: 'Next question' }).first().click();
+  await page.locator('.workspace-summary').first().click();
   await expect(page.getByTestId('prompt-editor')).toHaveText('Restorable question');
   await page.getByRole('button', { name: 'Remove question', exact: true }).click();
   await openOutline();
-  await page.getByRole('button', { name: 'Organise into sections' }).click();
+  await page.getByRole('button', { name: 'Add section' }).click();
 
   await page.getByRole('button', { name: 'Undo removal' }).click();
   await expect(page.getByTestId('prompt-editor')).toHaveText('Restorable question');
   await page.getByRole('button', { name: 'Remove question', exact: true }).click();
   await openOutline();
-  await page.getByRole('button', { name: '1. Untitled section', exact: true }).click();
-  await page
-    .getByLabel('Section title (required for publication)', { exact: true })
-    .fill('Practice');
-  await page
+  await actions('Section 1 actions').click();
+  await actions('Edit section').click();
+  const editDialog = page.getByRole('dialog', { name: 'Edit section' });
+  const sectionTitle = editDialog.getByLabel('Section title (required for publication)');
+  await expect(sectionTitle).toBeFocused();
+  const originalTitle = await sectionTitle.inputValue();
+  await sectionTitle.fill('Discard me');
+  await page.keyboard.press('Escape');
+  await expect(actions('Section 1 actions')).toBeFocused();
+  await actions('Section 1 actions').click();
+  await actions('Edit section').click();
+  await expect(sectionTitle).toHaveValue(originalTitle);
+  await sectionTitle.fill('Practice');
+  await editDialog
     .getByLabel('Learner instructions (optional)', { exact: true })
     .fill('Review the evidence before answering.');
-  await page.getByLabel('Introduction duration (seconds)', { exact: true }).fill('45');
+  const seconds = editDialog.getByLabel('Introduction duration (seconds)');
+  await seconds.fill('0');
+  await actions('Apply changes').click();
+  await expect(seconds).toBeFocused();
+  await seconds.fill('45');
+  await actions('Apply changes').click();
+  await expect(editDialog).toBeHidden();
+  await expect(actions('Section 1 actions')).toBeFocused();
   await openOutline();
-  await page.locator('.outline-question').first().click();
+  if (!(await page.getByTestId('prompt-editor').count()))
+    await page.locator('.workspace-summary').first().click();
   await expect(page.getByLabel('Time allowed (seconds)', { exact: true })).toHaveValue('60');
   await page.getByLabel('Time allowed (seconds)', { exact: true }).fill('0');
   await expect(page.locator('[data-question-status]').first()).toContainText('Invalid');
@@ -273,13 +300,18 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await page.getByLabel('Choice 2', { exact: true }).fill('Skip the evidence');
   await page.getByRole('radio', { name: 'Correct answer: choice 1', exact: true }).check();
   await page.getByRole('button', { name: 'Duplicate question', exact: true }).click();
+  await page.locator('.workspace-summary').first().click();
   await page.getByRole('button', { name: 'Remove question', exact: true }).click();
   await page.getByRole('button', { name: 'Undo removal', exact: true }).click();
   await page.getByRole('button', { name: 'Remove question', exact: true }).click();
   await openOutline();
-  await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.locator('#workspace-toolbar [data-add-question]').click();
   await page.getByRole('button', { name: 'Create manually', exact: true }).click();
-  await expect(page.locator('#question-type')).toBeFocused();
+  await expect(page.locator('[data-field=question-type]')).toBeFocused();
+  await expect(page.locator('[data-field=question-type]')).toHaveValue('multiple_choice');
+  await expect(page.getByLabel('Choice 1', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Choice 2', { exact: true })).toHaveValue('');
+  await expect(page.locator('.question-body input[type=radio]:checked')).toHaveCount(0);
   await page.getByLabel('Question type', { exact: true }).selectOption('self_assessment');
   await page.getByTestId('prompt-editor').fill('Reflect on current practice.');
   await step('review');
@@ -302,21 +334,26 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     await page.setViewportSize({ width, height: 900 });
     await openOutline();
     const outlineBox = (await page.locator('#assessment-outline').boundingBox())!;
-    const editorBox = (await page.locator('#question-card').boundingBox())!;
+    const editorBox = (await page.locator('#workspace-groups').boundingBox())!;
     if (width > 800) {
       expect(outlineBox.x + outlineBox.width).toBeLessThan(editorBox.x);
-      expect(outlineBox.width / (outlineBox.width + editorBox.width)).toBeCloseTo(0.3, 1);
+      expect(outlineBox.width).toBeGreaterThanOrEqual(240);
+      expect(outlineBox.width).toBeLessThanOrEqual(280);
     } else {
       expect(outlineBox.y + outlineBox.height).toBeLessThan(editorBox.y);
       expect(outlineBox.width).toBeCloseTo(editorBox.width, 0);
     }
     await a11y();
-    await expect(page.locator('[data-section-status]').first()).toHaveText('2 of 2 complete');
+    await expect(page.locator('[data-question-status]')).toHaveText(['Complete', 'Complete']);
     await screenshot('phase3-outline-' + width);
     const trigger = page.getByRole('button', { name: 'Question 1 actions', exact: true });
     await trigger.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: 'Edit question', exact: true })).toBeFocused();
+    await expect(
+      page
+        .locator('.outline-menu:popover-open')
+        .getByRole('button', { name: 'Duplicate question', exact: true }),
+    ).toBeFocused();
     await expect(page.getByRole('button', { name: 'Move up', exact: true })).toBeDisabled();
     await a11y();
     await page.screenshot({
@@ -326,17 +363,19 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     if (width <= 800) {
-      await page.locator('.outline-question').first().focus();
+      await page.locator('.workspace-all').focus();
       await page.keyboard.press('Escape');
       await expect(page.locator('#outline-toggle')).toBeFocused();
     }
   }
   await page.setViewportSize({ width: 390, height: 900 });
   await screenshot('matrix-author-mobile');
+  await actions('Collapse all questions').click();
   await openOutline();
-  await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.locator('#workspace-toolbar [data-add-question]').click();
   await page.getByRole('button', { name: 'Create manually', exact: true }).click();
-  await expect(page.locator('#question-type')).toBeFocused();
+  await expect(page.locator('[data-field=question-type]')).toBeFocused();
+  await page.getByLabel('Question type', { exact: true }).selectOption('open_response');
   await page.getByTestId('prompt-editor').fill('Explain the evidence for your choice.');
   await openOutline();
   await page.getByRole('button', { name: 'Add section', exact: true }).click();
@@ -345,36 +384,45 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     .fill('Evidence');
   await openOutline();
   const evidenceGroup = page.getByRole('group', { name: '2. Evidence', exact: true });
-  await evidenceGroup.getByRole('button', { name: 'Questions in 2. Evidence' }).click();
+  await expect(evidenceGroup).toContainText('No questions in this section yet.');
+  await screenshot('empty-section');
   await evidenceGroup.getByRole('button', { name: 'Add question', exact: true }).click();
   await page.getByRole('button', { name: 'Create manually', exact: true }).click();
-  await expect(page.locator('#question-type')).toBeFocused();
-  await expect(page.locator('#question-card h3').first()).toHaveText('Evidence · Question 4');
+  await expect(page.locator('[data-field=question-type]')).toBeFocused();
+  await expect(page.locator('[data-field=question-type]')).toHaveValue('multiple_choice');
+  await expect(page.locator('.question-body h3').first()).toHaveText('Question 4');
   await openOutline();
-  await expect(
-    evidenceGroup.getByRole('button', { name: 'Questions in 2. Evidence' }),
-  ).toHaveAttribute('aria-expanded', 'true');
+  await expect(evidenceGroup.locator('.workspace-summary')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+
   await page.getByRole('button', { name: 'Remove question', exact: true }).click();
   await openOutline();
-  await page
-    .getByRole('complementary', { name: 'Assessment outline', exact: true })
-    .getByRole('button', { name: /Explain the evidence/ })
-    .click();
+  await page.locator('.workspace-all').click();
+
   await page
     .getByLabel('Move question to section', { exact: true })
     .selectOption({ label: 'Evidence' });
   await page.getByRole('button', { name: 'Move question', exact: true }).click();
   await openOutline();
-  await page.getByRole('button', { name: '2. Evidence', exact: true }).click();
-  await page.getByRole('button', { name: 'Move section up', exact: true }).click();
-  await page.getByRole('button', { name: 'Move section down', exact: true }).click();
+  await page.locator('#question-list').getByRole('button', { name: 'Section 2 actions' }).click();
+  await actions('Edit section').click();
+  await expect(sectionTitle).toHaveValue('Evidence');
+  await sectionTitle.fill('Discard this change');
   await page.setViewportSize({ width: 1440, height: 900 });
   await a11y();
   await screenshot('phase1-section-editor');
+  await actions('Cancel').click();
+  await expect(actions('Section 2 actions')).toBeFocused();
+  await actions('Section 2 actions').click();
+  await actions('Move up').click();
+  await actions('Section 1 actions').click();
+  await actions('Move down').click();
   await page.getByRole('button', { name: 'Section 1 actions', exact: true }).click();
   await page.getByRole('button', { name: 'Duplicate section', exact: true }).click();
-  const groups = page.locator('.outline-group');
-  await expect(groups).toHaveCount(3);
+  const groups = page.locator('.workspace-group');
+  await expect(page.locator('#question-list').locator('.workspace-row')).toHaveCount(3);
   await expect(page.locator('#section-instructions')).toHaveValue(
     'Review the evidence before answering.',
   );
@@ -409,7 +457,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await step('questions');
   await expect(groups).toHaveCount(3);
   const copy = groups.nth(1);
-  await copy.getByRole('button', { name: '2. Practice', exact: true }).click();
+  await page.locator('.workspace-all').click();
+  if (await actions('Collapse all questions').isEnabled())
+    await actions('Collapse all questions').click();
   const originalIds = await groups
     .first()
     .locator('li [id^="actions-"]')
@@ -419,21 +469,29 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     .evaluateAll((nodes) => nodes.map((node) => node.id));
   expect(copiedIds).toHaveLength(2);
   expect(new Set([...originalIds, ...copiedIds]).size).toBe(4);
-  const copyHeader = copy.locator('.outline-section-row');
+  const copyHeader = copy.locator('.workspace-group-header');
   const copyActions = copy.getByRole('button', { name: 'Question 3 actions', exact: true });
   await copyActions.click();
   await actions('Move to section').click();
   await actions('Move to Evidence (section 3)').click();
-  await expect(copyHeader.locator('[aria-pressed=true]')).toHaveCount(1);
+  await expect(page.locator('.workspace-all')).toHaveAttribute('aria-pressed', 'true');
   await groups.last().getByRole('button', { name: 'Question 5 actions', exact: true }).click();
   await actions('Move to section').click();
   await actions('Move to Practice (section 2)').click();
   await copy
     .locator('li [draggable]')
     .last()
-    .dragTo(copy.locator('li').first(), { targetPosition: { x: 8, y: 8 }, steps: 12 });
-  await expect(copy.locator('li [id^="actions-"]').first()).toHaveAttribute('id', copiedIds[0]);
-  await copyHeader.locator('[draggable]').dragTo(groups.first().locator('li').first());
+    .dragTo(copy.locator('li > .workspace-row').first(), {
+      targetPosition: { x: 8, y: 8 },
+      steps: 12,
+    });
+  await expect(copy.locator('li [id^=actions-]').first()).toHaveAttribute('id', copiedIds[0]);
+  await page
+    .locator('#question-list')
+    .locator('[draggable]')
+    .nth(1)
+    .dragTo(groups.first().locator('li').first());
+
   await expect(copy.locator('li [id^="actions-"]').first()).toHaveAttribute('id', copiedIds[0]);
   async function appendByDragging(
     handle: import('@playwright/test').Locator,
@@ -453,39 +511,45 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   }
   await appendByDragging(
     copy.locator('li [draggable]').first(),
-    groups.last().locator('.outline-section-row'),
+    groups.last().locator('.workspace-group-header'),
   );
   await expect(groups.last().locator('li')).toHaveCount(2);
   await appendByDragging(groups.last().locator('li [draggable]').last(), copyHeader);
   await expect(copy.locator('li')).toHaveCount(2);
-  await groups.first().locator('.outline-section-row').scrollIntoViewIfNeeded();
-  await copyHeader.locator('[draggable]').dragTo(groups.first().locator('.outline-section-row'), {
-    targetPosition: { x: 106, y: 14 },
-    steps: 12,
-  });
+  const handles = page.locator('#question-list').locator('.workspace-row');
+  await handles
+    .nth(1)
+    .locator('[draggable]')
+    .dragTo(handles.first(), {
+      targetPosition: { x: 106, y: 14 },
+      steps: 12,
+    });
   await expect(groups.first().locator('li [id^="actions-"]').last()).toHaveAttribute(
     'id',
     copiedIds[0],
   );
-  await page.getByRole('button', { name: 'Section 1 actions', exact: true }).click();
+  await page.locator('#question-list').getByRole('button', { name: 'Section 1 actions' }).click();
   await page.getByRole('button', { name: 'Delete section', exact: true }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Remove section and questions', exact: true }).click();
-  await expect(groups).toHaveCount(2);
+  await expect(handles).toHaveCount(2);
   await actions('Undo section removal').click();
   await actions('Section 1 actions').click();
   await actions('Delete section').click();
   await actions('Move questions and remove section').click();
+  await page.locator('.workspace-all').click();
   await actions('Question 4 actions').click();
   await actions('Delete question').click();
   await actions('Undo section removal').click();
-  await expect(page.locator('li.outline-row')).toHaveCount(5);
+  await page.locator('.workspace-all').click();
+  await expect(page.locator('li.workspace-card > .workspace-row')).toHaveCount(5);
   await expect(actions('Undo removal')).toBeHidden();
-  await actions('Section 1 actions').click();
+  await handles.first().locator('[id^=actions-]').click();
   await actions('Delete section').click();
   page.once('dialog', (dialog) => dialog.accept());
   await actions('Remove section and questions').click();
-  await expect(page.locator('li.outline-row')).toHaveCount(3);
+  await page.locator('.workspace-all').click();
+  await expect(page.locator('li.workspace-card > .workspace-row')).toHaveCount(3);
 
   await step('rubric');
   await page.getByRole('button', { name: 'Add criterion', exact: true }).click();
@@ -735,7 +799,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await step('questions');
   await openOutline();
   await page
-    .getByRole('complementary', { name: 'Assessment outline', exact: true })
+    .locator('#workspace-groups')
     .getByRole('button', { name: /Choose the supported/ })
     .click();
   const promptBefore = await page.getByTestId('prompt-editor').innerText();
@@ -844,6 +908,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
       (await touch.getByRole('button', { name: 'Save draft', exact: true }).boundingBox())!.height,
     ).toBeGreaterThanOrEqual(44);
     await touch.locator('[data-section=questions]').click();
+    await touch.locator('.workspace-summary').first().click();
     expect(
       await touch.getByTestId('prompt-editor').evaluate((e) => getComputedStyle(e).fontSize),
     ).toBe('16px');

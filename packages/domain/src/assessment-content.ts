@@ -1,3 +1,4 @@
+import { MAX_ASSESSMENT_QUESTIONS } from '../../contracts/src/assessment-limits.js';
 import sanitizeHtml from 'sanitize-html';
 import { Parser } from 'htmlparser2';
 import { z } from 'zod';
@@ -57,12 +58,15 @@ const section = z
     title: text(180),
     introduction_seconds: z.number().int().positive().max(2147483647).optional(),
     instructions: text(4000),
-    question_ids: z.array(z.string().min(1).max(60)).max(30),
+    question_ids: z.array(z.string().min(1).max(60)).max(MAX_ASSESSMENT_QUESTIONS),
   })
   .strict();
 const schema = z.object({
   title: text(180),
-  questions: z.array(question).max(30).refine(distinct, 'Questions need distinct references.'),
+  questions: z
+    .array(question)
+    .max(MAX_ASSESSMENT_QUESTIONS)
+    .refine(distinct, 'Questions need distinct references.'),
   sections: z
     .array(section)
     .max(30)

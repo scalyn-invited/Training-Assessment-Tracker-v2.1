@@ -1,3 +1,4 @@
+import { MAX_ASSESSMENT_QUESTIONS } from '../../../../../packages/contracts/src/assessment-limits';
 // Shared proposal review is intentionally independent of the source (JSON now,
 // future generators must use the same validated contract and explicit actions).
 export function renderProposalPreview(
@@ -229,7 +230,7 @@ export function mountJsonProposalImport(host, { el, button, request, append, rep
     el('h3', 'Select a JSON file'),
     el(
       'p',
-      'Use assessment-proposals-v1, UTF-8 JSON up to 256 KiB. Import a flat question collection. Files containing sections, images or unknown fields are rejected. Up to 30 questions per file and per assessment. Review answers and apply the assessment rubric separately.',
+      `Use assessment-proposals-v1, UTF-8 JSON up to 256 KiB. Import a flat question collection. Files containing sections, images or unknown fields are rejected. Up to ${MAX_ASSESSMENT_QUESTIONS} questions per file and per assessment. Review answers and apply the assessment rubric separately.`,
     ),
     el('label', 'JSON proposal file', { for: file.id }),
     file,

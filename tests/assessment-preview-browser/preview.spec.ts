@@ -70,7 +70,8 @@ test('author previews an unsaved draft without learner mutations', async ({ page
   await expect(enter).toBeFocused();
   await page.locator('#assessment-title').fill('Unsaved preview');
   await page.locator('[data-section=questions]').click();
-  await page.getByTestId('prompt-editor').fill('Draft question');
+  await page.locator('.workspace-summary').click();
+  await page.getByTestId('prompt-editor').last().fill('Draft question');
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await enter.click();
@@ -83,7 +84,10 @@ test('author previews an unsaved draft without learner mutations', async ({ page
     await expect(screen.getByRole('textbox')).toHaveValue('');
     await screen.getByRole('textbox').fill('Temporary answer');
     expect(await screen.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    const audit = await new AxeBuilder({page}).include('dialog[open]').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+    const audit = await new AxeBuilder({ page })
+      .include('dialog[open]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .analyze();
     expect(audit.violations).toEqual([]);
     await page.screenshot({
       path: 'docs/implementation/screenshots/assessment-builder-phase-5/preview-' + width + '.png',
@@ -97,7 +101,7 @@ test('author previews an unsaved draft without learner mutations', async ({ page
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button('Organise into sections').click();
+  await button('Add section').click();
   await page
     .getByLabel('Learner instructions (optional)', { exact: true })
     .fill('Read the first section.');
@@ -113,8 +117,10 @@ test('author previews an unsaved draft without learner mutations', async ({ page
     .getByRole('button', { name: 'Add question', exact: true })
     .click();
   await button('Create manually').click();
-  await page.getByLabel('Question type', { exact: true }).selectOption('multiple_choice');
-  await page.getByTestId('prompt-editor').fill('Choose a practice');
+  await expect(page.getByLabel('Question type', { exact: true }).last()).toHaveValue(
+    'multiple_choice',
+  );
+  await page.getByTestId('prompt-editor').last().fill('Choose a practice');
   await page.getByLabel('Choice 1', { exact: true }).fill('Practice A');
   await page.getByLabel('Choice 2', { exact: true }).fill('Practice B');
   await page
@@ -122,8 +128,8 @@ test('author previews an unsaved draft without learner mutations', async ({ page
     .getByRole('button', { name: 'Add question', exact: true })
     .click();
   await button('Create manually').click();
-  await page.getByLabel('Question type', { exact: true }).selectOption('self_assessment');
-  await page.getByTestId('prompt-editor').fill('Rate your practice');
+  await page.getByLabel('Question type', { exact: true }).last().selectOption('self_assessment');
+  await page.getByTestId('prompt-editor').last().fill('Rate your practice');
   await page.getByLabel('Assessment area 1', { exact: true }).fill('Preparation');
   await page.getByLabel('Require a rating for every area', { exact: true }).check();
   await button('Section 2 actions').click();
@@ -134,7 +140,10 @@ test('author previews an unsaved draft without learner mutations', async ({ page
   await button('Begin questions').click();
   await expect(scoped.getByRole('heading', { name: /Question 2/ })).toBeVisible();
   await expect(scoped.getByText('Question 2 of 3', { exact: true })).toBeVisible();
-  await expect(scoped.locator('[aria-current="step"]')).toHaveAttribute('aria-label', 'Question 2: Current');
+  await expect(scoped.locator('[aria-current="step"]')).toHaveAttribute(
+    'aria-label',
+    'Question 2: Current',
+  );
   await scoped.getByRole('radio').first().check();
   await button('Next').click();
   await button('Next').click();
@@ -146,8 +155,8 @@ test('author previews an unsaved draft without learner mutations', async ({ page
   await expect(scoped.getByText('Rate your practice')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(button('Section 2 actions')).toBeFocused();
-  await expect(page.getByTestId('prompt-editor')).toContainText('Rate your practice');
-  await page.getByLabel('Time allowed (seconds)', { exact: true }).fill('1');
+  await expect(page.getByTestId('prompt-editor').last()).toContainText('Rate your practice');
+  await page.getByLabel('Time allowed (seconds)', { exact: true }).last().fill('1');
   await button('Section 2 actions').click();
   await button('Preview section').click();
   await button('Start preview').click();

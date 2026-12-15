@@ -1,7 +1,10 @@
+import { MAX_ASSESSMENT_QUESTIONS } from '../../../../../packages/contracts/src/assessment-limits';
+import {icon,workspaceControls} from './workspace.js';
 import { styleBuilderElement, styleBuilderRoot } from './presentation';
 import { mountJsonProposalImport } from './proposal-preview.js';
 import { mountTopicGeneration } from './topic-generation.js';
 import { mountProposalDialogs } from './proposal-dialogs';
+import { mountSectionDialog } from './section-dialog';
 import { openLearnerPreview } from './learner-preview';
 import { Editor } from '@tiptap/core';
 import { mountPromptEditor, renderPromptPreview, promptExtensions } from '../rich-text-editor/editor.js';
@@ -22,15 +25,16 @@ const generationAvailable = state.generationAvailable === true;
 delete state.generationAvailable;
 
 state.answer_key ||= {};
-const newQuestion = () => ({ id: uuid(), type: 'open_response', prompt: '', choices: [] });
-if (!state.id && !state.questions.length) state.questions.push(newQuestion());
+const blankChoices = () => [{ id: uuid(), text: '' }, { id: uuid(), text: '' }];
+const newQuestion = type => ({ id: uuid(), type, prompt: '', choices: type === 'multiple_choice' ? blankChoices() : [] });
+if (!state.id && !state.questions.length) state.questions.push(newQuestion('open_response'));
 state.sections ??= null;
 let selectedSection = state.sections?.[0]?.id;
 const removedSections = [];
 syncOrder();
 selectedSection = state.sections?.find(s => s.question_ids.includes(state.questions[0]?.id))?.id ?? selectedSection;
 state.questions.forEach(q => { q.type ||= 'open_response'; q.choices ||= []; });
-let selected = state.questions[0]?.id, editor, dirty = !state.id, saving = false, generation = 0, retryPayload = null;
+let selected = state.questions[0]?.id, dirty = !state.id, saving = false, generation = 0, retryPayload = null;
 let serverErrors = {}, removed = [], uploadPending = false;
 // Keep upload/retry state with its question, not a disposable editor render.
 let publicationMessage = '', rejectedFields;
@@ -51,7 +55,7 @@ const el = (tag, text, attrs = {}) => {
 };
 function button(text, action, attrs = {}) {
     const node = el('button', text, { type: 'button', class: 'secondary', ...attrs });
-    node.addEventListener('click', action);
+    if (action) node.addEventListener('click', action);
     return node;
 }
 function changed() {
@@ -121,34 +125,46 @@ function syncOrder() {
     const questions = new Map(state.questions.map(q => [q.id, q]));
     state.questions = state.sections.flatMap(s => s.question_ids.map(id => questions.get(id))).filter(Boolean);
 }
-const collapsed = new Set();
+const {utility,hint,menu,hide} = workspaceControls(root,lifetime.signal,el,button);
+const editors = new Map(), expanded = new Set(), collapsed = new Set();
+let view, editingSection;
+const fieldId = (id,key) => 'q-' + id + '-' + key;
+const questionField = (id,key) => $(fieldId(id,key));
 const toggle = $('outline-toggle');
 function showOutline(open) {
     toggle.setAttribute('aria-expanded', String(open));
-    toggle.textContent = open ? 'Hide assessment outline' : 'Show assessment outline';
+    toggle.textContent = open ? 'Hide sections' : 'Show sections';
 }
 toggle.onclick = () => showOutline(toggle.getAttribute('aria-expanded') !== 'true');
 $('assessment-outline').onkeydown = event => {
     if (event.key === 'Escape' && mobileLayout.matches) { showOutline(false); toggle.focus(); }
 };
 function selectQuestion(id) {
-    selected = id;
-    selectedSection = state.sections?.find(s => s.question_ids.includes(id))?.id;
-    collapsed.delete(selectedSection); showOutline(false); renderList(); renderQuestion(); $('question-type').focus();
+    selected = id; selectedSection = owner(id)?.id;
+    if (view) view = selectedSection;
+    expanded.add(id); collapsed.delete(selectedSection); showOutline(false);
+    renderList(); renderSections();
+    const type = questionField(id,'question-type');
+    type.scrollIntoView({block:'center'}); type.focus({preventScroll:true});
 }
-function selectAssessmentSection(id) {
-    selectedSection = id; selected = undefined; showOutline(false);
-    renderList(); renderQuestion(); $('section-title')?.focus();
+function selectAssessmentSection(id, edit = true) {
+    view = selectedSection = id; selected = undefined; editingSection = edit && id; showOutline(false);
+    renderList(); renderSections();
+    ($(edit ? 'section-title' : 'workspace-title') || $('workspace-title')).focus();
 }
 function renderSections() {
     const host = $('assessment-section-manager'); host.replaceChildren();
     const current = activeSection();
-    host.hidden = Boolean(selected || !current);
+    host.hidden = !current || editingSection !== current.id || view !== current.id;
     if (host.hidden) return;
     host.append(el('h3', 'Section ' + (state.sections.indexOf(current) + 1)), el('p', current.question_ids.length + (current.question_ids.length === 1 ? ' question' : ' questions')));
     const title = field(host, 'Section title (required for publication)', current.title, value => {
         current.title = value;
-        renderList();
+        $('workspace-title').textContent = value || 'Untitled section';
+        const nav = $('question-list').querySelector('[aria-pressed=true]');
+        nav.firstChild.textContent = value || 'Untitled section';
+        nav.setAttribute('aria-label',(state.sections.indexOf(current)+1)+'. '+nav.firstChild.textContent);
+        $('workspace-groups').firstChild.setAttribute('aria-label',nav.getAttribute('aria-label'));
     }, 'section-title'); title.maxLength = 180;
     durationField(host, 'Introduction duration (seconds)', current, 'introduction_seconds');
     field(host, 'Learner instructions (optional)', current.instructions, value => current.instructions = value, 'section-instructions', 'textarea').maxLength = 4000;
@@ -185,7 +201,7 @@ function removeSection(current, destination) {
     state.sections = state.sections.filter(s => s.id !== current.id); syncOrder(); changed(); selectAssessmentSection(destination || state.sections[0]?.id);
     if (!activeSection()) {
         showOutline(true);
-        $('question-list').querySelector('button')?.focus();
+        $('workspace-toolbar').querySelector('[data-add-question]').focus();
     }
     status('Section removed. Undo is available until saving.');
 }
@@ -214,8 +230,7 @@ function renderAuthoringSummary() {
     }
     $('scoring-counts').replaceChildren(...[['multiple_choice', 'automatic', 'success'], ['open_response', 'rubric', 'info'], ['self_assessment', 'not graded', 'neutral']].map(([type, label, tone]) => el('span', `${state.questions.filter(q => q.type === type).length} ${label}`, { class: `builder-badge builder-tone-${tone}` })));
 }
-function renderScoring(q) {
-    const host = $('question-scoring'); host.replaceChildren(); host.hidden = !q;
+function renderScoring(q, host) { host.replaceChildren(); host.hidden = !q;
     if (!q) return;
     const heading = el('div', null, { class: 'builder-card-heading' });
     heading.append(el('h3', 'How this question is scored'), scoringBadge(q));
@@ -241,14 +256,14 @@ function copyQuestion(q) {
 }
 function owner(id) { return state.sections?.find(s => s.question_ids.includes(id)); }
 function duplicateQuestion(q) {
-    if (state.questions.length >= 30) return;
+    if (state.questions.length >= MAX_ASSESSMENT_QUESTIONS) return;
     const copy = copyQuestion(q), group = owner(q.id);
     state.questions.splice(state.questions.indexOf(q) + 1, 0, copy);
     group?.question_ids.splice(group.question_ids.indexOf(q.id) + 1, 0, copy.id);
     changed(); selectQuestion(copy.id);
 }
 function duplicateSection(group) {
-    if (state.sections.length >= 30 || state.questions.length + group.question_ids.length > 30) return;
+    if (state.sections.length >= 30 || state.questions.length + group.question_ids.length > MAX_ASSESSMENT_QUESTIONS) return;
     const copies = group.question_ids.map(id => copyQuestion(state.questions.find(q => q.id === id)));
     const copy = {...clone(group), id: uuid(), question_ids: copies.map(q => q.id)};
     state.questions.push(...copies);
@@ -266,7 +281,7 @@ function removeQuestion(q) {
     removed.push({ question: clone(q), key: state.answer_key[q.id], index, sectionId: selectedSection, localIndex });
     activeSection()?.question_ids.splice(localIndex, 1); state.questions.splice(index, 1); delete state.answer_key[q.id]; selected = state.sections !== null ? activeSection()?.question_ids[Math.min(localIndex, activeSection().question_ids.length - 1)] : state.questions[Math.min(index, state.questions.length - 1)]?.id;
     updateRemovalNotice();
-    changed(); renderList(); renderQuestion(); $('undo-question').focus();
+    changed(); renderList(); renderSections(); $('undo-question').focus();
 }
 function relocate(kind, id, targetKind, targetId, after) {
     const sectionMove = kind === 'section';
@@ -285,8 +300,9 @@ function relocate(kind, id, targetKind, targetId, after) {
     dest.splice(to, 0, source.splice(from, 1)[0]);
     syncOrder();
     if (!sectionMove) collapsed.delete(group?.id);
-    if (selected) { selectedSection = owner(selected)?.id; collapsed.delete(selectedSection); }
-    changed(); renderList(); renderQuestion();
+    if (view && !sectionMove) view = group?.id;
+    selectedSection = view || owner(selected)?.id;
+    changed(); renderList(); renderSections();
     $('actions-' + kind + '-' + id)?.focus();
     status((sectionMove ? 'Section' : 'Question') + ' moved. Unsaved changes.');
     return true;
@@ -298,7 +314,7 @@ function clearDrag() {
 function preview(section) {
     const sections = section ? [section] : state.sections;
     const questions = section ? state.questions.filter(q => section.question_ids.includes(q.id)) : state.questions;
-    const trigger = section ? $('actions-section-' + section.id) : $('preview-assessment');
+    const trigger = section ? document.activeElement : $('preview-assessment');
     openLearnerPreview(root, {
         title: state.title || 'Untitled assessment',
         references: state.questions.map(({id}) => ({id})),
@@ -317,147 +333,346 @@ function preview(section) {
     }, trigger, lifetime.signal);
 }
 $('preview-assessment').onclick = () => preview();
-function rowControls(row, kind, id, label, entries) {
-    const panel = el('div', null, {class: 'outline-menu', id: 'menu-' + kind + '-' + id});
-    panel.hidden = true;
-    const trigger = button('⋯', () => {
-        const open = panel.hidden;
-        panel.replaceChildren(...controls);
-        for (const other of $('question-list').querySelectorAll('.outline-menu')) {
-            other.hidden = true;
-            $(other.id.replace('menu-', 'actions-')).setAttribute('aria-expanded', 'false');
-        }
-        panel.hidden = !open; trigger.setAttribute('aria-expanded', String(open));
-        if (open) panel.querySelector('button:not(:disabled)').focus();
-    }, {id: 'actions-' + kind + '-' + id, 'aria-label': label + ' actions', 'aria-expanded': 'false', 'aria-controls': panel.id});
-    panel.onkeydown = event => {
-        if (event.key === 'Escape') {
-            event.stopPropagation(); panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); trigger.focus();
-        }
-    };
-    const controls = entries.map(([name, action, disabled]) => {
-        const control = button(name, action); control.disabled = Boolean(disabled); return control;
+function rowControls(row, kind, id, label, entries, groupHeader = false) {
+    const trigger = utility('more', kind === 'section' ? 'Section actions' : 'Question actions', null, {
+        id: (groupHeader ? 'group-' : '') + 'actions-' + kind + '-' + id,
+        'aria-label': label + (groupHeader ? ' group actions' : ' actions')
     });
-    row.addEventListener('focusout', event => {
-        if (!row.contains(event.relatedTarget)) {
-            panel.hidden = true; trigger.setAttribute('aria-expanded', 'false');
-        }
+    const panel = menu(trigger, entries);
+    const handle = utility('drag', 'Reorder ' + kind, () => trigger.click(), {
+        draggable: 'true',
+        'aria-label': 'Reorder ' + label
     });
-    const handle = button('⠿', () => trigger.click(), {draggable: 'true', 'aria-label': 'Reorder ' + label, title: 'Drag to reorder or activate for actions'});
-    handle.ondragstart = event => {
-        clearDrag(); dragging = {kind, id}; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-assessment-outline', kind);
+    if (kind === 'section')
+        handle.replaceChildren(String(state.sections.findIndex((s) => s.id === id) + 1).padStart(2, '0'));
+    handle.ondragstart = (event) => {
+        clearDrag();
+        dragging = { kind, id };
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('application/x-assessment-outline', kind);
     };
     handle.ondragend = clearDrag;
-    row.ondragenter = row.ondragover = event => {
+    row.ondragenter = row.ondragover = (event) => {
         event.stopPropagation();
-        indicator?.removeAttribute('data-insert'); indicator = undefined;
-        if (!dragging || dragging.kind === 'section' && kind !== 'section' || (dragging.kind === kind && dragging.id === id)) return;
+        indicator?.removeAttribute('data-insert');
+        indicator = undefined;
+        if (
+            !dragging ||
+            (dragging.kind === 'section' && kind !== 'section') ||
+            (dragging.kind === kind && dragging.id === id)
+        )
+            return;
         event.preventDefault();
         const box = row.getBoundingClientRect();
-        row.dataset.insert = dragging.kind !== kind ? 'inside' : event.clientY >= box.top + box.height / 2 ? 'after' : 'before';
+        row.dataset.insert =
+            dragging.kind !== kind ? 'inside' : event.clientY >= box.top + box.height / 2 ? 'after' : 'before';
         indicator = row;
     };
-    row.ondragleave = event => { if (!row.contains(event.relatedTarget)) row.removeAttribute('data-insert'); };
-    row.ondrop = event => {
+    row.ondragleave = (event) => {
+        if (!row.contains(event.relatedTarget)) row.removeAttribute('data-insert');
+    };
+    row.ondrop = (event) => {
         event.stopPropagation();
         if (!dragging || !row.dataset.insert) return;
         event.preventDefault();
-        relocate(dragging.kind, dragging.id, kind, id, row.dataset.insert === 'after'); clearDrag();
+        relocate(dragging.kind, dragging.id, kind, id, row.dataset.insert === 'after');
+        clearDrag();
     };
-    row.prepend(handle); row.append(trigger, panel);
+
+    if (!groupHeader) row.prepend(handle);
+    row.append(trigger, panel);
+}
+function questionCount(n) {
+    return n + (n === 1 ? ' question' : ' questions');
 }
 function renderList() {
-    const host = $('question-list'); host.replaceChildren();
-    function addButton(group) {
-        const create = () => {
-            if (!group) state.sections = null;
-            const q = newQuestion(); state.questions.push(q); group?.question_ids.push(q.id);
-            syncOrder(); changed(); selectQuestion(q.id);
-        };
-        const add = button('Add question', () => {
-            if (!group) return create();
-            const existing = add.parentElement.querySelector('[data-creation-methods]');
-            if (existing) { existing.remove(); add.setAttribute('aria-expanded', 'false'); return; }
-            const methods = el('div', null, {'data-creation-methods': '', role: 'group', 'aria-label': 'Question creation methods'});
-            const manual = button('Create manually', create);
-            methods.append(el('strong', 'Add questions to ' + (group.title || 'Untitled section')), manual);
-            if (generationAvailable) methods.append(button('Generate with AI (synthetic demo)', event => generationDestination.open(group.id, event.currentTarget, topicGeneration.work())));
-            methods.append(button('Import from JSON', event => importDestination.open(group.id, event.currentTarget, proposalImport.work())));
-            add.after(methods); add.setAttribute('aria-expanded', 'true'); manual.focus();
+    hide();
+    for (const editor of editors.values()) editor.destroy();
+    editors.clear();
+    const host = $('question-list'),
+        workspace = $('workspace-groups'),
+        toolbar = $('workspace-toolbar');
+    host.replaceChildren();
+    workspace.replaceChildren();
+    toolbar.replaceChildren();
+    const groups = state.sections || [];
+    const scope = groups.find((group) => group.id === view);
+    view = scope?.id;
+    const ids = scope ? scope.question_ids : state.questions.map((q) => q.id);
+    function addButton(group, global = false) {
+        function create(target) {
+            if (!target) state.sections = null;
+            const q = newQuestion('multiple_choice');
+            state.questions.push(q);
+            target?.question_ids.push(q.id);
+            syncOrder();
+            changed();
+            selectQuestion(q.id);
+        }
+        const add = button('Add question', groups.length ? null : () => create(), {
+            class: global ? 'primary' : 'secondary',
+            'data-add-question': ''
         });
-        if (group) { add.id = 'add-question-' + group.id; add.setAttribute('aria-expanded', 'false'); }
-        add.dataset.addQuestion = '';
-        add.disabled = state.questions.length >= 30;
-        return add;
+        add.prepend(icon('add'));
+        add.disabled = state.questions.length >= MAX_ASSESSMENT_QUESTIONS;
+        if (group && !global) add.id = 'add-question-' + group.id;
+        if (!group && !groups.length) return [add];
+        const methods = (target) => [
+            ['Create manually', () => create(target), false, 'add'],
+            ...(generationAvailable
+                ? [
+                      [
+                          'Generate with AI (synthetic demo)',
+                          () => generationDestination.open(target.id, add, topicGeneration.work())
+                      ]
+                  ]
+                : []),
+            ['Import from JSON', () => importDestination.open(target.id, add, proposalImport.work())]
+        ];
+        const entries = group
+            ? methods(group)
+            : groups.map((target, i) => [
+                  i + 1 + '. ' + (target.title || 'Untitled section'),
+                  null,
+                  false,
+                  null,
+                  () => methods(target)
+              ]);
+        return [add, menu(add, entries)];
     }
-    function questionRows(ids) {
-        const list = el('ol', null);
+    const all = button(
+        'All questions',
+        () => {
+            view = undefined;
+            selected = undefined;
+            selectedSection = undefined;
+            showOutline(false);
+            renderList();
+            renderSections();
+            $('workspace-title').focus();
+        },
+        { 'aria-pressed': String(!scope), class: 'workspace-all' }
+    );
+    all.prepend(icon('list'));
+    all.append(el('span', String(state.questions.length)));
+    host.append(all);
+    const heading = el('div', null);
+    heading.append(
+        el('h3', scope ? scope.title || 'Untitled section' : 'All questions', {
+            id: 'workspace-title',
+            tabindex: '-1'
+        }),
+        el(
+            'small',
+            (scope ? '' : groups.length + (groups.length === 1 ? ' section · ' : ' sections · ')) +
+                questionCount(ids.length) +
+                ' · ' +
+                state.questions.length +
+                ' of ' + MAX_ASSESSMENT_QUESTIONS + ' used',
+            { id: 'question-count' }
+        )
+    );
+    const tools = el('div', null, { class: 'workspace-tools' });
+    function bulk(open) {
         for (const id of ids) {
-            const i = state.questions.findIndex(q => q.id === id);
-            const title = state.questions[i].prompt.trim() || 'Untitled question';
-            const row = el('li', null);
-            const select = button('', () => selectQuestion(id), {title, 'aria-pressed': String(id === selected), class: 'secondary outline-question'});
-            select.append(el('span', (i + 1) + '. ' + title, {'data-question-title': id}), el('small', '', {'data-question-status': id}));
-            if (!savedQuestions.has(id)) select.append(el('small', 'New', {class: 'builder-badge'}));
-            row.append(select);
-            const q = state.questions[i], n = ids.indexOf(id);
+            if (open) expanded.add(id);
+            else expanded.delete(id);
+            collapsed.delete(owner(id)?.id);
+        }
+        renderList();
+        $('workspace-title').focus();
+    }
+    const expand = utility('unfold', 'Expand all questions', () => bulk(true));
+    const fold = utility('fold', 'Collapse all questions', () => bulk(false));
+    function updateTools() {
+        expand.disabled = ids.every((id) => expanded.has(id) && (scope || !collapsed.has(owner(id)?.id)));
+        fold.disabled = !ids.some((id) => expanded.has(id));
+    }
+    updateTools();
+    tools.append(expand, fold, ...addButton(scope || (groups.length === 1 ? groups[0] : undefined), true));
+    toolbar.append(heading, tools);
+    function questionRows(items) {
+        const list = el('ol', null, { class: 'workspace-list' });
+        for (const [n, id] of items.entries()) {
+            const i = state.questions.findIndex((q) => q.id === id),
+                q = state.questions[i];
+            let open = expanded.has(id);
+            const card = el('li', null, { class: 'panel workspace-card', 'data-card': id });
+            const row = el('div', null, { class: 'workspace-row' });
+            const summary = hint(
+                button(
+                    '',
+                    () => {
+                        open = !open;
+                        if (open) {
+                            expanded.add(id);
+                            card.append(el('div', null, { id: 'editor-' + id, class: 'question-body' }));
+                            renderQuestion(q);
+                        } else {
+                            expanded.delete(id);
+                            editors.get(id)?.destroy();
+                            editors.delete(id);
+                            $('editor-' + id).remove();
+                        }
+                        summary.setAttribute('aria-expanded', String(open));
+                        summary.dataset.tip = open ? 'Collapse question' : 'Expand question';
+                        summary.lastChild.replaceWith(icon(open ? 'collapse' : 'expand'));
+                        updateTools();
+                    },
+                    { id: 'summary-' + id, class: 'workspace-summary', 'aria-expanded': String(open) }
+                ),
+                open ? 'Collapse question' : 'Expand question'
+            );
+            const meta = el(
+                'small',
+                'Question ' + (i + 1) + ' · ' + questionType(q) + (savedQuestions.has(id) ? '' : ' · New') + ' · '
+            );
+            meta.append(el('span', '', { 'data-question-status': id }));
+            summary.append(
+                meta,
+                el('span', q.prompt.trim() || 'Untitled question', { 'data-question-title': id }),
+                icon(open ? 'collapse' : 'expand')
+            );
+            row.append(summary);
             const entries = [
-                ['Edit question', () => selectQuestion(id)],
-                ['Duplicate question', () => duplicateQuestion(q), state.questions.length >= 30],
-                ['Move up', () => relocate('question', id, 'question', ids[n - 1], false), n === 0],
-                ['Move down', () => relocate('question', id, 'question', ids[n + 1], true), n === ids.length - 1],
+                ['Duplicate question', () => duplicateQuestion(q), state.questions.length >= MAX_ASSESSMENT_QUESTIONS, 'copy'],
+                ['Move up', () => relocate('question', id, 'question', items[n - 1], false), n === 0, 'up'],
+                [
+                    'Move down',
+                    () => relocate('question', id, 'question', items[n + 1], true),
+                    n === items.length - 1,
+                    'down'
+                ]
             ];
-            if (state.sections?.length > 1) entries.push(['Move to section', event => {
-                const panel = event.currentTarget.parentElement;
-                panel.replaceChildren(...state.sections.filter(group => !group.question_ids.includes(id)).map(group =>
-                    button('Move to ' + (group.title || 'Untitled section') + ' (section ' + (state.sections.indexOf(group) + 1) + ')',
-                        () => relocate('question', id, 'section', group.id, true))));
-                panel.hidden = false;
-                $('actions-question-' + id).setAttribute('aria-expanded', 'true');
-                panel.firstElementChild.focus();
-            }]);
-            entries.push(['Delete question', () => removeQuestion(q)]);
-            row.className = 'outline-row';
+            if (groups.length > 1)
+                entries.push([
+                    'Move to section',
+                    null,
+                    false,
+                    'move',
+                    () =>
+                        groups
+                            .filter((group) => !group.question_ids.includes(id))
+                            .map((group) => [
+                                'Move to ' +
+                                    (group.title || 'Untitled section') +
+                                    ' (section ' +
+                                    (groups.indexOf(group) + 1) +
+                                    ')',
+                                () => relocate('question', id, 'section', group.id, true)
+                            ])
+                ]);
+            entries.push(['Delete question', () => removeQuestion(q), false, 'delete']);
             rowControls(row, 'question', id, 'Question ' + (i + 1), entries);
-            list.append(row);
+            card.append(row);
+            if (open) card.append(el('div', null, { id: 'editor-' + id, class: 'question-body' }));
+            list.append(card);
         }
         return list;
     }
-    if (!state.sections?.length) host.append(questionRows(state.questions.map(q => q.id)), addButton());
-    for (const [index, group] of (state.sections || []).entries()) {
-        const name = (index + 1) + '. ' + (group.title || 'Untitled section');
-        const block = el('div', null, {class: 'outline-group', role: 'group', 'aria-label': name});
-        const list = questionRows(group.question_ids);
-        list.id = 'items-' + group.id; list.hidden = collapsed.has(group.id);
-        const expand = button(list.hidden ? '+' : '−', () => {
-            if (collapsed.has(group.id)) collapsed.delete(group.id);
-            else {
-                collapsed.add(group.id);
-                if (selected && selectedSection === group.id) { selected = undefined; renderQuestion(); }
-            }
-            renderList(); $(expand.id).focus();
-        }, {id: 'expand-' + group.id, 'aria-describedby': 'progress-' + group.id, 'aria-label': 'Questions in ' + name, 'aria-controls': list.id, 'aria-expanded': String(!list.hidden)});
-        const header = el('div', null, {class: 'outline-row outline-section-row'});
-        header.append(expand, button(name, () => selectAssessmentSection(group.id), {'aria-pressed': String(!selected && selectedSection === group.id)}));
-        const addQuestion = addButton(group);
-        rowControls(header, 'section', group.id, 'Section ' + (index + 1), [
-            ['Edit section', () => selectAssessmentSection(group.id)],
-            ['Preview section', () => preview(group)],
-            ['Add question', () => addQuestion.click(), addQuestion.disabled],
-            ['Duplicate section', () => duplicateSection(group), state.sections.length >= 30 || state.questions.length + group.question_ids.length > 30],
-            ['Move up', () => relocate('section', group.id, 'section', state.sections[index - 1].id, false), index === 0],
-            ['Move down', () => relocate('section', group.id, 'section', state.sections[index + 1].id, true), index === state.sections.length - 1],
-            ['Delete section', () => {
-                selectAssessmentSection(group.id);
-                const removal = $('assessment-section-manager').querySelector('details');
-                removal.open = true; removal.querySelector('summary').focus();
-            }],
-        ]);
-        const count = el('small', '', {'data-section-status': group.id, id: 'progress-' + group.id});
-        block.append(header, count, list, addQuestion);
-        host.append(block);
+    if (!groups.length) {
+        workspace.append(
+            el('p', 'No sections yet. Add a section to group existing questions, or keep a single list.'),
+            questionRows(ids)
+        );
     }
-    const add = button(state.sections === null ? 'Organise into sections' : 'Add section', () => {
+    for (const [index, group] of groups.entries()) {
+        const name = index + 1 + '. ' + (group.title || 'Untitled section');
+        const entries = [
+            ['Edit section', () => {
+                const opener = document.activeElement.id;
+                sectionDialog.open(group, values => {
+                    Object.assign(group, values);
+                    editingSection = undefined;
+                    changed(); renderList(); renderSections();
+                    $(opener)?.focus({preventScroll:true});
+                });
+            }, false, 'edit'],
+            ['Preview section', () => preview(group), false, 'preview'],
+            [
+                'Add question',
+                () => {
+                    if (view && view !== group.id) view = group.id;
+                    collapsed.delete(group.id);
+                    showOutline(false);
+                    renderList();
+                    const add = $('add-question-' + group.id);
+                    add.scrollIntoView({ block: 'center' });
+                    add.click();
+                },
+                state.questions.length >= MAX_ASSESSMENT_QUESTIONS,
+                'add'
+            ],
+            [
+                'Duplicate section',
+                () => duplicateSection(group),
+                groups.length >= 30 || state.questions.length + group.question_ids.length > MAX_ASSESSMENT_QUESTIONS,
+                'copy'
+            ],
+            [
+                'Move up',
+                () => relocate('section', group.id, 'section', groups[index - 1].id, false),
+                index === 0,
+                'up'
+            ],
+            [
+                'Move down',
+                () => relocate('section', group.id, 'section', groups[index + 1].id, true),
+                index === groups.length - 1,
+                'down'
+            ],
+            [
+                'Delete section',
+                () => {
+                    selectAssessmentSection(group.id);
+                    const removal = $('assessment-section-manager').querySelector('details');
+                    removal.open = true;
+                    removal.querySelector('summary').focus();
+                },
+                false,
+                'delete'
+            ]
+        ];
+        const nav = el('div', null, { class: 'workspace-row' });
+        const select = button(group.title || 'Untitled section', () => selectAssessmentSection(group.id, false), {
+            'aria-pressed': String(view === group.id),
+            'aria-label': name
+        });
+        select.append(
+            el('small', questionCount(group.question_ids.length)),
+            el('small', '', { 'data-section-status': group.id })
+        );
+        nav.append(select);
+        rowControls(nav, 'section', group.id, 'Section ' + (index + 1), entries);
+        host.append(nav);
+        if (scope && scope !== group) continue;
+        const block = el('div', null, { class: 'workspace-group', role: 'group', 'aria-label': name });
+        const closed = !scope && collapsed.has(group.id);
+        if (!scope) {
+            const header = el('div', null, { class: 'workspace-row workspace-group-header' });
+            const toggleGroup = button(
+                '',
+                () => {
+                    if (closed) collapsed.delete(group.id);
+                    else collapsed.add(group.id);
+                    renderList();
+                    $('expand-' + group.id).focus({ preventScroll: true });
+                },
+                { id: 'expand-' + group.id, 'aria-expanded': String(!closed) }
+            );
+            toggleGroup.append(icon(closed ? 'right' : 'expand'), el('span', name));
+            toggleGroup.append(el('small', questionCount(group.question_ids.length)));
+            header.append(toggleGroup);
+            rowControls(header, 'section', group.id, 'Section ' + (index + 1), entries, true);
+            block.append(header);
+        }
+        if (!closed) {
+            if (!group.question_ids.length) block.append(el('p', 'No questions in this section yet.'));
+            block.append(questionRows(group.question_ids), ...addButton(group));
+        }
+        workspace.append(block);
+    }
+    const add = button('Add section', () => {
         const group = {id: uuid(), title: '', instructions: '', question_ids: state.sections === null ? state.questions.map(q => q.id) : []};
         for (const entry of removed) {
             if (!entry.sectionId) entry.sectionId = group.id;
@@ -465,21 +680,15 @@ function renderList() {
         state.sections ??= []; state.sections.push(group); changed(); selectAssessmentSection(group.id);
     });
     add.id = 'add-assessment-section';
-    add.disabled = state.sections?.length >= 30; host.append(add);
+    add.disabled = groups.length >= 30;
+    add.prepend(icon('add')); host.append(hint(add,'Add section'));
+    for (const q of state.questions) if ($('editor-'+q.id)) renderQuestion(q);
     updateOutlineStatus();
-    const sectionCount = state.sections?.length || 0;
-    $('question-count').textContent = `${sectionCount} section${sectionCount === 1 ? '' : 's'} · ${state.questions.length} of 30 questions`;
-    const current = host.querySelector('[aria-pressed="true"]');
-    if (current && host.clientHeight && host.scrollHeight > host.clientHeight) {
-        const bounds = host.getBoundingClientRect(), row = current.getBoundingClientRect();
-        if (row.top < bounds.top) host.scrollTop += row.top - bounds.top;
-        else if (row.bottom > bounds.bottom) host.scrollTop += row.bottom - bounds.bottom;
-    }
     renderAuthoringSummary();
     if (removedSections.length) host.append(button('Undo section removal', () => {
         const sectionUndo = removedSections.at(-1);
         const missing = sectionUndo.questions.filter(q => !state.questions.some(existing => existing.id === q.id));
-        if (state.questions.length + missing.length > 30 || (state.sections?.length || 0) >= 30) { status('Make room before restoring this section (30 questions and 30 sections maximum).'); return; }
+        if (state.questions.length + missing.length > MAX_ASSESSMENT_QUESTIONS || (state.sections?.length || 0) >= 30) { status('Make room before restoring this section (' + MAX_ASSESSMENT_QUESTIONS + ' questions and 30 sections maximum).'); return; }
         const restored = clone(sectionUndo.section);
         if (!state.sections) {
             restored.question_ids.push(...state.questions.map(q => q.id));
@@ -494,40 +703,41 @@ function renderList() {
         removedSections.pop(); syncOrder(); changed(); selectAssessmentSection(restored.id); status('Section removal undone. Unsaved changes.');
     }));
 }
-function renderQuestion() {
-    editor?.destroy(); editor = null;
-    const card = $('question-card'); card.replaceChildren();
-    const q = state.questions.find(q => q.id === selected);
-    renderSections(); card.hidden = !q && Boolean(activeSection());
-    renderScoring(q);
-    if (!q) { card.append(el('p', 'No questions yet. Add a question to get started.')); return; }
+function renderQuestion(q) {
+    const card = $('editor-'+q.id);
+    editors.get(q.id)?.destroy();
+    card.replaceChildren();
     const index = state.questions.indexOf(q);
-    card.append(el('h3', (activeSection() ? (activeSection().title || 'Untitled section') + ' · ' : '') + 'Question ' + (index + 1)));
+    const group = owner(q.id);
+    const scoring = el('details',null,{class:'question-scoring'});
+    scoring.append(el('summary','Scoring guidance'));
+    const rules = el('div',null); scoring.append(rules); renderScoring(q,rules);
+    const heading = el('h3','Question '+(index+1),{class:'builder-sr-only'});
+    card.append(heading);
     const navigation = el('div', null, {class: 'builder-actions'});
     for (const [label, target] of [['Previous question', state.questions[index - 1]], ['Next question', state.questions[index + 1]]]) {
         const jump = button(label, () => selectQuestion(target.id)); jump.disabled = !target; navigation.append(jump);
     }
-    card.append(navigation);
-    durationField(card, 'Time allowed (seconds)', q, 'duration_seconds');
-    const order = activeSection()?.question_ids || state.questions;
-    const localIndex = activeSection() ? order.indexOf(q.id) : index;
+    const settings = el('div',null,{class:'builder-actions'});
+    const order = group?.question_ids || state.questions;
+    const localIndex = group ? order.indexOf(q.id) : index;
     const actions = el('div', null, { class: 'builder-actions' });
     for (const [label, delta] of [['Move question up', -1], ['Move question down', 1]]) {
-        const b = button(label, () => { const target = order[localIndex + delta]; relocate('question', q.id, 'question', target.id ?? target, delta > 0); $('question-type').focus(); });
+        const b = button(label, () => { const target = order[localIndex + delta]; relocate('question', q.id, 'question', target.id ?? target, delta > 0); questionField(q.id,'question-type')?.focus(); });
         b.disabled = localIndex + delta < 0 || localIndex + delta >= order.length; actions.append(b);
     }
     const duplicate = button('Duplicate question', () => {
         duplicateQuestion(q);
     });
-    duplicate.disabled = state.questions.length >= 30;
+    duplicate.disabled = state.questions.length >= MAX_ASSESSMENT_QUESTIONS;
     actions.append(duplicate, button('Remove question', () => {
         removeQuestion(q);
     })); card.append(actions);
     if (state.sections !== null && state.sections.length > 1) {
         const target = el('select', null, { id: 'question-destination' });
-        state.sections.filter(s => s.id !== selectedSection).forEach(s => target.append(el('option', s.title || 'Untitled section', { value: s.id })));
-        card.append(el('label', 'Move question to section', { for: target.id }), target, button('Move question', () => {
-            relocate('question', q.id, 'section', target.value, true); $('question-type').focus();
+        state.sections.filter(s => s.id !== group?.id).forEach(s => target.append(el('option', s.title || 'Untitled section', { value: s.id })));
+        settings.append(el('label', 'Move question to section', { for: target.id }), target, button('Move question', () => {
+            relocate('question', q.id, 'section', target.value, true); questionField(q.id,'question-type')?.focus();
         }));
     }
     card.append(el('label', 'Question type', { for: 'question-type' }));
@@ -535,27 +745,27 @@ function renderQuestion() {
     type.append(el('option', 'Open response', { value: 'open_response' }), el('option', 'Multiple choice', { value: 'multiple_choice' }), el('option', 'Self assessment', { value: 'self_assessment' })); type.value = q.type;
     type.addEventListener('change', () => {
         q.type = type.value;
-        if (q.type === 'multiple_choice' && !q.choices.length) q.choices = [{ id: uuid(), text: '' }, { id: uuid(), text: '' }];
+        if (q.type === 'multiple_choice' && !q.choices.length) q.choices = blankChoices();
         if (q.type === 'self_assessment') q.matrix ||= defaultMatrix();
-        changed(); renderList(); renderQuestion(); $('question-type').focus();
+        changed(); renderList(); questionField(q.id,'question-type')?.focus();
     }); card.append(type);
-    card.append(el('label', q.type === 'self_assessment' ? 'Matrix heading' : 'Question prompt', { id: 'prompt-label' }));
+    card.append(el('label', q.type === 'self_assessment' ? 'Matrix heading' : 'Question prompt', { id: fieldId(q.id,'prompt-label') }));
     const editorHost = el('div', null);
     card.append(editorHost);
     const content = q.prompt_html ?? `<p>${escapeText(q.prompt).replaceAll('\n', '<br>')}</p>`;
     if (imageUploads.get(q.id)?.question !== q) imageUploads.set(q.id, { question: q });
     const imageUpload = imageUploads.get(q.id);
-    editor = mountPromptEditor(editorHost, { content, labelledBy: 'prompt-label',
+    const editor = mountPromptEditor(editorHost, { content, labelledBy: fieldId(q.id,'prompt-label'),
         onUpdate: instance => { q.prompt_html = instance.getHTML(); q.prompt = instance.getText(); changed();
             const title = root.querySelector('[data-question-title="' + q.id + '"]');
             if (title) {
-                title.parentElement.title = q.prompt.trim() || 'Untitled question';
-                title.textContent = (index + 1) + '. ' + title.parentElement.title;
+                title.textContent = q.prompt.trim() || 'Untitled question';
             } },
         onImage: () => { if (!uploadPending) { imageUpload.pickerPosition = editor.state.selection.to; imageUpload.file.click(); } },
         canImage: () => !uploadPending,
         getBusy: () => imageUpload.busy || '',
     });
+    editors.set(q.id,editor);
     editor.on('transaction', ({ transaction }) => {
         if (imageUpload.position != null) imageUpload.position = transaction.mapping.map(imageUpload.position);
     });
@@ -575,7 +785,7 @@ function renderQuestion() {
         if (uploadPending) return;
         if (!selectedFile && !mediaId) { uploadStatus.textContent = 'Choose an image to upload.'; return; }
         if (selectedFile?.size > 2 * 1024 * 1024) { uploadStatus.textContent = 'Choose an image smaller than 2 MiB.'; return; }
-        uploadPending = true; imageUpload.busy = 'Uploading image…'; uploadButton.disabled = true; uploadStatus.textContent = 'Uploading image…'; updatePublish(); editor?.emit('imageAvailability');
+        uploadPending = true; imageUpload.busy = 'Uploading image…'; uploadButton.disabled = true; uploadStatus.textContent = 'Uploading image…'; updatePublish(); editors.forEach(instance=>instance.emit('imageAvailability'));
         uploadButton.hidden = true;
         const altText = (selectedFile.name.replace(/\.[^.]+$/, '') || selectedFile.name).slice(0, 500);
         try {
@@ -588,7 +798,7 @@ function renderQuestion() {
                 const result = await upload(data, percent => progress.value = percent); mediaId = result.id;
             }
             progress.hidden = true; uploadStatus.textContent = 'Checking the image. Your prompt is preserved.';
-            imageUpload.busy = 'Checking image…'; editor?.emit('imageAvailability');
+            imageUpload.busy = 'Checking image…'; editors.forEach(instance=>instance.emit('imageAvailability'));
             let result;
             for (let i = 0; i < 75; i++) {
                 result = await request(`/assessments/media/${mediaId}/status`);
@@ -600,7 +810,8 @@ function renderQuestion() {
                 throw Error('Image processing is unavailable or still pending. Retry after the scanner and worker are available.');
             }
             if (lifetime.signal.aborted || !state.questions.includes(q)) return;
-            if (selected === q.id && editor) editor.chain().focus().setTextSelection(imageUpload.position ?? editor.state.selection.to).setImage({ src: result.url, alt: altText }).run();
+            const mounted = editors.get(q.id);
+            if (mounted) mounted.chain().setTextSelection(imageUpload.position ?? mounted.state.selection.to).setImage({ src: result.url, alt: altText }).run();
             else {
                 // The author may edit another question while scanning. Insert at
                 // the mapped original cursor without stealing their current focus.
@@ -612,7 +823,7 @@ function renderQuestion() {
             }
             mediaId = null; selectedFile = null; file.value = ''; uploadStatus.textContent = 'Image inserted. Save the draft to keep it.';
         } catch (error) { uploadStatus.textContent = error.message + ' Your prompt is intact.'; uploadButton.hidden = false; }
-        finally { uploadPending = false; imageUpload.busy = ''; uploadButton.disabled = false; progress.hidden = true; if (!lifetime.signal.aborted) { updatePublish(); editor?.emit('imageAvailability'); } }
+        finally { uploadPending = false; imageUpload.busy = ''; uploadButton.disabled = false; progress.hidden = true; if (!lifetime.signal.aborted) { updatePublish(); editors.forEach(instance=>instance.emit('imageAvailability')); } }
     });
     uploadButton.hidden = true;
     imageUpload.nodes = [file, progress, uploadStatus, uploadButton];
@@ -623,11 +834,14 @@ function renderQuestion() {
     const errors = reviewedQuestions.has(q.id) ? readiness() : {};
     const relevant = Object.entries(errors).filter(([key]) => key.startsWith(`questions.${index}.`));
     { const list = el('ul', null, { class: 'builder-field-errors' }); relevant.forEach(([, message]) => list.append(el('li', message))); list.hidden = !relevant.length; card.append(list); }
-    const heading = card.querySelector('h3');
-    const headingRow = el('div', null, { class: 'builder-card-heading' });
-    headingRow.append(heading, duplicate);
-    card.prepend(headingRow);
-    card.append(actions);
+    durationField(card, 'Time allowed (seconds)', q, 'duration_seconds');
+    if (settings.childElementCount) card.append(settings);
+    card.append(scoring,actions,navigation);
+    for (const field of card.querySelectorAll('input[id],select[id],textarea[id],button[id]')) {
+        field.dataset.field = field.id;
+        field.id = fieldId(q.id,field.id);
+    }
+    for (const label of card.querySelectorAll('label[for]')) label.htmlFor = fieldId(q.id,label.htmlFor);
 }
 function renderMatrix(card, q) {
     const m = q.matrix;
@@ -643,18 +857,18 @@ function renderMatrix(card, q) {
             field(row, `${singular} ${i + 1}`, item.text, value => item.text = value, `matrix-${kind}-${item.id}`, kind === 'areas' ? 'textarea' : 'text').maxLength = kind === 'areas' ? 4000 : 120;
             const actions = el('div', null, { class: 'builder-actions' });
             for (const [direction, delta] of [['up', -1], ['down', 1]]) {
-                const control = button(`Move ${kind === 'areas' ? 'area' : 'rating'} ${i + 1} ${direction}`, () => { move(m[kind], i, delta); renderQuestion(); $(`matrix-${kind}-${item.id}`).focus(); });
+                const control = button(`Move ${kind === 'areas' ? 'area' : 'rating'} ${i + 1} ${direction}`, () => { move(m[kind], i, delta); renderQuestion(q); questionField(q.id,`matrix-${kind}-${item.id}`)?.focus(); });
                 control.disabled = i + delta < 0 || i + delta >= m[kind].length; actions.append(control);
             }
-            actions.append(button(`Remove ${kind === 'areas' ? 'area' : 'rating'} ${i + 1}`, () => { matrixRemoved.push({ question: q.id, kind, item: clone(item), index: i }); m[kind].splice(i, 1); changed(); renderQuestion(); $(`add-matrix-${kind}`).focus(); }));
+            actions.append(button(`Remove ${kind === 'areas' ? 'area' : 'rating'} ${i + 1}`, () => { matrixRemoved.push({ question: q.id, kind, item: clone(item), index: i }); m[kind].splice(i, 1); changed(); renderQuestion(q); questionField(q.id,`add-matrix-${kind}`)?.focus(); }));
             row.append(actions); group.append(row);
         });
-        const add = button(kind === 'areas' ? 'Add assessment area' : 'Add rating column', () => { const item = { id: uuid(), text: '' }; m[kind].push(item); changed(); renderQuestion(); $(`matrix-${kind}-${item.id}`).focus(); }, { id: `add-matrix-${kind}` }); add.disabled = m[kind].length >= maximum; group.append(add); card.append(group);
+        const add = button(kind === 'areas' ? 'Add assessment area' : 'Add rating column', () => { const item = { id: uuid(), text: '' }; m[kind].push(item); changed(); renderQuestion(q); questionField(q.id,`matrix-${kind}-${item.id}`)?.focus(); }, { id: `add-matrix-${kind}` }); add.disabled = m[kind].length >= maximum; group.append(add); card.append(group);
     }
     const removedIndex = matrixRemoved.findLastIndex(item => item.question === q.id);
     if (removedIndex >= 0) card.append(button('Undo matrix removal', () => {
         const last = matrixRemoved[removedIndex]; if (m[last.kind].length >= (last.kind === 'areas' ? 30 : 10)) { status('Make room before restoring this item.'); return; }
-        m[last.kind].splice(last.index, 0, last.item); matrixRemoved.splice(removedIndex, 1); changed(); renderQuestion(); $(`matrix-${last.kind}-${last.item.id}`).focus();
+        m[last.kind].splice(last.index, 0, last.item); matrixRemoved.splice(removedIndex, 1); changed(); renderQuestion(q); questionField(q.id,`matrix-${last.kind}-${last.item.id}`)?.focus();
     }));
 }
 function renderChoices(card, q) {
@@ -667,25 +881,25 @@ function renderChoices(card, q) {
         radio.addEventListener('change', () => { state.answer_key[q.id] = choice.id; changed(); }); label.append(radio, document.createTextNode('Correct answer')); row.append(label);
         const actions = el('div', null, { class: 'builder-actions' });
         for (const [name, delta] of [['up', -1], ['down', 1]]) {
-            const b = button(`Move choice ${name}`, () => { move(q.choices, i, delta); renderQuestion(); $('choice-' + choice.id).focus(); }, { 'aria-label': `Move choice ${i + 1} ${name}` });
+            const b = button(`Move choice ${name}`, () => { move(q.choices, i, delta); renderQuestion(q); questionField(q.id,'choice-' + choice.id)?.focus(); }, { 'aria-label': `Move choice ${i + 1} ${name}` });
             b.disabled = i + delta < 0 || i + delta >= q.choices.length; actions.append(b);
         }
         actions.append(button('Remove choice', () => {
-            q.choices.splice(i, 1); if (state.answer_key[q.id] === choice.id) delete state.answer_key[q.id]; changed(); renderQuestion(); $('add-choice').focus();
+            q.choices.splice(i, 1); if (state.answer_key[q.id] === choice.id) delete state.answer_key[q.id]; changed(); renderQuestion(q); questionField(q.id,'add-choice')?.focus();
         }, { 'aria-label': `Remove choice ${i + 1}` })); row.append(actions); group.append(row);
     });
-    const add = button('Add choice', () => { const c = { id: uuid(), text: '' }; q.choices.push(c); changed(); renderQuestion(); $('choice-' + c.id).focus(); }, { id: 'add-choice' }); add.disabled = q.choices.length >= 30;
+    const add = button('Add choice', () => { const c = { id: uuid(), text: '' }; q.choices.push(c); changed(); renderQuestion(q); questionField(q.id,'choice-' + c.id)?.focus(); }, { id: 'add-choice' }); add.disabled = q.choices.length >= 30;
     group.append(add); card.append(group);
 }
 
 $('undo-question').addEventListener('click', () => {
-    if (state.questions.length >= 30) { status('Remove another question before restoring this one; the limit is 30.'); return; }
+    if (state.questions.length >= MAX_ASSESSMENT_QUESTIONS) { status('Remove another question before restoring this one; the limit is ' + MAX_ASSESSMENT_QUESTIONS + '.'); return; }
     const last = removed[removed.length - 1]; if (!last) return;
     if (state.sections !== null && !state.sections.some(s => s.id === last.sectionId)) { status('Undo the section removal first, or restore the question before removing its section.'); return; }
     removed.pop();
     if (state.sections !== null) { selectedSection = last.sectionId; collapsed.delete(selectedSection); activeSection().question_ids.splice(last.localIndex, 0, last.question.id); }
     state.questions.splice(Math.min(last.index, state.questions.length), 0, last.question); if (last.key) state.answer_key[last.question.id] = last.key;
-    syncOrder(); showOutline(false); selected = last.question.id; updateRemovalNotice(); changed(); renderList(); renderQuestion(); $('question-type').focus();
+    syncOrder(); updateRemovalNotice(); changed(); selectQuestion(last.question.id);
 });
 function renderRubric(openId) {
     const cards = $('criterion-cards'); cards.replaceChildren();
@@ -730,17 +944,21 @@ function updateOutlineStatus() {
     for (const node of root.querySelectorAll('[data-section-status]')) {
         const group = state.sections?.find(s => s.id === node.dataset.sectionStatus);
         if (!group) continue;
-        const value = group.question_ids.filter(id => statuses.get(id) === 'Complete').length + ' of ' + group.question_ids.length + ' complete';
+        const index = state.sections.indexOf(group);
+        const invalidSection = Object.keys(readiness()).some(key => key.startsWith('sections.' + index + '.'));
+        const value = invalidSection || group.question_ids.some(id=>statuses.get(id)==='Invalid') ? 'Needs attention' : '';
         if (node.textContent !== value) node.textContent = value;
     }
 }
 function updateCardErrors() {
-    const list = $('question-card').querySelector('ul.builder-field-errors');
-    if (!list) return;
-    const index = state.questions.findIndex(q => q.id === selected);
-    const errors = Object.entries(reviewedQuestions.has(selected) ? readiness() : {}).filter(([key]) => key.startsWith(`questions.${index}.`));
-    list.replaceChildren(...errors.map(([, message]) => el('li', Array.isArray(message) ? message.join(' ') : message)));
-    list.hidden = !errors.length;
+    for (const id of editors.keys()) {
+        const list = $('editor-'+id)?.querySelector('ul.builder-field-errors');
+        if (!list) continue;
+        const index = state.questions.findIndex(q => q.id === id);
+        const errors = Object.entries(reviewedQuestions.has(id) ? readiness() : {}).filter(([key]) => key.startsWith('questions.'+index+'.') && !(activeIssue?.target.isConnected && activeIssue.key === key));
+        list.replaceChildren(...errors.map(([, message]) => el('li', Array.isArray(message) ? message.join(' ') : message)));
+        list.hidden = !errors.length;
+    }
 }
 function goError(key) {
     const [group, index, field, part, item] = key.replace(/^rubric\./, '').split('.');
@@ -750,18 +968,18 @@ function goError(key) {
         const q = state.questions[index];
         if (q) {
             reviewedQuestions.add(q.id); selectQuestion(q.id);
-            if (field === 'choices') target = $('choice-' + q.choices[part]?.id) || $('add-choice');
-            else if (field === 'correct') target = $('question-card').querySelector('input[type=radio]') || $('add-choice');
-            else if (field === 'matrix') target = $('matrix-' + part + '-' + q.matrix?.[part]?.[item]?.id) || $('add-matrix-' + part);
-            else if (field === 'duration_seconds') target = $(field);
-            target ||= editor?.view.dom;
-        } else { showOutline(true); target = $('question-list').querySelector('[data-add-question]'); }
+            if (field === 'choices') target = questionField(q.id,'choice-' + q.choices[part]?.id) || questionField(q.id,'add-choice');
+            else if (field === 'correct') target = root.querySelector('[data-card="'+CSS.escape(q.id)+'"]').querySelector('input[type=radio]') || questionField(q.id,'add-choice');
+            else if (field === 'matrix') target = questionField(q.id,'matrix-' + part + '-' + q.matrix?.[part]?.[item]?.id) || questionField(q.id,'add-matrix-' + part);
+            else if (field === 'duration_seconds') target = questionField(q.id,field);
+            target ||= editors.get(q.id)?.view.dom;
+        } else { showOutline(true); target = $('workspace-toolbar').querySelector('[data-add-question]'); }
     } else if (group === 'sections') {
         section('questions');
         const group = state.sections?.[index];
         if (group) {
             collapsed.delete(group.id); selectAssessmentSection(group.id);
-            if (field === 'question_ids') { showOutline(true); target = $('items-' + group.id).nextElementSibling; }
+            if (field === 'question_ids') { showOutline(true); target = $('add-question-' + group.id); }
             else target = $(field === 'introduction_seconds' ? field : 'section-title');
         } else { showOutline(true); target = $('add-assessment-section'); }
     } else if (group === 'criteria') {
@@ -780,6 +998,7 @@ let activeIssue;
 function showFieldMessage(target, key) {
     if (activeIssue?.target !== target) clearFieldMessage();
     activeIssue = { target, key };
+    updateCardErrors();
     refreshFieldMessage();
 }
 function refreshFieldMessage() {
@@ -801,6 +1020,7 @@ function clearFieldMessage() {
     activeIssue?.target.removeAttribute('aria-errormessage');
     activeIssue?.target.removeAttribute('aria-invalid');
     $('active-field-issue')?.remove(); activeIssue = undefined;
+    updateCardErrors();
 }
 // Finish pointer activation before inserting feedback that could shift the clicked control.
 let pointerDown = false, pendingFeedback;
@@ -816,23 +1036,24 @@ window.addEventListener('pointercancel', finishPointer, {signal: lifetime.signal
 root.addEventListener('focusout', event => {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !target.isConnected) return;
-    const q = state.questions.find(q => q.id === selected);
+    const field = target.dataset.field || target.id;
+    const q = state.questions.find(q => q.id === target.closest('[data-card]')?.dataset.card);
     const prefix = 'questions.' + state.questions.indexOf(q) + '.';
     let key;
     if (target.matches('[contenteditable=true]')) key = prefix + 'prompt';
-    else if (target.id === 'duration_seconds') key = prefix + target.id;
-    else if (target.id.startsWith('choice-')) key = prefix + 'choices.' + q?.choices.findIndex(c => 'choice-' + c.id === target.id) + '.text';
-    else if (target.id.startsWith('matrix-')) {
+    else if (field === 'duration_seconds') key = prefix + field;
+    else if (field.startsWith('choice-')) key = prefix + 'choices.' + q?.choices.findIndex(c => 'choice-' + c.id === field) + '.text';
+    else if (field.startsWith('matrix-')) {
         for (const kind of ['areas', 'ratings']) {
-            const index = q?.matrix?.[kind]?.findIndex(v => 'matrix-' + kind + '-' + v.id === target.id);
+            const index = q?.matrix?.[kind]?.findIndex(v => 'matrix-' + kind + '-' + v.id === field);
             if (index >= 0) key = prefix + 'matrix.' + kind + '.' + index + '.text';
         }
-    } else if (['assessment-title','assessment-threshold'].includes(target.id)) key = target.id.slice(11);
-    else if (['section-title','introduction_seconds'].includes(target.id)) key = 'sections.' + state.sections?.indexOf(activeSection()) + '.' + (target.id === 'section-title' ? 'title' : target.id);
-    else if (target.id.startsWith('criterion-')) {
-        const field = target.id.split('-').pop();
-        const index = state.criteria.findIndex(c => target.id === 'criterion-' + c.id + '-' + field);
-        key = 'criteria.' + index + '.' + field;
+    } else if (['assessment-title','assessment-threshold'].includes(field)) key = field.slice(11);
+    else if (['section-title','introduction_seconds'].includes(field)) key = 'sections.' + state.sections?.indexOf(activeSection()) + '.' + (field === 'section-title' ? 'title' : field);
+    else if (field.startsWith('criterion-')) {
+        const keyPart = field.split('-').pop();
+        const index = state.criteria.findIndex(c => field === 'criterion-' + c.id + '-' + keyPart);
+        key = 'criteria.' + index + '.' + keyPart;
     }
     if (key && readiness()[key]) {
         const feedback = () => {
@@ -993,7 +1214,7 @@ async function save() {
         savedQuestions.clear();
         payload.questions.forEach(q => { savedQuestions.add(q.id); reviewedQuestions.add(q.id); });
         if (dirty) renderList();
-        if (!dirty) { if (matrixRemoved.length) { matrixRemoved = []; renderQuestion(); } removedSections.length = 0; renderList(); removed = []; $('removed-question').hidden = true; }
+        if (!dirty) { matrixRemoved = []; removedSections.length = 0; renderList(); removed = []; $('removed-question').hidden = true; }
         history.replaceState(null, '', '/assessments/definitions/' + state.id);
         status(dirty ? 'Previous changes saved. Save again to keep your latest edits.' : 'Draft saved. Not published.');
         $('builder-errors').hidden = true;
@@ -1127,7 +1348,7 @@ const proposalActions = { el, button, request,
     append(questions, destination) {
         requireProposalEdit();
         if (!questions.length) throw Error('Select at least one unapplied question.');
-        if (state.questions.length + questions.length > 30) throw Error('This assessment allows 30 questions. Select fewer proposals or remove questions first.');
+        if (state.questions.length + questions.length > MAX_ASSESSMENT_QUESTIONS) throw Error('This assessment allows ' + MAX_ASSESSMENT_QUESTIONS + ' questions. Select fewer proposals or remove questions first.');
         const group = destination.section();
         const keys = {};
         const additions = questions.map(q => {
@@ -1142,7 +1363,7 @@ const proposalActions = { el, button, request,
         });
         state.questions.push(...additions); Object.assign(state.answer_key, keys);
         group?.question_ids.push(...additions.map(q => q.id)); selectedSection = group?.id; syncOrder();
-        selected = additions[0].id; collapsed.delete(selectedSection); changed(); renderList(); renderQuestion();
+        changed(); selectQuestion(additions[0].id);
     },
     replaceRubric(rubric) {
         requireProposalEdit();
@@ -1159,10 +1380,11 @@ const proposalDialogs = mountProposalDialogs(root, [
     { id: 'generate-questions', title: 'Generate questions', host: topicHost, trigger: topicTrigger,
       help: 'Closing does not cancel generation. Your request and review stay available while this builder remains open. Reopen Generate questions to continue or refresh status.' },
 ]);
-const releaseGuard = registerWorkGuard(() => ({ dirty: dirty || conflict || proposalImport.work().dirty || topicGeneration.work().dirty, pending: saving || uploadPending || proposalImport.work().pending || topicGeneration.work().pending, uncertain: !!retryPayload || !!publication }));
+const sectionDialog = mountSectionDialog(root);
+const releaseGuard = registerWorkGuard(() => ({ dirty: dirty || conflict || sectionDialog.dirty() || proposalImport.work().dirty || topicGeneration.work().dirty, pending: saving || uploadPending || proposalImport.work().pending || topicGeneration.work().pending, uncertain: !!retryPayload || !!publication }));
 root.dataset.activeSection = 'details';
-renderList(); renderQuestion(); renderRubric(); updatePublish();
+renderList(); renderSections(); renderRubric(); updatePublish();
 status(dirty ? 'Unsaved changes' : state.status === 'published' ? 'Published revision. Saving creates a new draft.' : 'Draft saved. Not published.');
 
-return () => { mobileLayout.removeEventListener('change', placeSaveAction); proposalImport.dispose(); topicGeneration.dispose(); proposalDialogs.dispose(); lifetime.abort(); editor?.destroy(); releaseGuard(); };
+return () => { mobileLayout.removeEventListener('change', placeSaveAction); proposalImport.dispose(); topicGeneration.dispose(); proposalDialogs.dispose(); sectionDialog.dispose(); lifetime.abort(); editors.forEach(instance=>instance.destroy()); releaseGuard(); };
 }

@@ -1,3 +1,4 @@
+import { MAX_ASSESSMENT_QUESTIONS } from '../../contracts/src/assessment-limits.js';
 import { z } from 'zod';
 import { DomainError } from './errors.js';
 
@@ -71,7 +72,7 @@ const rubric = z
 const schema = z
   .object({
     format: z.literal('assessment-proposals-v1'),
-    questions: z.array(question).min(1).max(30).refine(distinct),
+    questions: z.array(question).min(1).max(MAX_ASSESSMENT_QUESTIONS).refine(distinct),
     rubric: rubric.nullable(),
   })
   .strict();
