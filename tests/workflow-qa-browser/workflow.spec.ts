@@ -34,6 +34,7 @@ async function bundle(contents: string, shim = false) {
   const result = await build({
     stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' },
     bundle: true,
+    external: ['/images/*', '/figma/*'],
     write: false,
     outdir: '.runtime/workflow-qa-bundle',
     platform: 'browser',
@@ -217,6 +218,31 @@ test('D03 stale save stops writes and offers authorized structured comparison', 
   await screenshot(page, 'D03-conflict-retry');
   expect(errors).toEqual([]);
 });
+test('D03 oversized save allows a smaller draft on retry', async ({ page }) => {
+  const posts: { title: string; save_token: string }[] = [];
+  await boot(page, async (route) => {
+    if (!route.request().url().endsWith('/api/assessments/builder')) return false;
+    posts.push(route.request().postDataJSON());
+    if (posts.length === 1) {
+      await route.fulfill({ status: 413, contentType: 'text/html', body: '<p>Too large</p>' });
+    } else {
+      await route.fulfill({
+        json: { id: initial.id, version: 2, status: 'draft', readiness: {} },
+      });
+    }
+    return true;
+  });
+  await page.addScriptTag({ content: builder });
+  await page.locator('#assessment-title').fill('Original assessment title');
+  await page.locator('#save-definition').click();
+  await expect(page.locator('#builder-errors')).toContainText(/too large|size limit/i);
+  await page.locator('#assessment-title').fill('Shorter');
+  await page.locator('#save-definition').click();
+  await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
+  expect(posts[1].title).toBe('Shorter');
+  expect(posts[1].save_token).not.toBe(posts[0].save_token);
+});
+
 test('D03 unknown save replays exact operation before newer typing', async ({ page }) => {
   const posts: any[] = [];
   await boot(page, async (route) => {
