@@ -16,6 +16,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --config playwright.workflow-qa.config.ts
       - run: npx playwright test --config playwright.workflow-next.config.ts
+      - run: npx playwright test --config playwright.assessment-directory-ui.config.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -24,4 +25,7 @@ jobs:
             .runtime/workflow-qa-playwright/
             .runtime/workflow-next-results/
             .runtime/workflow-qa-screenshots/
+            test-results/
+            playwright-report/
+            output/playwright/assessment-directory-ui/
           retention-days: 14
