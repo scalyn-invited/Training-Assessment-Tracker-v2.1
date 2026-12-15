@@ -297,10 +297,34 @@ test('shared response and review preserve submission recovery and independent de
   const automatic =
     'Your assessment has been automatically submitted. Unconfirmed answers were marked as unanswered.';
   await login('demo.1.3@example.invalid');
+  await page.route('**/api/enrolments/*/files?*', (route) =>
+    route.fulfill({
+      json: { files: [{ id: crypto.randomUUID(), name: 'existing.txt', status: 'clean', bytes: 5 }] },
+    }),
+  );
   await page.goto(responseUrl);
   await expect(page.locator('[data-application-shell]')).toHaveCount(1);
   const initialStart = page.getByRole('button', { name: 'Start assessment' });
   await page.getByText('Additional context and supporting evidence').click();
+  const cancelBack = async () => {
+    const prompt = page.waitForEvent('dialog').then(async (dialog) => {
+      await dialog.dismiss();
+      expect(dialog.type()).toBe('confirm');
+    });
+    await page.getByRole('link', { name: 'Back to assessments', exact: true }).click();
+    await prompt;
+  };
+  const prep = page.getByLabel('Additional context', { exact: true });
+  await prep.fill('Unsaved preparation');
+  await cancelBack();
+  await expect(prep).toHaveValue('Unsaved preparation');
+  await prep.clear();
+  const existing = page.getByRole('checkbox', { name: 'existing.txt - clean' });
+  await existing.check();
+  await cancelBack();
+  await expect(existing).toBeChecked();
+  await existing.uncheck();
+  await page.unroute('**/api/enrolments/*/files?*');
   await page
     .locator('input[type=file]')
     .setInputFiles({

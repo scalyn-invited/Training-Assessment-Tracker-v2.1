@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { requestWorkLeave } from './work-guard';
+import { registerWorkGuard, requestWorkLeave } from './work-guard';
 import { Button, Textarea } from './ui/controls';
 import { ResponseEvidence } from './response-evidence';
 import { ResponseQuestions, type Question, type Section, type Answers } from './response-questions';
@@ -148,6 +148,10 @@ export function TimedAssessment(props: Props) {
   const [notice, setNotice] = useState('');
   const [context, setContext] = useState(''),
     [files, setFiles] = useState<string[]>([]);
+  const unsavedPreparation = !timing && (context.length > 0 || files.length > 0);
+  useEffect(() => {
+    if (unsavedPreparation) return registerWorkGuard(() => ({ dirty: true }));
+  }, [unsavedPreparation]);
   const [clock, setClock] = useState(props.serverNow),
     offset = useRef(props.serverNow - Date.now());
   const [error, setError] = useState(''),

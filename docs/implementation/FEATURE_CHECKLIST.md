@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Timed assessment preparation - 15 December 2026
+
+- [x] Protect unsaved context and existing evidence selections before start, including start conflicts. Isolated Chrome response suite passed (1/1), including cancellation for each input alone. Windows bundled Chromium passed both assertions but later refused a fullscreen window resize in the conflict scenario.
+
 ## Browser QA startup - 15 December 2026
 
 - [x] The development launcher finishes key initialization before starting the API and worker together. The isolated Chromium assessment directory suite passed (1/1) with CI mode enabled after the key read race in job 152238163484.
