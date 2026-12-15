@@ -20,6 +20,15 @@ import loading from './ui/loading-state.module.css';
 import { DevUserSwitcher, DevSessionChangeGuard } from './dev-user-switcher';
 import devStyles from './ui/dev-user-switcher.module.css';
 
+const adminIcons: Record<string, string> = {
+  home: 'Home',
+  book: 'MenuBook',
+  check: 'Checklist',
+  bell: 'Notifications',
+  users: 'Group',
+  settings: 'Settings',
+};
+
 type Props = {
   context: Context;
   pathname: string;
@@ -91,6 +100,7 @@ export function ApplicationShell({
       window.removeEventListener('popstate', sync);
     };
   }, [clientAdmin, pathname]);
+  const HomeLink = clientAdmin && pathname === '/dashboard' && plansHash ? 'a' : Link;
   const learningLinks = [
     ...(context.user?.global_admin
       ? [{ href: '/platform', label: 'Platform administration', icon: 'grid' }]
@@ -162,11 +172,11 @@ export function ApplicationShell({
               const current = isCurrent(item.href);
               // Native fragment navigation reveals the closed dashboard disclosure.
               const Anchor =
-                clientAdmin &&
-                pathname === '/dashboard' &&
-                (plans || (plansHash && item.href === '/dashboard'))
-                  ? 'a'
-                  : Link;
+                item.href === '/dashboard'
+                  ? HomeLink
+                  : clientAdmin && pathname === '/dashboard' && plans
+                    ? 'a'
+                    : Link;
               return (
                 <Anchor
                   key={item.href}
@@ -175,7 +185,13 @@ export function ApplicationShell({
                   onClick={() => menu.current?.close()}
                 >
                   {clientAdmin ? (
-                    <span aria-hidden="true" className={shared.navIcon} data-icon={item.icon} />
+                    <span
+                      aria-hidden="true"
+                      className={shared.navIcon}
+                      style={{
+                        maskImage: `url("/client-workspace/Nav${adminIcons[item.icon]}.svg")`,
+                      }}
+                    />
                   ) : (
                     <Icon name={item.icon} />
                   )}
@@ -280,7 +296,7 @@ export function ApplicationShell({
       >
         {decorated && (
           <>
-            <Link href={home} className={styles.brand} aria-label={`${brandName} — Overview`}>
+            <HomeLink href={home} className={styles.brand} aria-label={`${brandName} — Overview`}>
               <span className={styles.brandMark}>
                 {customLogo ? (
                   <img src={brand!.logo!} alt="" />
@@ -292,7 +308,7 @@ export function ApplicationShell({
                 <strong>{brandName}</strong>
                 <small>{brand?.appName ?? 'Assessment Training Tracker'}</small>
               </span>
-            </Link>
+            </HomeLink>
             {brand?.mode === 'co-branded' && <p className={shared.coBrand}>Part of Cerebru</p>}
             <WorkspacePopover
               label={switchLabel + ' ' + switchName}
@@ -314,7 +330,7 @@ export function ApplicationShell({
                   Platform administration
                 </Link>
               )}
-              <Link href="/dashboard">Learning workspace</Link>
+              <HomeLink href="/dashboard">Learning workspace</HomeLink>
               {coordinatorShell && (
                 <button
                   className={shared.coordinatorMenu}
@@ -490,9 +506,15 @@ export function ApplicationShell({
                 </Link>
               </>
             )}
-            {canManageAccounts && <Link href="/accounts">Manage account access</Link>}
+            {canManageAccounts && (
+              <Link href="/accounts" onNavigate={() => settings.current?.close()}>
+                Manage account access
+              </Link>
+            )}
             {authMode === 'local_password' && (
-              <Link href="/account/security">Account security</Link>
+              <Link href="/account/security" onNavigate={() => settings.current?.close()}>
+                Account security
+              </Link>
             )}
           </nav>
           {themePicker()}

@@ -45,26 +45,10 @@
   height: 20px;
   flex-shrink: 0;
   background-color: var(--ui-tertiary);
-  mask: var(--nav-image) center / contain no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
 }
 [aria-current] > .navIcon {
   background-color: var(--ui-link);
-}
-.navIcon[data-icon='home'] {
-  --nav-image: url('/client-workspace/NavHome.svg');
-}
-.navIcon[data-icon='book'] {
-  --nav-image: url('/client-workspace/NavMenuBook.svg');
-}
-.navIcon[data-icon='check'] {
-  --nav-image: url('/client-workspace/NavChecklist.svg');
-}
-.navIcon[data-icon='bell'] {
-  --nav-image: url('/client-workspace/NavNotifications.svg');
-}
-.navIcon[data-icon='users'] {
-  --nav-image: url('/client-workspace/NavGroup.svg');
-}
-.navIcon[data-icon='settings'] {
-  --nav-image: url('/client-workspace/NavSettings.svg');
 }

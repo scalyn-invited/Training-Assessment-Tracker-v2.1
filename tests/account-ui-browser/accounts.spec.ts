@@ -320,9 +320,10 @@ test('shared shell and account pages preserve guarded access, private links and 
       await expect(p.locator('[data-application-shell]')).toBeVisible();
       await p.getByRole('button', { name: 'Open navigation' }).click();
       const roleMenu = p.getByRole('dialog', { name: 'Workspace menu' });
-      await expect(roleMenu.getByRole('link', { name: 'Administration', exact: true })).toHaveCount(
-        admin ? 1 : 0,
-      );
+      await expect(roleMenu.getByRole('link', { name: 'Administration', exact: true })).toHaveCount(0);
+      for (const name of ['People', 'Settings']) {
+        await expect(roleMenu.getByRole('link', { name, exact: true })).toHaveCount(admin ? 1 : 0);
+      }
       await expect(roleMenu.getByRole('link', { name: 'Review queue' })).toHaveCount(
         coordinator ? 1 : 0,
       );

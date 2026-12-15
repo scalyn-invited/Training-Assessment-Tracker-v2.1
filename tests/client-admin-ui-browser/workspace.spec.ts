@@ -96,6 +96,29 @@ test('client administration dashboard is scoped, responsive and recoverable', as
   await expect(page.locator('#learning-plans')).toBeInViewport();
   await expect(nav.locator('[aria-current]')).toHaveText('Learning plans');
   await nav.getByText('Overview').click();
+  for (const via of ['brand', 'switcher']) {
+    await nav.getByText('Learning plans').click();
+    await expect(nav.locator('[aria-current]')).toHaveText('Learning plans');
+    if (via === 'brand') {
+      await page.getByRole('link', { name: /.+Overview$/ }).click();
+    } else {
+      await page.getByRole('button', { name: 'Client ' + client.name, exact: true }).click();
+      await page.getByRole('link', { name: 'Learning workspace', exact: true }).click();
+    }
+    await expect(page).toHaveURL(origin + '/dashboard');
+    await expect(nav.locator('[aria-current]')).toHaveText('Overview');
+  }
+  for (const [name, path] of [
+    ['Account security', '/account/security'],
+    ['Manage account access', '/accounts'],
+  ]) {
+    await page.getByRole('button', { name: 'Personal settings' }).click();
+    const personal = page.getByRole('dialog', { name: 'Personal settings' });
+    await personal.getByRole('link', { name, exact: true }).click();
+    await expect(page).toHaveURL(origin + path);
+    await expect(personal).toBeHidden();
+    await page.goto('/dashboard');
+  }
   await expect(nav.locator('[aria-current]')).toHaveText('Overview');
   await expect(workspace.getByText('Only one Client Admin')).toBeVisible();
   await expect(workspace.locator('dt')).toHaveCount(6);
