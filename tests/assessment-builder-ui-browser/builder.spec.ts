@@ -3,9 +3,12 @@ import { test, expect } from '@playwright/test';
 import sharp from 'sharp';
 import AxeBuilder from '@axe-core/playwright';
 
-test('shared builder preserves authoring, immutable publication and recovery', async ({ page }) => {
-  test.setTimeout(240000);
-  const origin = 'http://127.0.0.1:3110',
+test('shared builder preserves authoring, immutable publication and recovery', async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(420000);
+  const origin = baseURL!,
     password = 'Isolated curriculum administrator',
     demo = 'Isolated curriculum demonstration';
   const errors: string[] = [];
@@ -118,6 +121,89 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     page.getByRole('heading', { name: 'Build an assessment', exact: true }),
   ).toBeVisible();
   const step = async (name: string) => page.locator('[data-section=' + name + ']').click();
+  // A separate draft exercises sectionless persistence and recovery after removing the last section.
+  await page.getByLabel('Assessment title', { exact: true }).fill('Sectionless verification');
+  await step('questions');
+  await page.locator('.workspace-summary').click();
+  await page.getByTestId('prompt-editor').fill('x'.repeat(4001));
+  await page.locator('#save-definition').click();
+  await expect(page.locator('#builder-errors')).toContainText('4,000 characters');
+  await step('details');
+  await page.locator('#assessment-title').fill('Updated sectionless verification');
+  await expect(page.locator('[data-question-status]').first()).toHaveText('Invalid');
+  await page.locator('#builder-errors').getByRole('button', { name: /Fix/ }).click();
+  await expect(page.getByTestId('prompt-editor')).toBeFocused();
+  await page.getByTestId('prompt-editor').fill('Direct question');
+  await expect(page.locator('#builder-errors')).toBeHidden();
+  const actions = (name: string) => page.getByRole('button', { name, exact: true });
+  await actions('Question 1 actions').click();
+  await page
+    .locator('.outline-menu:visible')
+    .getByText('Duplicate question', { exact: true })
+    .click();
+  await page.locator('.workspace-summary').first().click();
+  await page.getByTestId('prompt-editor').fill('Independent copy');
+  const handle = actions('Reorder Question 2');
+  const targetRow = page.locator('li.workspace-card > .workspace-row').first();
+  await actions('Collapse all questions').click();
+  await handle.scrollIntoViewIfNeeded();
+  const sourceBox = (await handle.boundingBox())!,
+    targetBox = (await targetRow.boundingBox())!;
+  await page.mouse.move(sourceBox.x + 12, sourceBox.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(targetBox.x + 18, targetBox.y + 12, { steps: 12 });
+  await page.mouse.move(targetBox.x + 20, targetBox.y + 12);
+  await expect(targetRow).toHaveAttribute('data-insert', 'before');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(targetRow).not.toHaveAttribute('data-insert');
+  await expect(targetRow.locator('[data-question-title]')).toHaveText('Direct question');
+  await page.mouse.move(sourceBox.x + 12, sourceBox.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(targetBox.x + 18, targetBox.y + 12, { steps: 12 });
+  await page.mouse.move(targetBox.x + 20, targetBox.y + 12);
+  await expect(targetRow).toHaveAttribute('data-insert', 'before');
+  await page.mouse.up();
+  await expect(page.locator('[data-question-title]').first()).toHaveText('Independent copy');
+  await expect(page.locator('.workspace-summary').first()).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await actions('Question 1 actions').click();
+  await actions('Move down').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-question-title]').first()).toHaveText('Direct question');
+  await actions('Question 2 actions').click();
+  await actions('Delete question').click();
+  await page.locator('#save-definition').click();
+  await expect(page).toHaveURL(/definitions\/[0-9a-f-]{36}$/);
+  await page.reload();
+  await step('questions');
+  await page.locator('.workspace-summary').click();
+  await expect(page.getByTestId('prompt-editor')).toHaveText('Direct question');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await openOutline();
+  await page.getByRole('button', { name: 'Add section' }).click();
+  await page.getByText('Remove section', { exact: true }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Remove section and questions' }).click();
+  await expect(page.getByRole('button', { name: 'Add question', exact: true })).toBeFocused();
+  await step('review');
+  await page.getByRole('button', { name: 'Fix: Add at least one section.' }).click();
+  await expect(page.getByRole('button', { name: 'Add section', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await expect(page.locator('[data-field=question-type]')).toHaveValue('multiple_choice');
+  await page.getByTestId('prompt-editor').fill('Added after removal');
+  await openOutline();
+  await page.getByRole('button', { name: 'Undo section removal' }).click();
+  await openOutline();
+  await expect(page.locator('.workspace-summary')).toHaveCount(2);
+  await expect(page.locator('[data-question-title]').first()).toHaveText('Direct question');
+  await expect(page.locator('[data-question-title]').last()).toHaveText('Added after removal');
+  await page.locator('#save-definition').click();
+  await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(newUrl);
   await page.getByLabel('Assessment title', { exact: true }).fill('Shared authoring verification');
   for (const name of ['Choose your client', 'Sign out']) {
     page.once('dialog', (d) => d.dismiss());
@@ -133,26 +219,104 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await expect(
     page.getByRole('button', { name: 'Publish assessment', exact: true }),
   ).toBeDisabled();
-  await expect(page.locator('#readiness-list')).toContainText('add a title');
-  await step('questions');
-  await page
-    .getByLabel('Section title (required for publication)', { exact: true })
-    .fill('Practice');
-  await page
+  await expect(page.locator('#readiness-list')).toContainText('Question 1: add a prompt');
+  await expect(page.locator('#readiness-list')).toContainText('0 of 1 question complete');
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await a11y();
+    await screenshot('phase3-readiness-' + width);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Fix: Question 1: add a prompt.' }).click();
+  await expect(page.getByTestId('prompt-editor')).toBeFocused();
+  await expect(page.locator('#active-field-issue')).toBeVisible();
+  async function openOutline() {
+    const toggle = page.locator('#outline-toggle');
+    if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
+      await toggle.click();
+  }
+  const outlineRow = await page.locator('.workspace-summary').elementHandle();
+  await page.getByTestId('prompt-editor').pressSequentially('Unsectioned draft edit');
+  expect(await outlineRow!.evaluate((node) => node.isConnected)).toBe(true);
+  await expect(page.locator('[data-question-status]').first()).toContainText('Complete');
+  await openOutline();
+  await page.locator('.workspace-summary').first().click();
+  await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.getByTestId('prompt-editor').fill('Restorable question');
+  await page.getByRole('button', { name: 'Previous question' }).click();
+  await expect(page.getByTestId('prompt-editor').first()).toHaveText('Unsectioned draft edit');
+  await page.getByRole('button', { name: 'Next question' }).first().click();
+  await page.locator('.workspace-summary').first().click();
+  await expect(page.getByTestId('prompt-editor')).toHaveText('Restorable question');
+  await page.getByRole('button', { name: 'Remove question', exact: true }).click();
+  await openOutline();
+  await page.getByRole('button', { name: 'Add section' }).click();
+
+  await page.getByRole('button', { name: 'Undo removal' }).click();
+  await expect(page.getByTestId('prompt-editor')).toHaveText('Restorable question');
+  await page.getByRole('button', { name: 'Remove question', exact: true }).click();
+  await openOutline();
+  await actions('Section 1 actions').click();
+  await actions('Edit section').click();
+  const editDialog = page.getByRole('dialog', { name: 'Edit section' });
+  const sectionTitle = editDialog.getByLabel('Section title (required for publication)');
+  await expect(sectionTitle).toBeFocused();
+  const originalTitle = await sectionTitle.inputValue();
+  await sectionTitle.fill('Discard me');
+  await page.keyboard.press('Escape');
+  await expect(actions('Section 1 actions')).toBeFocused();
+  await actions('Section 1 actions').click();
+  await actions('Edit section').click();
+  await expect(sectionTitle).toHaveValue(originalTitle);
+  await sectionTitle.fill('Practice');
+  await editDialog
     .getByLabel('Learner instructions (optional)', { exact: true })
     .fill('Review the evidence before answering.');
+  const seconds = editDialog.getByLabel('Introduction duration (seconds)');
+  await seconds.fill('0');
+  await actions('Apply changes').click();
+  await expect(seconds).toBeFocused();
+  await seconds.fill('45');
+  await actions('Apply changes').click();
+  await expect(editDialog).toBeHidden();
+  await expect(actions('Section 1 actions')).toBeFocused();
+  await openOutline();
+  if (!(await page.getByTestId('prompt-editor').count()))
+    await page.locator('.workspace-summary').first().click();
+  await expect(page.getByLabel('Time allowed (seconds)', { exact: true })).toHaveValue('60');
+  await page.getByLabel('Time allowed (seconds)', { exact: true }).fill('0');
+  await expect(page.locator('[data-question-status]').first()).toContainText('Invalid');
+  await step('review');
+  await page.getByRole('button', { name: /Fix: Question 1: enter a positive/ }).click();
+  await expect(page.getByLabel('Time allowed (seconds)', { exact: true })).toBeFocused();
+  await page.getByLabel('Time allowed (seconds)', { exact: true }).fill('90');
+
   await page.getByLabel('Question type', { exact: true }).selectOption('multiple_choice');
   await page.getByTestId('prompt-editor').fill('Choose the supported practice.');
+  await step('review');
+  await page.getByRole('button', { name: 'Fix: Question 1: enter text for choice 1.' }).click();
+  await expect(page.getByLabel('Choice 1', { exact: true })).toBeFocused();
   await page.getByLabel('Choice 1', { exact: true }).fill('Verify the evidence');
   await page.getByLabel('Choice 2', { exact: true }).fill('Skip the evidence');
   await page.getByRole('radio', { name: 'Correct answer: choice 1', exact: true }).check();
   await page.getByRole('button', { name: 'Duplicate question', exact: true }).click();
+  await page.locator('.workspace-summary').first().click();
   await page.getByRole('button', { name: 'Remove question', exact: true }).click();
   await page.getByRole('button', { name: 'Undo removal', exact: true }).click();
   await page.getByRole('button', { name: 'Remove question', exact: true }).click();
-  await page.locator('#add-question').click();
+  await openOutline();
+  await page.locator('#workspace-toolbar [data-add-question]').click();
+  await page.getByRole('button', { name: 'Create manually', exact: true }).click();
+  await expect(page.locator('[data-field=question-type]')).toBeFocused();
+  await expect(page.locator('[data-field=question-type]')).toHaveValue('multiple_choice');
+  await expect(page.getByLabel('Choice 1', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Choice 2', { exact: true })).toHaveValue('');
+  await expect(page.locator('.question-body input[type=radio]:checked')).toHaveCount(0);
   await page.getByLabel('Question type', { exact: true }).selectOption('self_assessment');
   await page.getByTestId('prompt-editor').fill('Reflect on current practice.');
+  await step('review');
+  await page.getByRole('button', { name: 'Fix: Enter a statement for area 1.' }).click();
+  await expect(page.getByLabel('Assessment area 1', { exact: true })).toBeFocused();
   await page.getByLabel('Assessment area 1', { exact: true }).fill('I verify the evidence.');
   await page.getByLabel('Require a rating for every area', { exact: true }).check();
   await page.getByLabel('Include optional Notes column', { exact: true }).check();
@@ -166,27 +330,239 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await screenshot('matrix-author-desktop');
   await page.setViewportSize({ width: 390, height: 900 });
   await a11y();
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openOutline();
+    const outlineBox = (await page.locator('#assessment-outline').boundingBox())!;
+    const editorBox = (await page.locator('#workspace-groups').boundingBox())!;
+    if (width > 800) {
+      expect(outlineBox.x + outlineBox.width).toBeLessThan(editorBox.x);
+      expect(outlineBox.width).toBeGreaterThanOrEqual(240);
+      expect(outlineBox.width).toBeLessThanOrEqual(280);
+    } else {
+      expect(outlineBox.y + outlineBox.height).toBeLessThan(editorBox.y);
+      expect(outlineBox.width).toBeCloseTo(editorBox.width, 0);
+    }
+    await a11y();
+    await expect(page.locator('[data-question-status]')).toHaveText(['Complete', 'Complete']);
+    await screenshot('phase3-outline-' + width);
+    const trigger = page.getByRole('button', { name: 'Question 1 actions', exact: true });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page
+        .locator('.outline-menu:popover-open')
+        .getByRole('button', { name: 'Duplicate question', exact: true }),
+    ).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Move up', exact: true })).toBeDisabled();
+    await a11y();
+    await page.screenshot({
+      path: 'output/playwright/assessment-builder-ui/phase2-actions-' + width + '.png',
+      fullPage: true,
+    });
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    if (width <= 800) {
+      await page.locator('.workspace-all').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#outline-toggle')).toBeFocused();
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
   await screenshot('matrix-author-mobile');
-  await page.locator('#add-question').click();
+  await actions('Collapse all questions').click();
+  await openOutline();
+  await page.locator('#workspace-toolbar [data-add-question]').click();
+  await page.getByRole('button', { name: 'Create manually', exact: true }).click();
+  await expect(page.locator('[data-field=question-type]')).toBeFocused();
+  await page.getByLabel('Question type', { exact: true }).selectOption('open_response');
   await page.getByTestId('prompt-editor').fill('Explain the evidence for your choice.');
+  await openOutline();
   await page.getByRole('button', { name: 'Add section', exact: true }).click();
   await page
     .getByLabel('Section title (required for publication)', { exact: true })
     .fill('Evidence');
-  await page
-    .getByRole('navigation', { name: 'Question sections', exact: true })
-    .getByRole('button', { name: /Practice/ })
-    .click();
-  await page
-    .getByRole('complementary', { name: 'Question list', exact: true })
-    .getByRole('button', { name: /Explain the evidence/ })
-    .click();
+  await openOutline();
+  const evidenceGroup = page.getByRole('group', { name: '2. Evidence', exact: true });
+  await expect(evidenceGroup).toContainText('No questions in this section yet.');
+  await screenshot('empty-section');
+  await evidenceGroup.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.getByRole('button', { name: 'Create manually', exact: true }).click();
+  await expect(page.locator('[data-field=question-type]')).toBeFocused();
+  await expect(page.locator('[data-field=question-type]')).toHaveValue('multiple_choice');
+  await expect(page.locator('.question-body h3').first()).toHaveText('Question 4');
+  await openOutline();
+  await expect(evidenceGroup.locator('.workspace-summary')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+
+  await page.getByRole('button', { name: 'Remove question', exact: true }).click();
+  await openOutline();
+  await page.locator('.workspace-all').click();
+
   await page
     .getByLabel('Move question to section', { exact: true })
     .selectOption({ label: 'Evidence' });
   await page.getByRole('button', { name: 'Move question', exact: true }).click();
-  await page.getByRole('button', { name: 'Move section up', exact: true }).click();
-  await page.getByRole('button', { name: 'Move section down', exact: true }).click();
+  await openOutline();
+  await page.locator('#question-list').getByRole('button', { name: 'Section 2 actions' }).click();
+  await actions('Edit section').click();
+  await expect(sectionTitle).toHaveValue('Evidence');
+  await sectionTitle.fill('Discard this change');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await a11y();
+  await screenshot('phase1-section-editor');
+  await actions('Cancel').click();
+  await expect(actions('Section 2 actions')).toBeFocused();
+  await actions('Section 2 actions').click();
+  await actions('Move up').click();
+  await actions('Section 1 actions').click();
+  await actions('Move down').click();
+  await page.getByRole('button', { name: 'Section 1 actions', exact: true }).click();
+  await page.getByRole('button', { name: 'Duplicate section', exact: true }).click();
+  const groups = page.locator('.workspace-group');
+  await expect(page.locator('#question-list').locator('.workspace-row')).toHaveCount(3);
+  await expect(page.locator('#section-instructions')).toHaveValue(
+    'Review the evidence before answering.',
+  );
+  await page.locator('#save-definition').click();
+  await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
+  const duplicateDraft = await (
+    await page.request.get(
+      '/api/assessments/definitions?clientId=' + client + '&id=' + page.url().split('/').pop(),
+    )
+  ).json();
+  const [firstSection, copiedSection] = duplicateDraft.sections;
+  expect(copiedSection.id).not.toBe(firstSection.id);
+  expect(copiedSection).toMatchObject({
+    title: firstSection.title,
+    instructions: firstSection.instructions,
+    introduction_seconds: 45,
+  });
+  const [mc, matrix, copiedMc, copiedMatrix] = duplicateDraft.questions;
+  expect(copiedSection.question_ids).toEqual([copiedMc.id, copiedMatrix.id]);
+  expect(copiedMc).toMatchObject({ prompt_html: mc.prompt_html, duration_seconds: 90 });
+  expect(copiedMc.choices[0].id).not.toBe(mc.choices[0].id);
+  expect(duplicateDraft.answer_key[copiedMc.id]).toBe(copiedMc.choices[0].id);
+  for (const key of ['areas', 'ratings']) {
+    expect(copiedMatrix.matrix[key].map((item: { id: string }) => item.id)).not.toEqual(
+      matrix.matrix[key].map((item: { id: string }) => item.id),
+    );
+    expect(copiedMatrix.matrix[key].map(({ id, ...fields }: { id: string }) => fields)).toEqual(
+      matrix.matrix[key].map(({ id, ...fields }: { id: string }) => fields),
+    );
+  }
+  await page.reload();
+  await step('questions');
+  await expect(groups).toHaveCount(3);
+  const copy = groups.nth(1);
+  await page.locator('.workspace-all').click();
+  if (await actions('Collapse all questions').isEnabled())
+    await actions('Collapse all questions').click();
+  const originalIds = await groups
+    .first()
+    .locator('li [id^="actions-"]')
+    .evaluateAll((nodes) => nodes.map((node) => node.id));
+  const copiedIds = await copy
+    .locator('li [id^="actions-"]')
+    .evaluateAll((nodes) => nodes.map((node) => node.id));
+  expect(copiedIds).toHaveLength(2);
+  expect(new Set([...originalIds, ...copiedIds]).size).toBe(4);
+  const copyHeader = copy.locator('.workspace-group-header');
+  const copyActions = copy.getByRole('button', { name: 'Question 3 actions', exact: true });
+  await copyActions.click();
+  await actions('Move to section').click();
+  await actions('Move to Evidence (section 3)').click();
+  await expect(page.locator('.workspace-all')).toHaveAttribute('aria-pressed', 'true');
+  await groups.last().getByRole('button', { name: 'Question 5 actions', exact: true }).click();
+  await actions('Move to section').click();
+  await actions('Move to Practice (section 2)').click();
+  await copy
+    .locator('li [draggable]')
+    .last()
+    .dragTo(copy.locator('li > .workspace-row').first(), {
+      targetPosition: { x: 8, y: 8 },
+      steps: 12,
+    });
+  await expect(copy.locator('li [id^=actions-]').first()).toHaveAttribute('id', copiedIds[0]);
+  await page
+    .locator('#question-list')
+    .locator('[draggable]')
+    .nth(1)
+    .dragTo(groups.first().locator('li').first());
+
+  await expect(copy.locator('li [id^="actions-"]').first()).toHaveAttribute('id', copiedIds[0]);
+  async function appendByDragging(
+    handle: import('@playwright/test').Locator,
+    header: import('@playwright/test').Locator,
+  ) {
+    await header.scrollIntoViewIfNeeded();
+    await handle.scrollIntoViewIfNeeded();
+    const from = (await handle.boundingBox())!,
+      to = (await header.boundingBox())!;
+    await page.mouse.move(from.x + 12, from.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 22, from.y + 15, { steps: 4 });
+    await page.mouse.move(to.x + 75, to.y + 16, { steps: 16 });
+    await page.mouse.move(to.x + 77, to.y + 16);
+    await expect(header).toHaveAttribute('data-insert', 'inside');
+    await page.mouse.up();
+  }
+  await appendByDragging(
+    copy.locator('li [draggable]').first(),
+    groups.last().locator('.workspace-group-header'),
+  );
+  await expect(groups.last().locator('li')).toHaveCount(2);
+  await appendByDragging(groups.last().locator('li [draggable]').last(), copyHeader);
+  await expect(copy.locator('li')).toHaveCount(2);
+  const handles = page.locator('#question-list').locator('.workspace-row');
+  await handles
+    .nth(1)
+    .locator('[draggable]')
+    .dragTo(handles.first(), {
+      targetPosition: { x: 106, y: 14 },
+      steps: 12,
+    });
+  await expect(groups.first().locator('li [id^="actions-"]').last()).toHaveAttribute(
+    'id',
+    copiedIds[0],
+  );
+  await page.locator('#question-list').getByRole('button', { name: 'Section 1 actions' }).click();
+  await page.getByRole('button', { name: 'Delete section', exact: true }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Remove section and questions', exact: true }).click();
+  await expect(handles).toHaveCount(2);
+  await actions('Undo section removal').click();
+  await actions('Section 1 actions').click();
+  await actions('Delete section').click();
+  await actions('Move questions and remove section').click();
+  await page.locator('.workspace-all').click();
+  const movedCard = page.locator(`[data-card="${copiedMc.id}"]`);
+  const showMovedEditor = async () => {
+    if (!(await movedCard.getByTestId('prompt-editor').count()))
+      await movedCard.locator('.workspace-summary').click();
+  };
+  await showMovedEditor();
+  await movedCard.getByTestId('prompt-editor').fill('Edited after moving');
+  const editedKey = movedCard.getByRole('radio', { name: 'Correct answer: choice 2', exact: true });
+  await editedKey.check();
+  await movedCard.locator('[id^="actions-"]').click();
+  await actions('Delete question').click();
+  await actions('Undo section removal').click();
+  await showMovedEditor();
+  await expect(movedCard.getByTestId('prompt-editor')).toHaveText('Edited after moving');
+  await expect(editedKey).toBeChecked();
+  await page.locator('.workspace-all').click();
+  await expect(page.locator('li.workspace-card > .workspace-row')).toHaveCount(5);
+  await expect(actions('Undo removal')).toBeHidden();
+  await handles.first().locator('[id^=actions-]').click();
+  await actions('Delete section').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await actions('Remove section and questions').click();
+  await page.locator('.workspace-all').click();
+  await expect(page.locator('li.workspace-card > .workspace-row')).toHaveCount(3);
+
   await step('rubric');
   await page.getByRole('button', { name: 'Add criterion', exact: true }).click();
   await page.getByLabel('Category', { exact: true }).fill('Practice');
@@ -242,6 +618,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   const snapshot = await read();
   expect(snapshot.questions).toHaveLength(3);
   expect(snapshot.sections).toHaveLength(2);
+  expect(
+    snapshot.sections.flatMap((group: { question_ids: string[] }) => group.question_ids),
+  ).toEqual(snapshot.questions.map((question: { id: string }) => question.id));
   await page.reload();
   await expect(page.locator('#save-status')).toHaveText('Draft saved. Not published.');
   await step('review');
@@ -249,6 +628,8 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   await expect(page.locator('#learner-preview')).toContainText(
     'Content only: save, submission, permissions and file scanning are not simulated.',
   );
+  await expect(page.locator('#learner-preview')).toContainText('Introduction: 45 seconds');
+  await expect(page.locator('#learner-preview')).toContainText('Time allowed: 90 seconds');
   await expect(page.locator('#learner-preview').getByRole('radiogroup')).toHaveCount(1);
   expect(
     await page
@@ -263,9 +644,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   // The Figma summaries must follow the real saved draft, without saving on tab changes.
   await expect(page.locator('#publish-revision')).toContainText(`Revision ${snapshot.revision}`);
   await expect(page.locator('#publish-contents')).toHaveText(
-    '3 questions · 1 rubric criteria · threshold 75',
+    '3 questions · 1 rubric criterion · threshold 75',
   );
-  await expect(page.locator('#readiness-status')).toHaveText('All checks passed');
+  await expect(page.locator('#readiness-status')).toHaveText('Ready for server checks');
   let tabWrites = 0;
   const countWrites = (request: import('@playwright/test').Request) => {
     if (request.method() === 'POST' && request.url().endsWith('/assessments/builder')) tabWrites++;
@@ -322,6 +703,20 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   page.once('dialog', (d) => d.dismiss());
   await page.getByRole('button', { name: 'Publish assessment', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Publish assessment', exact: true })).toBeEnabled();
+  await page.route(builderApi, (route) =>
+    route.fulfill({
+      status: 422,
+      json: {
+        code: 'media_not_ready',
+        message: 'Wait for image scanning or replace the failed image.',
+      },
+    }),
+  );
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#publish-definition').click();
+  await expect(page.locator('#readiness-status')).toHaveText('Publication blocked');
+  await expect(page.locator('#readiness-list')).toContainText('Wait for image scanning');
+  await page.unroute(builderApi);
   // The real server commits publication; its response is deliberately lost. Existing readback must reconcile it.
   await page.route(builderApi, async (r) => {
     const response = await r.fetch();
@@ -362,9 +757,23 @@ test('shared builder preserves authoring, immutable publication and recovery', a
   ).json();
   expect(pinned.title).toBe('Shared authoring verification');
   expect(pinned.revision).toBe(published.revision);
-  expect(pinned.definition.questions).toHaveLength(3);
+  const sequence = (questions: { id: string }[]) => questions.map((question) => question.id);
+  const expectedSequence = sequence(snapshot.questions);
+  expect(sequence(pinned.definition.questions)).toEqual(expectedSequence);
+  await login('demo.1.3@example.invalid');
+  const learner = await (
+    await page.request.get('/api/assessments/assignments/' + assignment.id + '?clientId=' + client)
+  ).json();
+  expect(learner.member).toBe(true);
+  expect(sequence(learner.definition.questions)).toEqual(expectedSequence);
+  expect(
+    learner.definition.sections.flatMap((group: { question_ids: string[] }) => group.question_ids),
+  ).toEqual(expectedSequence);
+  await login('demo.1.2@example.invalid');
+  await page.reload();
   // A real competing save makes the visible version stale. Preserve edits and compare before explicit discard.
   const fork = await read(forkId);
+  await expect(page.getByLabel('Assessment title', { exact: true })).toHaveValue(fork.title);
   await post('/assessments/definitions', {
     clientId: client,
     source: forkId,
@@ -400,12 +809,9 @@ test('shared builder preserves authoring, immutable publication and recovery', a
     'Competing saved title',
   );
   await step('questions');
+  await openOutline();
   await page
-    .getByRole('navigation', { name: 'Question sections', exact: true })
-    .getByRole('button', { name: /Practice/ })
-    .click();
-  await page
-    .getByRole('complementary', { name: 'Question list', exact: true })
+    .locator('#workspace-groups')
     .getByRole('button', { name: /Choose the supported/ })
     .click();
   const promptBefore = await page.getByTestId('prompt-editor').innerText();
@@ -514,6 +920,7 @@ test('shared builder preserves authoring, immutable publication and recovery', a
       (await touch.getByRole('button', { name: 'Save draft', exact: true }).boundingBox())!.height,
     ).toBeGreaterThanOrEqual(44);
     await touch.locator('[data-section=questions]').click();
+    await touch.locator('.workspace-summary').first().click();
     expect(
       await touch.getByTestId('prompt-editor').evaluate((e) => getComputedStyle(e).fontSize),
     ).toBe('16px');

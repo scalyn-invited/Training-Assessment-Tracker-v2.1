@@ -28,11 +28,21 @@
   font-weight: 600;
 }
 .table.table td {
-  padding-block: var(--ui-space-4);
+  height: 56px;
+  padding-block: var(--ui-space-2);
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 .table td:first-child {
   font-weight: 500;
+}
+.titleLink {
+  color: var(--ui-link);
+  text-underline-offset: 3px;
+}
+.titleLink:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
 }
 .definitions th:nth-child(2) {
   width: 106px;
@@ -40,48 +50,18 @@
 .definitions th:nth-child(3) {
   width: 136px;
 }
-.definitions th:nth-child(4) {
-  width: 320px;
-}
 .assignments th:nth-child(2) {
   width: 200px;
 }
 .assignments th:nth-child(3) {
   width: 156px;
 }
-.assignments th:nth-child(4) {
-  width: 160px;
+.table th:last-child {
+  width: 88px;
+  text-align: right;
 }
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ui-space-4);
-}
-.open {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-block: var(--ui-space-2);
-  color: var(--ui-link);
-  font-size: var(--ui-text-label);
-  line-height: 18px;
-  font-weight: 500;
-  text-decoration: none;
-}
-.open:hover {
-  text-decoration: underline;
-}
-.open:focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: 3px;
-  border-radius: var(--ui-radius-control);
-}
-.arrow {
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
-  background: currentColor;
-  mask: url('/images/assessments/arrow.svg') center / contain no-repeat;
+.table td[data-label='Actions'] {
+  text-align: right;
 }
 .badge.badge {
   display: inline-flex;
@@ -193,11 +173,16 @@
 }
 @media (max-width: 1270px) {
   .table.table td {
+    height: auto;
     padding-block: 0;
   }
-  .actions {
+  .table td[data-label='Assessment'] > span {
+    flex: 1 1 120px;
     min-width: 0;
-    gap: var(--ui-space-2);
+  }
+  .table td[data-label='Actions'] {
+    justify-content: space-between;
+    text-align: start;
   }
   .table td[data-label] {
     flex-wrap: wrap;
@@ -220,7 +205,6 @@
     width: 100%;
   }
   .table.table,
-  .open,
   .empty p,
   .badge.badge {
     font-size: 14px;
@@ -231,7 +215,6 @@
   }
 }
 @media (pointer: coarse) {
-  .open,
   .build.build {
     min-height: 44px;
   }

@@ -3,7 +3,9 @@ import path from 'node:path';
 // Never load the operator's saved .env or use their database/storage for UI QA.
 const root = path.resolve(
   '.runtime/overview-browser',
-  new Date().toISOString().replace(/[:.]/g, '-'),
+  (process.env.TRACKER_QA_ORDERLY_STOP === '1'
+    ? process.env.TRACKER_QA_SNAPSHOT_ID?.match(/^[a-f0-9-]{36}$/i)?.[0]
+    : undefined) ?? new Date().toISOString().replace(/[:.]/g, '-'),
 );
 Object.assign(process.env, {
   TRACKER_QA_WEB_SNAPSHOT: '1',

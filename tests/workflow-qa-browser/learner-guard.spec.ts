@@ -12,6 +12,7 @@ test.beforeAll(async () => {
         loader: 'tsx',
       },
       bundle: true,
+      external: ['/images/*', '/figma/*'],
       write: false,
       outdir: '.runtime/workflow-qa-bundle',
       platform: 'browser',

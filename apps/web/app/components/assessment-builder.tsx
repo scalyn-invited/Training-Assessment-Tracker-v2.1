@@ -29,12 +29,18 @@ export function AssessmentBuilder({ definitionId }: { definitionId: string }) {
     setState(null);
     const query = new URLSearchParams({ clientId: client });
     if (definitionId !== 'new') query.set('id', definitionId);
-    api<Definition>('/assessments/definitions?' + query)
-      .then((row) => {
+    Promise.all([
+      api<Definition>('/assessments/definitions?' + query),
+      api<{ generation: boolean }>(
+        '/assessments/proposals/capabilities?' + new URLSearchParams({ clientId: client }),
+      ).catch(() => ({ generation: false })),
+    ])
+      .then(([row, capabilities]) => {
         if (cancelled) return;
         setState(
           definitionId === 'new'
             ? {
+                generationAvailable: capabilities.generation,
                 id: null,
                 version: 0,
                 status: 'draft',
@@ -45,7 +51,12 @@ export function AssessmentBuilder({ definitionId }: { definitionId: string }) {
                 threshold: null,
                 answer_key: {},
               }
-            : { ...row, criteria: row.rubric.criteria, threshold: row.rubric.threshold },
+            : {
+                ...row,
+                generationAvailable: capabilities.generation,
+                criteria: row.rubric.criteria,
+                threshold: row.rubric.threshold,
+              },
         );
       })
       .catch((e) => {

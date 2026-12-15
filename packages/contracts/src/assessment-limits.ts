@@ -1,0 +1,1 @@
+export const MAX_ASSESSMENT_QUESTIONS = 150;

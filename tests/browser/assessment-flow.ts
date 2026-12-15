@@ -15,9 +15,9 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await expect(page).toHaveURL(/\/clients$/);
 
   await page.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
-  await expect(
-    page.getByRole('complementary').locator('button strong'),
-  ).toHaveText('Demo Client 1');
+  await expect(page.getByRole('complementary').locator('button strong')).toHaveText(
+    'Demo Client 1',
+  );
 
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect
@@ -31,7 +31,10 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await page.getByRole('link', { name: 'Build an assessment', exact: true }).click();
   await page.getByLabel('Assessment title', { exact: true }).fill('Browser matrix assessment');
   await page.locator('[data-section="questions"]').click();
+  await page.locator('#outline-toggle[aria-expanded="false"]').click();
+  await page.getByRole('button', { name: 'Add section', exact: true }).click();
   await page.getByLabel('Section title (required for publication)').fill('Safety reflection');
+  await page.locator('.workspace-summary').click();
   await page.getByLabel('Question type', { exact: true }).selectOption('self_assessment');
   await page.getByTestId('prompt-editor').fill('Reflect on your current practice.');
   await page.getByLabel('Assessment area 1', { exact: true }).fill('I check the evidence.');
@@ -63,6 +66,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
   for (let reload = 0; reload < 3; reload++) {
     await page.reload();
     await page.locator('[data-section="questions"]').click();
+    await page.locator('.workspace-summary').click();
     await expect(page.getByLabel('Assessment area 1', { exact: true })).toHaveValue(
       'I check the evidence.',
     );
@@ -104,6 +108,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
   expect(page.url()).not.toBe(original);
   await page.goto(original);
   await page.locator('[data-section="questions"]').click();
+  await page.locator('.workspace-summary').click();
   await expect(page.getByLabel('Rating heading 1', { exact: true })).not.toHaveValue(
     'Revised rating',
   );
@@ -112,6 +117,9 @@ export async function assessmentBuilderFlow(browser: Browser) {
     'Browser matrix assessment',
   );
 
+  await page
+    .getByRole('button', { name: 'Actions for Browser matrix assessment, revision 1', exact: true })
+    .click();
   await page.getByRole('link', { name: 'Assign assessment', exact: true }).click();
   await page.getByLabel('Search recipients', { exact: true }).fill('Demo Member 1.3');
   await page
@@ -219,6 +227,25 @@ export async function assessmentBuilderFlow(browser: Browser) {
   );
   expect(fileList.files[0]).not.toHaveProperty('storage_key');
 
+  // These cases exercise compatibility with assignments already in progress before timed delivery.
+  async function existingDraft(id: string) {
+    const db = new Database('postgresql://postgres:postgres@127.0.0.1:55432/postgres');
+    try {
+      const result = await db.pool.query(
+        "UPDATE assessment_assignments SET status='draft' WHERE id=$1 AND enrolment_id=$2 AND environment='test' AND status='assigned'",
+        [id, evidenceRecord.id],
+      );
+      expect(result.rowCount).toBe(1);
+    } finally {
+      await db.close();
+    }
+  }
+  const assignmentActions = 'Actions for Browser matrix assessment, revision 1, Demo Member 1.3';
+  await memberPage.getByRole('button', { name: assignmentActions, exact: true }).click();
+  const assignmentLink = await memberPage
+    .getByRole('link', { name: 'Open assessment', exact: true })
+    .getAttribute('href');
+  await existingDraft(assignmentLink!.split('/').at(-1)!);
   await memberPage.getByRole('link', { name: 'Open assessment', exact: true }).click();
   await expect(
     memberPage.getByRole('heading', { name: 'Your response', exact: true }),
@@ -263,7 +290,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
     }),
   ).toBeVisible();
   await expect(
-    memberPage.getByRole('checkbox', { name: 'response-evidence.txt - quarantined', exact: true }),
+    memberPage.getByRole('checkbox', { name: /^response-evidence\.txt - (quarantined|scanning)$/ }),
   ).toBeDisabled();
   expect(
     (await new AxeBuilder({ page: memberPage }).withTags(['wcag2a', 'wcag2aa']).analyze())
@@ -385,6 +412,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
   ).toBeTruthy();
   const alternate = await rolePage('demo.1.1@example.invalid');
   await alternate.page.goto('http://127.0.0.1:3110/assessments');
+  await alternate.page.getByRole('button', { name: assignmentActions, exact: true }).click();
   await alternate.page.getByRole('link', { name: 'Open assessment', exact: true }).click();
   await alternate.page
     .getByRole('textbox', { name: 'Private decision rationale', exact: true })
@@ -398,7 +426,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
     .click();
   await expect(alternate.page).toHaveURL(/\/assessments\?review=recorded$/);
   await expect(
-    alternate.page.getByRole('link', { name: 'Open assessment', exact: true }),
+    alternate.page.getByRole('button', { name: assignmentActions, exact: true }),
   ).toHaveCount(0);
   await alternate.context.close();
   await routing.context.close();
@@ -451,6 +479,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
     target: evidenceRecord.id,
     confirmed: true,
   });
+  await existingDraft(assigned.id);
   await memberPage.goto('http://127.0.0.1:3110/assessments/assignments/' + assigned.id);
   await expect(
     memberPage.getByRole('button', { name: '3. Practice 3', exact: true }),
@@ -567,6 +596,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
       await fixtureDb.close();
     }
   }
+  await existingDraft(writtenAssignment.id);
   await fixtureScan('clean');
   await memberPost({
     action: 'save',

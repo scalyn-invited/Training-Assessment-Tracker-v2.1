@@ -242,7 +242,10 @@ describe('assessment definitions and publication', () => {
     );
     await expect(
       definitions.publish(coordinator.token, coordinator.csrf, client, incomplete.id, 1),
-    ).rejects.toMatchObject({ code: 'assessment_not_ready' });
+    ).rejects.toMatchObject({
+      code: 'assessment_not_ready',
+      errors: { title: 'Add an assessment title.', questions: 'Add at least one question.' },
+    });
     const image = randomUUID(),
       data = input();
     const content = {

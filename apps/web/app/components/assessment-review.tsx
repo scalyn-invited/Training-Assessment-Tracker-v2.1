@@ -38,7 +38,7 @@ const appealOutcomes = {
   rejected: 'Resubmission allowed',
   upheld: 'Previous decision upheld',
 } as const;
-type ReviewData = {
+export type ReviewData = {
   resolvedAppeal?: { outcome: keyof typeof appealOutcomes; explanation: string } | null;
   returned?: {
     attemptId: string;
@@ -81,6 +81,8 @@ type ReviewData = {
 type Action = (action: string, reason: string, extra?: Record<string, unknown>) => Promise<boolean>;
 export function AssessmentReview({
   history,
+  preparation,
+  preparationConflict,
   id,
   client,
   csrf,
@@ -95,6 +97,8 @@ export function AssessmentReview({
   complete: () => void;
   onStatus: (status: string) => void;
   history: ReactNode;
+  preparation?: ReactNode;
+  preparationConflict: boolean;
 }) {
   const [data, setData] = useState<ReviewData | null>(null),
     [error, setError] = useState(''),
@@ -196,9 +200,12 @@ export function AssessmentReview({
     return (
       <>
         {' '}
-        {history}
+        {!preparation && history}
         <section className={`${layout.panel} ${styles.panel}`}>
-          <h2>Review and results</h2>
+          <h2>{preparation ? 'Changes requested' : 'Review and results'}</h2>
+          {preparation && error && (
+            <p>We could not load your feedback. Try again before starting your retake.</p>
+          )}
           <Pending error={error} retry={() => void load()} />
         </section>
       </>
@@ -234,7 +241,7 @@ export function AssessmentReview({
           </aside>
         </div>
       ) : (
-        history
+        !preparation && history
       )}
       {writeStopped && (
         <p role="status">
@@ -275,14 +282,32 @@ export function AssessmentReview({
       {data.returned && (
         <section className={`${layout.panel} ${styles.panel}`}>
           <h2>Changes requested</h2>
-          <p style={{ whiteSpace: 'pre-wrap' }}>{data.returned.feedback}</p>
+          <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            {data.returned.feedback}
+          </p>
           <p>
             {data.appeal
               ? 'Editing is paused while the appeal is open.'
-              : 'Revise your draft and submit a new attempt when ready. Previous attempts remain unchanged.'}{' '}
+              : 'You can submit a new timed attempt. Previous attempts remain unchanged.'}{' '}
             This guidance is not an approved grade.
           </p>
         </section>
+      )}
+      {preparation && (
+        <>
+          {!data.returned && (
+            <section className={layout.panel}>
+              <h2>Changes requested</h2>
+              <p>No additional feedback was provided.</p>
+            </section>
+          )}
+          {history}
+          {data.status === 'rejected' && !data.appeal ? (
+            preparation
+          ) : (
+            <a href={'/assessments/assignments/' + id}>View current assessment</a>
+          )}
+        </>
       )}
       {data.canReview && data.attemptId && (
         <>
@@ -395,20 +420,23 @@ export function AssessmentReview({
           )}
         </>
       )}
-      {data.member && ['approved', 'rejected'].includes(status) && !data.appeal && (
-        <ReasonForm
-          title="Request alternate review"
-          label="Reason for appeal"
-          button="Request alternate review"
-          action="appeal"
-          perform={perform}
-          busy={busy || loading || writeStopped}
-        />
-      )}
+      {!preparationConflict &&
+        data.member &&
+        ['approved', 'rejected'].includes(status) &&
+        !data.appeal && (
+          <ReasonForm
+            title="Request alternate review"
+            label="Reason for appeal"
+            button="Request alternate review"
+            action="appeal"
+            perform={perform}
+            busy={busy || loading || writeStopped}
+          />
+        )}
     </section>
   );
 }
-function ApprovedResult({ approved }: { approved: NonNullable<ReviewData['approved']> }) {
+export function ApprovedResult({ approved }: { approved: NonNullable<ReviewData['approved']> }) {
   const result = approved.result;
   return (
     <section className={`${layout.panel} ${styles.panel}`}>

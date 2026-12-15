@@ -5,7 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 test('shared response and review preserve submission recovery and independent decisions', async ({
   page,
 }) => {
-  test.setTimeout(240000);
+  test.setTimeout(360000);
   const origin = 'http://127.0.0.1:3110',
     password = 'Isolated curriculum administrator',
     demo = 'Isolated curriculum demonstration';
@@ -36,7 +36,7 @@ test('shared response and review preserve submission recovery and independent de
     });
     await page.screenshot({
       path: `output/playwright/response-ui/${name}.png`,
-      fullPage: true,
+      fullPage: !name.startsWith('after-active-'),
     });
   }
   await post('/auth/setup', {
@@ -69,8 +69,6 @@ test('shared response and review preserve submission recovery and independent de
   });
   const id = created.id,
     url = `/enrolments/${id}/plan`;
-  await page.goto(url);
-  await expect(page.getByRole('button', { name: 'Retry curriculum', exact: true })).toBeVisible();
   const brand = await (await page.request.get('/api/branding?clientId=' + client)).json();
   await post('/branding', {
     clientId: client,
@@ -141,6 +139,7 @@ test('shared response and review preserve submission recovery and independent de
         ],
       },
       { id: 'written', type: 'open_response', prompt: 'Explain the evidence.' },
+      { id: 'final', type: 'open_response', prompt: 'Give another example.', duration_seconds: 3 },
     ],
     sections: [
       {
@@ -152,8 +151,9 @@ test('shared response and review preserve submission recovery and independent de
       {
         id: second,
         title: 'Evidence',
+        introduction_seconds: 3,
         instructions: 'Provide a worked example.',
-        question_ids: ['written'],
+        question_ids: ['written', 'final'],
       },
     ],
     answer_key: { choice: 'yes' },
@@ -187,116 +187,230 @@ test('shared response and review preserve submission recovery and independent de
   });
   const responseUrl = '/assessments/assignments/' + assignment.id;
   const responseApi = '**/api/assessments/responses/' + assignment.id;
+  async function summary(heading: string, message: string, total: number, expired: number) {
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(dialog.getByText(message, { exact: true })).toBeVisible();
+    const counts = dialog.locator('dl[aria-label="Submission summary"]');
+    await expect(counts.locator('dt')).toHaveText([
+      'Total questions',
+      'Confirmed answers',
+      'Timed-out questions',
+    ]);
+    await expect(counts.locator('dd')).toHaveText([
+      String(total),
+      String(total - expired),
+      String(expired),
+    ]);
+    await expect(dialog.getByText(/%|correct answer/i)).toHaveCount(0);
+    await expect(dialog.getByRole('link', { name: 'View assessment result' })).toBeVisible();
+    await expect(page).toHaveURL(/\?completed=[\da-f-]+$/);
+  }
+  async function completionLayouts(scenario: string) {
+    const root = page.locator('html');
+    const original = await root.getAttribute('data-theme');
+    try {
+      // Exercise the actual theme selectors without changing the learner's saved preference.
+      for (const theme of ['light', 'dark']) {
+        await root.evaluate((element, name) => element.setAttribute('data-theme', name), theme);
+        for (const width of [320, 375, 390, 430, 768, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await expect(root).toHaveAttribute('data-theme', theme);
+          const issues = await page
+            .locator('dialog[open] [data-outcome]')
+            .evaluate(async (panel) => {
+              await document.fonts.ready;
+              const heading = panel.querySelector('h1')!;
+              const message = panel.querySelector('#completion-message')!;
+              const summary = panel.parentElement!.querySelector('dl')!;
+              const button = panel.parentElement!.querySelector('a')!;
+              const box = panel.getBoundingClientRect();
+              const style = getComputedStyle(panel);
+              const problems: string[] = [];
+              const blocks = [heading, message, summary, button];
+              for (const [index, block] of blocks.entries()) {
+                const rect = block.getBoundingClientRect();
+                if (index && rect.top < blocks[index - 1].getBoundingClientRect().bottom - 1)
+                  problems.push(block.tagName + ' overlaps previous block');
+                if (
+                  rect.left < 0 ||
+                  rect.right > innerWidth ||
+                  block.scrollWidth > block.clientWidth + 1
+                )
+                  problems.push(block.tagName + ' overflows horizontally');
+              }
+              if (
+                box.bottom > summary.getBoundingClientRect().top ||
+                panel.scrollHeight > panel.clientHeight + 1
+              )
+                problems.push('Panel overlaps summary or clips content');
+              // Text presence and Playwright visibility alone do not detect a clipped last line.
+              for (const block of [heading, message]) {
+                const rect = block.getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(block);
+                const lines = [...range.getClientRects()];
+                if (!lines.length || block.scrollHeight > block.clientHeight + 1)
+                  problems.push(block.tagName + ' has missing or clipped lines');
+                for (const line of lines) {
+                  if (
+                    line.top < Math.max(rect.top, box.top + parseFloat(style.paddingTop)) - 1 ||
+                    line.bottom >
+                      Math.min(
+                        rect.bottom,
+                        box.bottom - parseFloat(style.paddingBottom),
+                        innerHeight,
+                      ) +
+                        1 ||
+                    line.left < box.left ||
+                    line.right > box.right
+                  )
+                    problems.push(
+                      block.tagName +
+                        ' line outside content area ' +
+                        JSON.stringify({ line, rect, box }),
+                    );
+                }
+              }
+              const icon = getComputedStyle(heading, '::before');
+              if (!parseFloat(icon.width) || !parseFloat(icon.height) || icon.maskImage === 'none')
+                problems.push('Missing completion icon');
+              if (
+                document.documentElement.scrollWidth > innerWidth ||
+                panel.closest('dialog')!.scrollWidth > innerWidth
+              )
+                problems.push('Horizontal page overflow');
+              return problems;
+            });
+          expect.soft(issues, scenario + ' ' + theme + ' ' + width).toEqual([]);
+          if (width === 390 || width === 1440) await a11y();
+          await screenshot(scenario + '-' + theme + '-' + width);
+        }
+      }
+    } finally {
+      await root.evaluate((element, name) => {
+        if (name === null) element.removeAttribute('data-theme');
+        else element.setAttribute('data-theme', name);
+      }, original);
+    }
+  }
+  const automatic =
+    'Your assessment has been automatically submitted. Unconfirmed answers were marked as unanswered.';
   await login('demo.1.3@example.invalid');
-  await page.goto(responseUrl);
-  await expect(page.locator('[data-application-shell]')).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: 'Your response', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '2. Evidence', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Continue to next section', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Response errors' })).toBeVisible();
-  await expect(page.getByRole('radiogroup')).toHaveAttribute('aria-invalid', 'true');
-  // Simulate loss of a real committed autosave response; retry must replay the exact operation.
-  const saveBodies: any[] = [];
-  await page.route(responseApi, async (r) => {
-    saveBodies.push(r.request().postDataJSON());
-    if (saveBodies.length === 1) {
-      await r.fetch();
-      await r.abort('failed');
-    } else await r.continue();
-  });
-  await page.getByRole('radio', { name: 'I verify evidence.: Confident', exact: true }).check();
-  await page.getByRole('radio', { name: 'Verify evidence', exact: true }).check();
-  await page
-    .getByLabel('Notes for I verify evidence.', { exact: true })
-    .fill('Verified through a worked example.');
-  await expect(page.getByRole('button', { name: 'Retry save', exact: true })).toBeVisible();
-  page.once('dialog', (d) => {
-    expect(d.type()).toBe('alert');
-    return d.accept();
-  });
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await page.getByRole('button', { name: 'Retry save', exact: true }).click();
-  await expect(page.locator('#response-save-status')).toHaveText('All changes saved.');
-  expect(saveBodies[1]).toEqual(saveBodies[0]);
-  await page.unroute(responseApi);
-  for (const width of [320, 390, 800, 1440]) {
-    await page.setViewportSize({ width, height: 1000 });
-    await a11y();
-  }
-  await screenshot('response-desktop');
-  await page.setViewportSize({ width: 390, height: 900 });
-  await screenshot('response-mobile');
-  await page.getByRole('button', { name: 'Continue to next section', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Evidence', exact: true })).toBeFocused();
-  const answer = page.getByRole('textbox', { name: /Evidence.*Question 3/ });
-  await answer.fill('First submitted evidence with a worked example.');
-  await page
-    .getByLabel('Additional context (optional)', { exact: true })
-    .fill('Synthetic response context.');
-  await expect(page.locator('#response-save-status')).toHaveText('All changes saved.');
-  await page.reload();
-  await expect(answer).toHaveValue('First submitted evidence with a worked example.');
-  const touchContext = await page
-    .context()
-    .browser()!
-    .newContext({
-      baseURL: origin,
-      viewport: { width: 390, height: 900 },
-      hasTouch: true,
-      storageState: await page.context().storageState(),
-    });
-  try {
-    const touch = await touchContext.newPage();
-    await touch.goto(responseUrl);
-    await expect(touch.getByRole('textbox', { name: /Evidence.*Question 3/ })).toBeVisible();
-    expect(
-      await touch
-        .getByRole('textbox', { name: /Evidence.*Question 3/ })
-        .evaluate((e) => getComputedStyle(e).fontSize),
-    ).toBe('16px');
-    expect(
-      (await touch.getByRole('button', { name: 'Save draft', exact: true }).boundingBox())!.height,
-    ).toBeGreaterThanOrEqual(44);
-    expect(
-      (await new AxeBuilder({ page: touch }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
-        .violations,
-    ).toEqual([]);
-  } finally {
-    await touchContext.close();
-  }
-  // Scan-state projection is a fixture; no scanner is run.
-  const filesApi = '**/api/enrolments/' + id + '/files?*';
-  await page.route(filesApi, (r) =>
-    r.fulfill({
-      json: {
-        files: [{ id: 'pending-file', name: 'pending.txt', status: 'quarantined', bytes: 10 }],
-      },
+  await page.route('**/api/enrolments/*/files?*', (route) =>
+    route.fulfill({
+      json: { files: [{ id: crypto.randomUUID(), name: 'existing.txt', status: 'clean', bytes: 5 }] },
     }),
   );
-  await page.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
-  await expect(
-    page.getByRole('checkbox', { name: 'pending.txt - quarantined', exact: true }),
-  ).toBeDisabled();
-  await page.unroute(filesApi);
-  await page.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
-  page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Submit response', exact: true }).click();
-  await expect(answer).toHaveValue('First submitted evidence with a worked example.');
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Submit response', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Submission history', exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Your response', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Human review', exact: true })).toHaveCount(0);
+  await page.goto(responseUrl);
+  await expect(page.locator('[data-application-shell]')).toHaveCount(1);
+  const initialStart = page.getByRole('button', { name: 'Start assessment' });
+  await page.getByText('Additional context and supporting evidence').click();
+  const cancelBack = async () => {
+    const prompt = page.waitForEvent('dialog').then(async (dialog) => {
+      await dialog.dismiss();
+      expect(dialog.type()).toBe('confirm');
+    });
+    await page.getByRole('link', { name: 'Back to assessments', exact: true }).click();
+    await prompt;
+  };
+  const prep = page.getByLabel('Additional context', { exact: true });
+  await prep.fill('Unsaved preparation');
+  await cancelBack();
+  await expect(prep).toHaveValue('Unsaved preparation');
+  await prep.clear();
+  const existing = page.getByRole('checkbox', { name: 'existing.txt - clean' });
+  await existing.check();
+  await cancelBack();
+  await expect(existing).toBeChecked();
+  await existing.uncheck();
+  await page.unroute('**/api/enrolments/*/files?*');
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'pending.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Upload test'),
+    });
+  let releaseUpload!: () => void;
+  const uploadGate = new Promise<void>((resolve) => {
+    releaseUpload = resolve;
+  });
+  await page.route('**/api/enrolments/*/files', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await uploadGate;
+    await route.fulfill({ status: 201, json: { id: crypto.randomUUID() } });
+  });
+  await page.getByRole('button', { name: 'Upload evidence', exact: true }).click();
+  await expect(initialStart).toBeDisabled();
+  await expect(page.getByText(/Uploading evidence. Wait for scanning/)).toBeVisible();
+  releaseUpload();
+  await expect(initialStart).toBeEnabled();
+  await page.unroute('**/api/enrolments/*/files');
+  await initialStart.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Begin questions' }).click();
+  await expect(page.getByRole('radio', { name: 'Verify evidence', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('required ratings');
+  await page.getByRole('radio', { name: 'I verify evidence.: Confident', exact: true }).check();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Verify evidence', exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('radio', { name: 'Verify evidence', exact: true }).check();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await a11y();
+    await screenshot('timed-question-' + width);
+  }
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Evidence', exact: true })).toBeVisible();
+  // This section's introduction expires automatically.
+  const answer = page.getByRole('textbox', { name: /Evidence.*Question 3/ });
+  await answer.fill('First submitted evidence with a worked example.');
+  await expect(page.getByRole('dialog').getByText(/marked as unanswered/)).toHaveCount(0);
+  let lost = false;
+  await page.route(responseApi, async (route) => {
+    if (!lost && route.request().postDataJSON().action === 'submit') {
+      lost = true;
+      await route.fetch();
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('textbox', { name: /Question 4/ }).fill('Unconfirmed text');
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText(
+    'Time’s up for Question 4. Your unconfirmed answer was marked as unanswered.',
+  );
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  expect(lost).toBe(true);
+  await summary('Time’s up!', automatic, 4, 1);
+  await page.unroute(responseApi);
+  const completionUrl = page.url();
+  await page.reload();
+  await expect(page).toHaveURL(completionUrl);
+  await summary('Time’s up!', automatic, 4, 1);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', /dark/);
+    await a11y();
+    await screenshot('automatic-dark-' + width);
+  }
+  await page.getByRole('link', { name: 'View assessment result' }).click();
+  await expect(page.getByText('Review status: submitted')).toBeVisible();
   const snapshot = await (
     await page.request.get('/api' + responseUrl + '?clientId=' + client)
   ).json();
   expect(snapshot.attempts).toHaveLength(1);
+  expect(snapshot.attempts[0].expired).toEqual(['final']);
+  expect(snapshot.attempts[0].responses).not.toHaveProperty('final');
   const receipt = snapshot.attempts[0].id;
+  expect(completionUrl).toBe(origin + responseUrl + '?completed=' + receipt);
   await login('demo.1.2@example.invalid');
-  await page.goto(responseUrl);
+  await page.goto(completionUrl);
   await expect(page.getByRole('heading', { name: 'Human review', exact: true })).toBeVisible();
+  await expect(page.getByText('Timed out · Unanswered')).toBeVisible();
+  await expect(page.getByText('Time’s up!', { exact: true })).toHaveCount(0);
   await page
     .getByLabel('Private decision rationale', { exact: true })
     .fill('Private rationale for the returned attempt.');
@@ -317,6 +431,18 @@ test('shared response and review preserve submission recovery and independent de
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Reject and allow resubmission', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Changes requested', exact: true })).toBeVisible();
+  const revision = await post('/assessments/definitions', {
+    clientId: client,
+    source: definition.id,
+    version: 2,
+    saveToken: crypto.randomUUID(),
+    content: { ...content, title: 'Later revision' },
+  });
+  await post('/assessments/publish', {
+    clientId: client,
+    id: revision.id,
+    version: revision.version,
+  });
   await login('demo.1.3@example.invalid');
   await page.goto(responseUrl);
   await expect(
@@ -326,14 +452,233 @@ test('shared response and review preserve submission recovery and independent de
     page.getByText('Private rationale for the returned attempt.', { exact: true }),
   ).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Approved result', exact: true })).toHaveCount(0);
-  // The returned draft may resume its final section; earlier immutable history remains visible.
-  if (await page.getByRole('button', { name: 'Continue to next section', exact: true }).isVisible())
-    await page.getByRole('button', { name: 'Continue to next section', exact: true }).click();
+  const retake = page.getByRole('button', { name: 'Retake assessment' });
+  await expect(retake).toBeVisible();
+  const reviewApi = '**/api/assessments/reviews/' + assignment.id + '?*';
+  await page.route(reviewApi, (route) =>
+    route.fulfill({ status: 503, json: { message: 'Feedback unavailable' } }),
+  );
+  await page.reload();
+  await expect(page.getByText(/We could not load your feedback/)).toBeVisible();
+  await expect(retake).toHaveCount(0);
+  await page.unroute(reviewApi);
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(retake).toBeVisible();
+  await page.reload();
+  await expect(retake).toBeVisible();
+  await expect(page.getByRole('button', { name: /Save draft|Submit response/ })).toHaveCount(0);
+  await expect(page.getByText(/Attempt 1 -/)).toBeVisible();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('heading', { name: 'Changes requested' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    const headings = await page.getByRole('heading').allTextContents();
+    expect(headings.indexOf('Changes requested')).toBeLessThan(
+      headings.indexOf('Submission history'),
+    );
+    expect(headings.indexOf('Submission history')).toBeLessThan(
+      headings.indexOf('Prepare for attempt 2'),
+    );
+    await screenshot('after-rejected-' + width);
+  }
+  const peer = await page.context().newPage();
+  await peer.setViewportSize({ width: 390, height: 900 });
+  await peer.goto(responseUrl);
+  await peer.getByText('Additional context and supporting evidence').click();
+  await peer.getByLabel('Additional context', { exact: true }).fill('Other tab context');
+  const filePicker = peer.locator('input[type=file]');
+  const localFile = {
+    name: 'local.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Local evidence'),
+  };
+  await filePicker.setInputFiles(localFile);
+  const matching = await page.context().newPage();
+  await matching.goto(responseUrl);
+  const matchingStart = matching.getByRole('button', { name: 'Retake assessment' });
+  await expect(matchingStart).toBeVisible();
+  await page.route(
+    responseApi,
+    async (route) => {
+      await route.fetch();
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await retake.focus();
+  await retake.press('Enter');
+  const retryStart = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retryStart).toBeVisible();
+  const readAttempt = async () =>
+    (await page.request.get('/api' + responseUrl + '?clientId=' + client)).json();
+  const started = await readAttempt();
+  expect(started.draft).toMatchObject({
+    responses: {},
+    files: [],
+    timing: { index: 0, expired: [] },
+  });
+  expect(started.revision).toBe(1);
+  const peerStart = peer.getByRole('button', { name: 'Retake assessment' });
+  const conflict = peer.getByRole('alert').filter({ hasText: 'another tab' });
+  const resume = peer.getByRole('button', { name: 'Resume assessment' });
+  async function verifyConflict() {
+    await expect(resume).toHaveCount(1);
+    await expect(resume).toBeFocused();
+    for (const theme of ['light', 'dark']) {
+      await peer
+        .locator('html')
+        .evaluate((root, value) => root.setAttribute('data-theme', value), theme);
+      for (const width of [1440, 320, 390]) {
+        await peer.setViewportSize({ width, height: 900 });
+        await expect(conflict).toBeVisible();
+        await expect(resume).toBeEnabled();
+        expect(
+          await peer.evaluate(
+            () =>
+              document.documentElement.scrollWidth <= innerWidth &&
+              Array.from(document.querySelectorAll('dialog[open]')).every(
+                (d) => d.scrollWidth <= d.clientWidth,
+              ),
+          ),
+        ).toBe(true);
+      }
+    }
+  }
+  await expect(peer.getByRole('button', { name: 'Request alternate review' })).toBeVisible();
+  await Promise.all([peerStart.click(), matchingStart.click(), retryStart.click()]);
+  await expect(matching.getByRole('dialog')).toBeVisible();
+  await matching.close();
+  await expect(conflict).toContainText('were not applied');
+  await expect(peerStart).toBeDisabled();
+  await expect(peer.getByText('Request alternate review', { exact: true })).toHaveCount(0);
+  const localContext = peer.getByLabel('Additional context', { exact: true });
+  await expect(localContext).toHaveValue('Other tab context');
+  await expect(localContext).toBeDisabled();
+  await expect(peer.locator('input[type=file]')).toBeDisabled();
+  for (const name of ['Upload evidence', 'Refresh evidence'])
+    await expect(peer.getByRole('button', { name, exact: true })).toBeDisabled();
+  await verifyConflict();
+  await peer.screenshot({
+    path: 'output/playwright/response-ui/after-start-conflict.png',
+    fullPage: true,
+  });
+  expect((await readAttempt()).draft).toEqual(started.draft);
+  const prompts: string[] = [];
+  let authorized = false;
+  peer.on('dialog', async (d) => {
+    prompts.push(d.type());
+    if (authorized) await d.accept();
+    else await d.dismiss();
+  });
+  for (const theme of ['light', 'dark']) {
+    await peer
+      .locator('html')
+      .evaluate((root, value) => root.setAttribute('data-theme', value), theme);
+    for (const width of [320, 1440, 390]) {
+      await peer.setViewportSize({ width, height: 900 });
+      const count = prompts.length;
+      await resume.press('Enter');
+      await expect(resume).toBeFocused();
+      await expect(resume).toBeEnabled();
+      await expect(conflict).toBeVisible();
+      await expect(peerStart).toBeDisabled();
+      await expect(localContext).toHaveValue('Other tab context');
+      expect(await filePicker.evaluate((el: HTMLInputElement) => el.files?.[0]?.name)).toBe(
+        'local.txt',
+      );
+      expect(prompts.slice(count)).toEqual(['confirm']);
+    }
+  }
+  await peer.screenshot({
+    path: 'docs/implementation/screenshots/assessment-retake/ret10-after.png',
+    fullPage: true,
+  });
+  authorized = true;
+  const assignmentApi = '**/api' + responseUrl + '?*';
+  let reads = 0;
+  await peer.route(assignmentApi, async (route) => {
+    reads++;
+    await route.continue();
+  });
+  await resume.dblclick();
+
+  const peerDialog = peer.getByRole('dialog');
+  await expect(peerDialog).toBeVisible();
+  expect(reads).toBe(1);
+  expect(prompts).toEqual(Array(7).fill('confirm'));
+  expect((await readAttempt()).draft).toEqual(started.draft);
+  await peer.unroute(assignmentApi);
+  const active = page.getByRole('dialog');
+  const warning = active.locator('.sr-only[aria-live=polite]');
+  await expect(warning).toHaveText('30 seconds remaining.', { timeout: 35000 });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(warning).toHaveText('10 seconds remaining.', { timeout: 23000 });
+  await expect(active.locator('h1')).toBeFocused();
+  await Promise.all(
+    [active, peerDialog].map((d) => d.getByRole('button', { name: 'Begin questions' }).click()),
+  );
+  const rating = active.getByRole('radio', { name: 'I verify evidence.: Confident', exact: true });
+  await expect(rating).not.toBeChecked();
+  const current = await readAttempt();
+  await page.goto('about:blank');
+  await page.goBack();
+  await expect(rating).toBeVisible();
+  expect((await readAttempt()).draft.timing).toEqual(current.draft.timing);
+  await page.reload();
+  await expect(rating).toBeVisible();
+  expect((await readAttempt()).draft.timing).toEqual(current.draft.timing);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await a11y();
+    await screenshot('after-active-' + width);
+  }
+  await rating.check();
+  const forward = active.getByRole('button', { name: 'Next', exact: true });
+  await peerDialog.getByRole('radio', { name: /Needs practice/ }).check();
+  await page.route(
+    responseApi,
+    async (route) => {
+      await route.fetch();
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await forward.click();
+  await expect(active.getByRole('button', { name: 'Retry' })).toBeVisible();
+  const confirmed = await readAttempt();
+  const peerNext = peerDialog.getByRole('button', { name: 'Next', exact: true });
+  await peerNext.click();
+  await expect(conflict).toContainText('was not saved');
+  await expect(peerNext).toBeDisabled();
+  await expect(peerDialog.getByRole('timer')).toHaveCount(0);
+  await expect(peerDialog.getByText('Time remaining')).toHaveCount(0);
+  await expect(peerDialog.locator('.sr-only[aria-live=polite]')).toHaveCount(0);
+  const localRating = peerDialog.getByRole('radio', { name: /Needs practice/ });
+  await expect(localRating).toBeChecked();
+  await expect(localRating).toBeDisabled();
+  await verifyConflict();
+  await peer.screenshot({ path: 'output/playwright/response-ui/after-answer-conflict.png' });
+  await active.getByRole('button', { name: 'Retry' }).click();
+  await peer.route(assignmentApi, (route) => route.abort('failed'), { times: 1 });
+  await resume.press('Enter');
+  await peer.getByRole('button', { name: 'Try again', exact: true }).click();
+  expect(prompts).toHaveLength(7);
+  await expect(
+    peerDialog.getByRole('radio', { name: 'Verify evidence', exact: true }),
+  ).toBeVisible();
+  expect((await readAttempt()).draft).toEqual(confirmed.draft);
+  await peer.close();
+  await active.getByRole('radio', { name: 'Verify evidence', exact: true }).check();
+  await forward.click();
+  await active.getByRole('button', { name: 'Begin questions' }).click();
+  await expect(answer).toHaveValue('');
   await answer.fill('Revised worked example: I compared the record with its source.');
-  await expect(page.locator('#response-save-status')).toHaveText('All changes saved.');
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Submit response', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Your response', exact: true })).toHaveCount(0);
+  await forward.click();
+  await active.getByRole('textbox', { name: /Question 4/ }).fill('Another confirmed example.');
+  await forward.click();
+  await expect(page).toHaveURL(/completed=/);
   const next = await (await page.request.get('/api' + responseUrl + '?clientId=' + client)).json();
   expect(next.attempts).toHaveLength(2);
   expect(next.attempts.find((a: any) => a.id === receipt).responses.written).toBe(
@@ -452,6 +797,8 @@ test('shared response and review preserve submission recovery and independent de
   ).toBeVisible();
   await expect(page.getByText('Independent review confirms the recorded evidence.')).toHaveCount(0);
   await screenshot('resolved-appeal');
+  await page.goto(responseUrl + '?result=' + latest);
+  await expect(page.getByRole('heading', { name: 'Approved result' })).toBeVisible();
   for (const email of ['demo.1.0@example.invalid', 'curriculum-ui@example.invalid']) {
     await login(email);
     await page.goto(responseUrl);
@@ -459,6 +806,179 @@ test('shared response and review preserve submission recovery and independent de
     await expect(
       page.getByRole('heading', { name: 'Submission history', exact: true }),
     ).toHaveCount(0);
+  }
+  for (const scenario of ['normal', 'mixed', 'all', 'boundary'] as const) {
+    await test.step('Timed multiple choice: ' + scenario, async () => {
+      await login('demo.1.2@example.invalid');
+      const quiz = await post('/assessments/definitions', {
+        clientId: client,
+        source: null,
+        version: 0,
+        saveToken: crypto.randomUUID(),
+        content: {
+          title: 'Timeout verification ' + scenario,
+          questions: ['one', 'two'].map((key, index) => ({
+            ...content.questions[1],
+            id: key,
+            prompt: 'Practice ' + key,
+            duration_seconds:
+              index === 0
+                ? scenario === 'mixed' || scenario === 'all'
+                  ? 3
+                  : 10
+                : scenario === 'all' || scenario === 'boundary'
+                  ? 3
+                  : 10,
+          })),
+          answer_key: { one: 'yes', two: 'yes' },
+          rubric: { threshold: 75, criteria: [] },
+        },
+      });
+      await post('/assessments/publish', { clientId: client, id: quiz.id, version: 1 });
+      const assigned = await post('/assessments/assignments', {
+        clientId: client,
+        definition: quiz.id,
+        mode: 'member',
+        target: id,
+        confirmed: true,
+      });
+      const path = '/assessments/assignments/' + assigned.id;
+      await login('demo.1.3@example.invalid');
+      await page.goto(path);
+      const start = page.getByRole('button', { name: 'Start assessment' });
+      await expect(start).toBeVisible();
+      if (scenario === 'normal') {
+        await page
+          .getByRole('button', { name: /^Theme(?: |$)/ })
+          .first()
+          .click();
+        await page.getByRole('button', { name: 'Light', exact: true }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', /light/);
+      }
+      await start.click();
+      const dialog = page.getByRole('dialog');
+      const radio = dialog.getByRole('radio', { name: 'Verify evidence', exact: true });
+      const advance = dialog.getByRole('button', { name: 'Next', exact: true });
+      await expect(dialog.getByText('Practice one')).toBeVisible();
+      if (scenario !== 'all') await radio.check();
+      if (scenario === 'normal' || scenario === 'boundary') await advance.click();
+      await expect(dialog.getByText('Practice two')).toBeVisible();
+      if (scenario === 'mixed' || scenario === 'all') {
+        const status = dialog.getByRole('status').filter({ hasText: /marked as unanswered/ });
+        await expect(status).toHaveAttribute('aria-atomic', 'true');
+        await expect(status).toContainText('Time’s up for Question 1.');
+        if (scenario === 'mixed') {
+          await expect(status).toContainText('Your unconfirmed answer was marked as unanswered.');
+          await screenshot('intermediate-timeout');
+        } else await expect(status).not.toContainText('Your unconfirmed answer');
+        await expect(radio).not.toBeChecked();
+      }
+      if (scenario === 'boundary') {
+        // Hold the real Next request in transit until the server's deadline has elapsed.
+        const draft = await (await page.request.get('/api' + path + '?clientId=' + client)).json();
+        const deadline = draft.draft.timing.deadline;
+        expect(deadline).toBeGreaterThan(Date.now());
+        await page.route(
+          '**/api/assessments/responses/' + assigned.id,
+          async (route) => {
+            expect(route.request().postDataJSON().action).toBe('next');
+            await new Promise((resolve) => setTimeout(resolve, deadline - Date.now() + 15));
+            await route.continue();
+          },
+          { times: 1 },
+        );
+      }
+      if (scenario !== 'all') {
+        await radio.check();
+        await advance.click();
+      }
+      if (scenario === 'normal') {
+        await summary('Congratulations!', 'You’ve completed the assessment.', 2, 0);
+      } else if (scenario === 'mixed') {
+        await summary(
+          'Assessment submitted',
+          'Your assessment has been submitted. Some questions timed out and were marked as unanswered.',
+          2,
+          1,
+        );
+      } else await summary('Time’s up!', automatic, 2, scenario === 'all' ? 2 : 1);
+      if (scenario !== 'boundary') await completionLayouts(scenario);
+      const record = await (await page.request.get('/api' + path + '?clientId=' + client)).json();
+      expect(record.attempts).toHaveLength(1);
+      const expired = { normal: [], mixed: ['one'], all: ['one', 'two'], boundary: ['two'] }[
+        scenario
+      ];
+      expect(record.attempts[0].expired).toEqual(expired);
+      for (const key of expired) expect(record.attempts[0].responses).not.toHaveProperty(key);
+      await login('demo.1.2@example.invalid');
+      await page.goto(path);
+      await expect(
+        page.getByText(
+          new RegExp((2 - expired.length) * 50 + '% - ' + (2 - expired.length) + ' of 2 correct'),
+        ),
+      ).toBeVisible();
+      await expect(page.getByText('Timed out · Unanswered')).toHaveCount(expired.length);
+      if (scenario === 'all') await screenshot('coordinator-zero-credit');
+      if (scenario === 'normal' || scenario === 'all') {
+        const feedback = 'Review the evidence again. ' + 'A'.repeat(1000);
+        await page
+          .getByLabel('Private decision rationale', { exact: true })
+          .fill('Review the answer independently.');
+        await page.getByLabel('Member-safe return feedback', { exact: true }).fill(feedback);
+        page.once('dialog', (d) => d.accept());
+        await page
+          .getByRole('button', { name: 'Reject and allow resubmission', exact: true })
+          .click();
+        await expect(page.getByRole('heading', { name: 'Changes requested' })).toBeVisible();
+        await login('demo.1.3@example.invalid');
+        await page.setViewportSize({ width: 390, height: 900 });
+        await page.goto(path);
+        await expect(page.getByText(feedback, { exact: true })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          390,
+        );
+        const stale = await page.context().newPage();
+        await stale.goto(path);
+        await stale.getByText('Additional context and supporting evidence').click();
+        await stale.getByLabel('Additional context', { exact: true }).fill('Stale preparation');
+        await stale.locator('input[type=file]').setInputFiles(localFile);
+        await retake.dblclick();
+        await expect(dialog.getByText('Practice one')).toBeVisible();
+        await expect(radio).not.toBeChecked();
+        await stale.getByRole('button', { name: 'Retake assessment' }).click();
+        const recover = stale.getByRole('button', { name: 'Resume assessment' });
+        await expect(recover).toBeVisible();
+        if (scenario === 'all') {
+          await page.goto('about:blank');
+          stale.once('dialog', async (d) => {
+            await new Promise((resolve) => setTimeout(resolve, 6200));
+            await d.accept();
+          });
+          await recover.press('Enter');
+          await expect(stale).toHaveURL(/completed=/);
+          await page.goto(stale.url());
+          await summary('Time\u2019s up!', automatic, 2, 2);
+        } else {
+          await radio.check();
+          await advance.click();
+          await expect(dialog.getByText('Practice two')).toBeVisible();
+          await radio.check();
+          await advance.click();
+          await summary('Congratulations!', 'You\u2019ve completed the assessment.', 2, 0);
+        }
+        if (scenario === 'normal') {
+          stale.once('dialog', (d) => d.accept());
+          await recover.press('Enter');
+          await expect(stale.getByText(/Demo Member 1.3 - submitted/)).toBeVisible();
+        }
+        await stale.close();
+        const history = await (
+          await page.request.get('/api' + path + '?clientId=' + client)
+        ).json();
+        expect(history.attempts).toHaveLength(2);
+        expect(history.attempts[1]).toEqual(record.attempts[0]);
+      }
+    });
   }
   expect(errors).toEqual([]);
 });

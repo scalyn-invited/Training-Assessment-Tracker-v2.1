@@ -1,5 +1,130 @@
 # V2.1 migration checklist
 
+## Timed assessment progress - 15 December 2026
+
+- [x] Show the countdown before the scrollable question list and reveal the current badge after resizing. The 150-question regression failed before and passed after at 768x768, 1440x900 and 390x844. Workflow QA passed (25/25) and both type checks passed.
+
+## Timed assessment preparation - 15 December 2026
+
+- [x] Protect unsaved context and existing evidence selections before start, including start conflicts. Isolated Chrome response suite passed (1/1), including cancellation for each input alone. Windows bundled Chromium passed both assertions but later refused a fullscreen window resize in the conflict scenario.
+
+## Browser QA startup - 15 December 2026
+
+- [x] The development launcher finishes key initialization before starting the API and worker together. The isolated Chromium assessment directory suite passed (1/1) with CI mode enabled after the key read race in job 152238163484.
+
+## Assessment builder PR fixes — 15 December 2026
+
+- [x] Undoing section removal restores the latest deleted question and answer key, including an intentional key removal. The isolated Chrome builder suite passed (1/1), verifying a changed prompt and replacement key after moving, deleting and restoring a question.
+- [x] Check serialized request size before sending and handle HTTP 413 without replaying rejected content. Local workflow.spec.ts passed (19/19), including oversized request recovery and public icons.
+
+## Assessment capacity - 15 December 2026
+
+- [x] Raised the assessment maximum to 150 questions. The same limit applies to a single section, learner response maps and JSON proposal counts. The 256 KiB file limit and generation batch limits are unchanged.
+- [x] Isolated Chrome capacity, JSON import and topic generation suites passed. The capacity test expanded 150 editors, edited and reordered the last question, saved, restored two removed sections and checked persisted data. All 45 focused domain tests and both type checks passed. Domain tests published and submitted 150 answers and rejected 151 questions or responses.
+
+## Assessment Builder section workspace — 15 December 2026
+
+- [x] Manual additions start with two empty multiple-choice options and no key. The automatic starter remains open response. Isolated Chrome builder and preview tests passed, including switching types.
+- [x] Synthetic topic generation supports mixed (default), multiple choice and open response. The worker validates the requested type and omits the rubric for automatic-only sets. Isolated Chrome verified all three modes. All 13 topic and contract tests plus server and web type checks passed.
+- [x] Edit section opens a shared modal from either section menu. Web typecheck and isolated Chrome assessment-builder-ui suite passed (1/1), including initial and restored focus, Escape, Cancel, invalid duration, Apply changes, draft readback and axe checks.
+- [x] Section navigation, grouped questions, scoped expansion, independent editors, validation focus and contextual actions implemented.
+- [x] Chrome authoring, JSON import, synthetic generation, isolated preview, publication, pinned learner order, recovery, touch authoring, 30-question save and restore passed. UI-only stress fixtures exercised 10, 50 and 100 questions. The original workspace test used the previous limit of 30.
+- [x] Server and web type checks, 117 assessment and eight readiness cases passed.
+- [ ] Human technical, UX and owner acceptance remain deferred.
+
+[Workspace evidence, performance and limitations](ASSESSMENT_WORKSPACE_QA.md)
+
+
+## Assessment Builder integrated review, Phases 1–5 — 14 December 2026
+
+- [x] PASS for the ten requested scenarios, including sectionless touch authoring, a legacy draft, 30 questions in three sections, published learner order, expiry, rejection and resubmission.
+- [x] PASS after fixing repeated section undo, the empty-section Fix target, scoped preview numbering and plain-text readiness. Persisted readback verified both restored sections and all 30 questions.
+- [x] PASS for Chrome checks at 1440, 1024, 768, 390 and 320px, 117 assessment tests, eight readiness tests, server/web type checking and production build.
+- [x] PASS on real PostgreSQL for six standard qualification cases and nine assessment-topic cases. Chrome workflows used isolated PGlite and private storage.
+- [ ] BLOCKED for standalone lint because the project defines no lint command. Human technical and UX review, physical-device verification and owner acceptance are NOT TESTED.
+
+[Scenario results, code and UX findings, retest history, screenshots and limitations](ASSESSMENT_BUILDER_INTEGRATED_QA.md)
+
+## Assessment Builder Enhancement, Phase 5 - 14 December 2026
+
+- [x] Added assessment and section preview from the authorised in-memory editor draft.
+- [x] Reused learner question presentation and forward-only timed navigation.
+- [x] Verified browser isolation, responsive layouts, focus restoration, repeated sessions and the actual learner retake workflow.
+- [x] Completed independent automated code and UX review. Human review and owner acceptance remain deferred.
+
+[Phase checklist, changed files and browser evidence](ASSESSMENT_BUILDER_PHASE_5_QA.md).
+
+## Assessment Builder Enhancement, Phase 4 - 14 December 2026
+
+- [x] Integrated section-specific manual creation, flat JSON import and configured synthetic generation with the existing proposal dialogs.
+- [x] Kept section names, instructions and destination IDs out of generation requests. Verified proposal approval, fresh identifiers, save/reload and separate rubric replacement.
+- [x] Preserved strict import validation and added actionable errors for unsupported fields and structured files.
+- [x] Addressed independent automated code and UX review findings. Human acceptance remains deferred.
+
+[Phase checklist, test results, changed files and responsive screenshots](ASSESSMENT_BUILDER_PHASE_4_QA.md).
+
+## Assessment Builder Enhancement, Phase 3 - 14 December 2026
+
+- [x] Added contextual validation, section completion counts and a readiness summary to the existing builder.
+- [x] Matched authoring feedback to existing draft and publication checks, including actionable server error paths.
+- [x] Qualified the three question types, optional sections, choice keys, timing and scoring rules in automated tests.
+- [x] Completed dedicated PostgreSQL isolation and concurrency qualification.
+
+- [x] Passed 116 assessment regressions, seven focused readiness tests, six PostgreSQL tests and the isolated authoring-to-publication browser journey.
+- [x] Verified all five viewport widths, corrected independent automated review findings and retained screenshots. Human acceptance remains deferred.
+
+[Phase checklist, browser evidence and qualification limits](ASSESSMENT_BUILDER_PHASE_3_QA.md).
+
+## Assessment Builder Enhancement, Phase 2 — 14 December 2026
+
+- [x] Added contextual question and section management, independent duplication and drag reordering with keyboard and touch alternatives.
+- [x] Verified authoring IDs, answer keys, order, persistence, learner assignment sequence, cancellation, invalid drops and removal/undo in isolated Chrome.
+- [x] Verified responsive layouts and automated accessibility at all five specified widths. Independent automated review findings were fixed and rechecked.
+- [x] All 116 assessment domain tests, 6 dedicated PostgreSQL qualification tests and TypeScript checks passed.
+
+[Phase checklist, changed files, qualification limits and screenshots](ASSESSMENT_BUILDER_PHASE_2_QA.md). Human reviews and owner acceptance remain deferred.
+
+## Assessment Builder Enhancement, Phase 1 — 14 December 2026
+
+- [x] Questions has a hierarchical outline and contextual section or question editor, with direct authoring for sectionless drafts.
+- [x] Browser QA covered creation within a collapsed section, selection and unsaved edits, save/reload, undo across section changes, reordering, validation and revision publication.
+- [x] Responsive and automated accessibility checks passed at 1440, 1024, 768, 390 and 320px. Independent automated code and UX review findings were fixed and re-reviewed.
+- [x] Ten assessment domain suites passed 89 tests. Dedicated PostgreSQL isolation/concurrency qualification, TypeScript, proposal import, synthetic topic generation, prompt editing and responsive editor transition checks passed.
+
+[Phase checklist, test results and seven screenshots](ASSESSMENT_BUILDER_PHASE_1_QA.md). Human technical review, human UX review and owner acceptance remain deferred.
+
+## Assessment directory row actions — 14 December 2026
+
+The definition and assigned-assessment tables use one row-specific ellipsis disclosure. Assigned titles also link directly to the assignment. Isolated Chrome directory QA passed at 320, 390, 800 and 1440px, including action destinations, keyboard focus and dismissal, offscreen dismissal, accessibility checks, filtering, paging and role-specific access. Builder appearance, Next navigation and the integrated foundation browser workflow passed, as did TypeScript. The foundation check verifies that uploaded evidence stays disabled in either pending scan state. The designer agent checked the final desktop and mobile captures and the reviewer agent checked the scroll fix. Human technical, UX and owner acceptance remain deferred.
+
+## Local development login idle timeout - 14 December 2026
+
+TRAINING_DEV_DISABLE_IDLE_TIMEOUT=true skips the 30-minute idle check for signed-in development sessions in the test environment. Guest sessions, local production and absolute expiry retain their limits. The example defaults to false. All 12 auth tests and typecheck passed.
+
+## PR 26 assessment delivery - 14 December 2026
+
+Timed starts wait for pending evidence uploads. Learner delivery limits prompt content to the current unexpired question. See [review follow-up](ASSESSMENT_RETAKE_QA.md).
+
+## RET-10 cancelled recovery - 14 December 2026
+
+Resume checks the work guard before refreshing the assignment. Cancelling preserves the local file and context and restores keyboard focus. Chrome verified repeated cancellation, double-click recovery, a failed read, expiry during confirmation and completion in another tab. See [recovery QA](ASSESSMENT_RETAKE_QA.md). Final independent verification remains pending.
+
+## Retake conflict controls - 14 December 2026
+
+RET-08 hides the stale countdown and warnings while server time continues. RET-09 removes appeal actions and disables evidence changes on a conflicting start. Real tabs verified recovery at three widths in both themes. See [QA and screenshots](ASSESSMENT_RETAKE_QA.md). Final independent verification remains pending.
+
+## Timed assessment retakes and concurrent tabs - 14 December 2026
+
+Learners see permitted feedback and history before starting a fresh fullscreen attempt. The server verifies the decision and blocks open appeals and legacy saves. Matching timed retries return current progress. Conflicting requests return 409 and offer a resume action. Existing untimed drafts remain recoverable. All 45 focused domain tests passed. Isolated PostgreSQL and real browser tabs verified conflict handling. See [retake QA](ASSESSMENT_RETAKE_QA.md) for RET-01 through RET-07, screenshots and limits. Independent re-review and owner acceptance remain pending.
+
+## Assessment timeout feedback and receipts — 14 December 2026
+
+Timed assessments announce expired questions and distinguish normal completion, final timeout and manual submission after earlier timeouts. Immutable attempt data supplies counts on submit, retry and refresh. Five domain suites passed 43 tests. Isolated PostgreSQL verified one receipt at the deadline. See [timer expiration QA](ASSESSMENT_TIMER_EXPIRATION_QA.md) for browser coverage, screenshots and teardown details. Human review and owner acceptance remain deferred.
+
+## Fullscreen timed learner assessments — 12 December 2026
+
+Fresh starts use revision-specific question and section timers with 60-second defaults. Existing in-progress drafts retain section editing. Isolated response and review browser QA exercised desktop/mobile layouts, required matrix validation, refresh, section and question expiry, lost submission acknowledgement, completion, pending results and approved results. The coordinator browser suite persisted a 90-second question and 45-second introduction through save and reload. The directory browser suite verified unsectioned timed submission and review. Four focused domain suites passed 26 tests. PostgreSQL verified concurrent starts and advances. Human UX and owner acceptance remain deferred.
+
 ## People programme and sensitive access review fixes - 14 December 2026
 
 Added identity details for sensitive grants and protected unsaved team and enrolment forms. Server and web types, 26 domain tests and the isolated Client Admin People browser scenario passed. See PEOPLE_PROGRAMMES_SENSITIVE_ACCESS_QA.md. Human review and owner acceptance remain deferred.
@@ -855,7 +980,7 @@ Allocated learner list and detail routes use the authenticated client and alloca
 
 Learner Detail now uses the mobile stacked layout and desktop summary/action columns. Signed-in directory/detail navigation passed at 390 and 1440 px and both detail screenshots were inspected. TypeScript and seven enrolment domain tests passed. Additional browser checks covered 320 px overflow and simulated no-plan, restricted foundation, retry and multiple-plan selection states.
 
-## Coordinator Learning Plans � 2 December 2026
+## Coordinator Learning Plans � 2 December 2026
 The Coordinator directory at /enrolments shows searchable plan cards on mobile and programme, member, coordinator and stage columns on desktop. Open leads to training record detail. The view uses current and historical access rules, checks sensitive access before revealing a primary coordinator and filters before pagination. The isolated Coordinator browser scenario passed stage retention, empty search recovery, record navigation and overflow at 320/390/1440 px. Desktop and mobile screenshots were inspected in output/playwright/learning-plans. Ten enrolment and API-contract tests passed, including personal plans, privacy, pagination and bounded query count. TypeScript and a local production build passed. Human review remains pending.
 The shared training-directory browser scenario also passed after correcting client-theme badge and pagination contrast. It covers role-scoped views, keyboard navigation, pagination, retry and accessibility checks.
 

@@ -1,5 +1,9 @@
 # Design system — Training Assessment Tracker V2.1
 
+## Timed learner assessments — 12 December 2026
+
+Start opens a viewport-filling assessment and requests browser fullscreen. Each section introduces its title and instructions. Each question shows a countdown and a single Next action. On desktop, a read-only question grid shows progress. On mobile, the question count and countdown sit above the prompt. Move focus to the heading on each transition. The results link on the completion screen opens the submitted attempt’s review status or approved result.
+
 ## Development user switcher — 11 December 2026
 
 The filter bar also includes Client, defaulting to All clients. Options are active, unsuspended test clients and remain independent of the current search/results. Selecting a client matches active memberships; combined client-role filters must match the role in that same client. Client selection resets pagination and Reset filters clears search, role and client together. Preserve an unavailable selected client as an explicit option with empty results rather than silently broadening the filter.
@@ -211,6 +215,8 @@ Retain twenty-item pagination, fetched page/total information, Back to workspace
 `/notifications` retains the client heading, Workspace link, account-wide email preference and scoped event list with twenty-item pagination. Use shared panels, header, radio fields, buttons, feedback and pagination. Preserve the existing notice link/date/status information, 24px sections, 16px records and 8px metadata spacing. Timestamp values remain together with tabular figures; long event text wraps. Coarse-pointer radio labels and notice links have 44px targets. Keep the synthetic sink and relay-acceptance explanation, exact preference payload and no new read/acknowledgment action. Shared work protection covers changed preferences and pending saves. Refresh errors retain current events and unsaved preference state; page controls operate on the displayed page.
 
 ## Assessment directory and appeal routing
+
+Both tables place a horizontal ellipsis in the trailing Actions column. Draft definitions offer Edit draft. Published definitions offer Revise assessment and Assign assessment. Assigned rows offer Open assessment and link the title to the same destination. Use the design system's 24px icon, 40px table header, 56px baseline row height and 44px touch targets. The disclosure closes on Escape, outside interaction or scrolling its trigger offscreen.
 
 `/assessments` retains the definition library, assigned-assessment list and independent appeal routing in that order. Shared directory tables retain every column and row action in labeled stacked rows below 1270px, matching the global directory rules. Keep separate twenty-item pagination and permission-dependent build/edit/revise/assign/open destinations. Use shared panels, header, buttons, select/textarea, feedback and pagination with 24px sections, 16px form gaps and wrapping titles/identifiers. Coarse-pointer links/disclosures have 44px targets; mobile fields use 16px type. Keep the native reviewer confirmation, required reason and case-only authority. Shared dirty/pending guards cover selections and reasons; paging and routing-refresh errors retain mounted forms. Keep entered reasons after successful assignment while marking that submitted value saved. Definition/assignment editors and response/review pages remain separate bounded migrations.
 

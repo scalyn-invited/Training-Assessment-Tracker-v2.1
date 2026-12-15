@@ -871,12 +871,29 @@ class AssessmentController {
         csrf,
         clientId: uuid,
         expected_version: z.number().int().min(1),
-        action: z.enum(['save', 'submit']),
+        action: z.enum(['save', 'submit', 'start', 'next', 'expire']),
       }),
       req,
     );
+    if (['start', 'next', 'expire'].includes(d.action))
+      return responses.timed(
+        token(req),
+        d.csrf,
+        d.clientId,
+        uuid.parse(id),
+        d.expected_version,
+        req.body,
+      );
     return d.action === 'save'
-      ? responses.save(token(req), d.csrf, d.clientId, uuid.parse(id), d.expected_version, req.body)
+      ? responses.save(
+          token(req),
+          d.csrf,
+          d.clientId,
+          uuid.parse(id),
+          d.expected_version,
+          req.body,
+          true,
+        )
       : responses.submit(
           token(req),
           d.csrf,
@@ -962,6 +979,19 @@ class AssessmentController {
   @Post('proposals/topic/cancel') async topicCancel(@Req() req: Request) {
     const d = parse(z.object({ csrf, clientId: uuid, id: uuid }).strict(), req);
     return topicGeneration.cancel(token(req), d.csrf, d.clientId, d.id);
+  }
+  @Get('proposals/capabilities') async proposalCapabilities(@Req() req: Request) {
+    const { clientId } = z.object({ clientId: uuid }).parse(req.query);
+    const actor = await definitions.auth.db.transaction(sql => definitions.author(sql, token(req), clientId));
+    const limits = aiRegistry.config();
+    try {
+      aiRegistry.authoringSnapshot(actor.environment);
+      return { generation: (limits.authoringCallLimit ?? 0) > 0 &&
+        (limits.authoringLimit ?? 0) > 0 && limits.organisationLimit > 0 };
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+      return { generation: false };
+    }
   }
   @Post('proposals/validate') async validateProposals(@Req() req: Request) {
     const data = parse(

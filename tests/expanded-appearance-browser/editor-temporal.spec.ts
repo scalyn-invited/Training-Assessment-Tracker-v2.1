@@ -83,13 +83,18 @@ test('responsive editor controls through authority and section transitions', asy
       'section-switch',
     );
     await page.locator('[data-section="questions"]').click();
+    await page.locator('.workspace-summary').first().click();
     await expect(page.getByTestId('prompt-editor').first()).toBeVisible();
     await finish(page, 'editor-questions-' + width, ['back']);
     await expect(page.locator('[data-section="questions"]')).toHaveAttribute(
       'aria-current',
       'step',
     );
-    await expect(page.locator('#add-question-sticky')).toBeVisible();
+    await expect(
+      width <= 800
+        ? page.locator('#outline-toggle')
+        : page.getByRole('button', { name: 'Add question', exact: true }),
+    ).toBeVisible();
     await page.getByTestId('prompt-editor').first().scrollIntoViewIfNeeded();
     await start(
       page,

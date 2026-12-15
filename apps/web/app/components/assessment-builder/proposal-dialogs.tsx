@@ -19,18 +19,30 @@ export function mountProposalDialogs(builder: HTMLElement, entries: Entry[]) {
   builder.append(container);
   const root = createRoot(container);
   let disposed = false;
-  const dialogs = entries.map((entry) => ({ ...entry, ref: createRef<HTMLDialogElement>() }));
+  const dialogs = entries.map((entry) => ({
+    ...entry,
+    ref: createRef<HTMLDialogElement>(),
+    opener: entry.trigger,
+    fallbackId: '',
+  }));
   function close(entry: (typeof dialogs)[number], returnFocus = true) {
     entry.ref.current?.close();
-    if (returnFocus && entry.trigger.isConnected && entry.trigger.getClientRects().length)
-      entry.trigger.focus();
+    if (returnFocus) {
+      const target = [entry.opener, document.getElementById(entry.fallbackId), entry.trigger].find(
+        (element) => element?.isConnected && element.getClientRects().length,
+      );
+      target?.focus();
+    }
   }
   const suspend = () => dialogs.forEach((entry) => close(entry, false));
   const listeners = dialogs.map((entry) => {
     entry.trigger.disabled = true;
-    const open = () => {
+    const open = (event: Event) => {
       if (disposed || !builder.isConnected || !entry.ref.current) return;
       suspend();
+      const detail = event instanceof CustomEvent ? event.detail : null;
+      entry.opener = detail?.opener ?? entry.trigger;
+      entry.fallbackId = detail?.fallbackId ?? '';
       entry.ref.current.showModal();
       entry.ref.current.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
     };

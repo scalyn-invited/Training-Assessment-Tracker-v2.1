@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, it, expect } from 'vitest';
+import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -222,6 +222,9 @@ it('QA D02 characterizes no-team appeal freeze and unavailable alternate routing
     rejected.version,
     'Synthetic request for independent review',
   );
+  await expect(
+    responses.timed(member.token, member.csrf, client, a.id, appeal.version, { action: 'start' }),
+  ).rejects.toMatchObject({ code: 'appeal_open' });
   const routing = await reviews.routing(clientAdmin.token, client);
   expect(routing.canRoute).toBe(true);
   expect(routing.appeals.find((p) => p.id === appeal.appeal)?.reviewers).toEqual([]);
@@ -287,9 +290,12 @@ it('D07 separately authored return feedback is safe, encrypted and bound to the 
       rejected.review,
     ]),
   ).rejects.toThrow();
-  await responses.save(member.token, member.csrf, client, a.id, rejected.version, {
-    responses: { written: 'Revised public evidence' },
-    save_token: randomUUID(),
+  const start = await responses.timed(member.token, member.csrf, client, a.id, rejected.version, {
+    action: 'start',
+  });
+  const finished = await responses.timed(member.token, member.csrf, client, a.id, start.version, {
+    action: 'next',
+    answer: 'Revised public evidence',
   });
   expect((await reviews.read(member.token, client, a.id)).returned?.feedback).toBe(feedback);
   await responses.submit(
@@ -297,8 +303,8 @@ it('D07 separately authored return feedback is safe, encrypted and bound to the 
     member.csrf,
     client,
     a.id,
-    rejected.version + 1,
-    randomUUID(),
+    finished.version,
+    finished.timing!.submissionKey,
   );
   expect((await reviews.read(member.token, client, a.id)).returned).toBeNull();
 });
@@ -328,10 +334,19 @@ it('QA D07 legacy rejection omits public feedback without leaking private ration
   expect(view).toMatchObject({ approved: null, reviews: [], rubric: null, evidence: [] });
   expect(JSON.stringify(view)).not.toContain('Verified human decision');
   expect(JSON.stringify(view)).not.toContain('Evidence supports the result.');
-  await responses.save(member.token, member.csrf, client, a.id, rejected.version, {
-    responses: { written: 'Revised evidence' },
-    save_token: randomUUID(),
+  await expect(
+    responses.save(member.token, member.csrf, client, a.id, rejected.version, {
+      responses: { written: 'Revised evidence' },
+      save_token: randomUUID(),
+    }),
+  ).rejects.toMatchObject({ code: 'start_required' });
+  await expect(
+    responses.submit(member.token, member.csrf, client, a.id, rejected.version, randomUUID()),
+  ).rejects.toMatchObject({ status: 409 });
+  const start = await responses.timed(member.token, member.csrf, client, a.id, rejected.version, {
+    action: 'start',
   });
+  expect(start.timing).toMatchObject({ index: 0, expired: [] });
   expect((await responses.read(member.token, client, a.id)).status).toBe('draft');
 });
 it('requires reviewer authority, pins the latest version and projects approved results only', async () => {
@@ -406,30 +421,131 @@ it('requires explicit current file confirmation and rechecks bytes at decision t
     decide(a, coordinator, 'approved', confirmed.version, score(a.attempt, confirmed.confirmation)),
   ).resolves.toMatchObject({ status: 'approved' });
 });
+it('binds start retries to selected clean evidence and answer retries to the original deadline', async () => {
+  const a = await submitted(true);
+  const decision = await decide(a, coordinator, 'rejected');
+  const stranger = await login('demo.1.4@example.invalid');
+  const start = (files: string[], actor = member) =>
+    responses.timed(actor.token, actor.csrf, client, a.id, decision.version, {
+      action: 'start',
+      files,
+    });
+  await expect(start([], stranger)).rejects.toMatchObject({ status: 404 });
+  const accepted = await start([a.file!]);
+  await expect(start([])).rejects.toMatchObject({ code: 'timed_conflict' });
+  expect((await start([a.file!])).timing).toEqual(accepted.timing);
+  const answer = (text: string) =>
+    responses.timed(member.token, member.csrf, client, a.id, accepted.version, {
+      action: 'next',
+      answer: text,
+    });
+  const saved = await answer('Confirmed evidence');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(accepted.timing!.deadline + 1000);
+  try {
+    expect((await answer('Confirmed evidence')).timing).toEqual(saved.timing);
+    await expect(answer('Replacement')).rejects.toMatchObject({ code: 'timed_conflict' });
+    const current = await responses.read(member.token, client, a.id);
+    expect(current.draft).toMatchObject({
+      files: [a.file],
+      responses: { written: 'Confirmed evidence' },
+    });
+    expect(current.version).toBe(saved.version);
+    expect(current.draft).not.toHaveProperty('_timed_receipts');
+  } finally {
+    clock.mockRestore();
+  }
+});
 it('allows rejection and resubmission but never reviews a superseded attempt', async () => {
   const a = await submitted(),
     decision = await decide(a, coordinator, 'rejected');
-  await responses.save(member.token, member.csrf, client, a.id, decision.version, {
-    responses: { written: 'Revised submitted evidence' },
-    save_token: randomUUID(),
+  const start = await responses.timed(member.token, member.csrf, client, a.id, decision.version, {
+    action: 'start',
+  });
+  const finished = await responses.timed(member.token, member.csrf, client, a.id, start.version, {
+    action: 'next',
+    answer: 'Revised submitted evidence',
   });
   const next = await responses.submit(
     member.token,
     member.csrf,
     client,
     a.id,
-    decision.version + 1,
-    randomUUID(),
+    finished.version,
+    finished.timing!.submissionKey,
   );
   await expect(decide(a, coordinator, 'approved', next.version)).rejects.toMatchObject({
     status: 409,
   });
-  expect((await responses.read(member.token, client, a.id)).attempts).toHaveLength(2);
+  const previous = await responses.read(member.token, client, a.id);
+  expect(previous.attempts).toHaveLength(2);
+  const again = await decide(
+    { ...a, attempt: next.receipt, version: next.version },
+    coordinator,
+    'rejected',
+  );
+  const timed = (version: number, action: string) =>
+    responses.timed(member.token, member.csrf, client, a.id, version, { action });
+  await expect(timed(decision.version, 'start')).rejects.toMatchObject({ code: 'stale_response' });
+  await expect(
+    responses.timed(coordinator.token, coordinator.csrf, client, a.id, again.version, {
+      action: 'start',
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    responses.timed(member.token, member.csrf, randomUUID(), a.id, again.version, {
+      action: 'start',
+    }),
+  ).rejects.toMatchObject({ status: expect.toBeOneOf([403, 404]) });
+  const third = await timed(again.version, 'start');
+  expect(third.timing!.submissionKey).not.toBe(finished.timing!.submissionKey);
+  await expect(
+    responses.submit(
+      member.token,
+      member.csrf,
+      client,
+      a.id,
+      third.version,
+      finished.timing!.submissionKey,
+    ),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    responses.save(member.token, member.csrf, client, a.id, decision.version, {
+      responses: { written: 'stale' },
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(third.timing!.deadline + 1000);
+  try {
+    const expired = await timed(third.version, 'expire');
+    const receipt = await responses.submit(
+      member.token,
+      member.csrf,
+      client,
+      a.id,
+      expired.version,
+      expired.timing!.submissionKey,
+    );
+    const history = await responses.read(member.token, client, a.id);
+    expect(history.attempts.slice(1)).toEqual(previous.attempts);
+    expect(history.attempts[0]).toMatchObject({ number: 3, expired: ['written'], responses: {} });
+    const returned = await decide(
+      { ...a, attempt: receipt.receipt, version: receipt.version },
+      coordinator,
+      'rejected',
+    );
+    expect((await timed(returned.version, 'start')).timing).toMatchObject({
+      index: 0,
+      expired: [],
+    });
+  } finally {
+    clock.mockRestore();
+  }
 });
-it.each(['approved', 'rejected', 'upheld'] as const)(
+it.each(['approved', 'rejected', 'upheld', 'upheld rejection'] as const)(
   'closes a case-only appeal as %s with a separate learner explanation',
-  async (outcome) => {
-    const original = outcome === 'approved' ? 'rejected' : 'approved';
+  async (scenario) => {
+    const outcome = scenario === 'upheld rejection' ? 'upheld' : scenario;
+    const original =
+      outcome === 'approved' || scenario === 'upheld rejection' ? 'rejected' : 'approved';
     const a = await submitted(true),
       decision = await decide(a, coordinator, original),
       appeal = await reviews.appeal(
@@ -550,6 +666,12 @@ it.each(['approved', 'rejected', 'upheld'] as const)(
     const learner = await reviews.read(member.token, client, a.id);
     expect(learner.resolvedAppeal).toEqual({ outcome, explanation: message });
     expect(JSON.stringify(learner)).not.toContain(privateReason);
+    const restart = responses.timed(member.token, member.csrf, client, a.id, learner.version, {
+      action: 'start',
+    });
+    if (outcome === 'rejected' || scenario === 'upheld rejection')
+      await expect(restart).resolves.toMatchObject({ timing: { index: 0 } });
+    else await expect(restart).rejects.toMatchObject({ code: 'closed' });
     if (outcome === 'approved') {
       const feedback = 'Please include the missing example in your next submission.';
       await reviews.decide(

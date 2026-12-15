@@ -3,10 +3,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 const source = readFileSync('docs/implementation/samples/assessment-proposals-v1.json', 'utf8');
 test('JSON proposals require author review, append safely and keep rubric independent', async ({
-  page,
+  page, baseURL,
 }) => {
   test.setTimeout(240000);
-  const origin = 'http://127.0.0.1:3110';
+  const origin = baseURL!;
   async function post(path: string, data: Record<string, unknown>) {
     const ctx = await (await page.request.get('/api/auth/context')).json();
     return page.request.post('/api' + path, {
@@ -28,6 +28,11 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   const clientId = clients.find((c: any) => c.name === 'Demo Client 1').id;
   await post('/clients/select', { clientId });
   expect((await post('/assessments/proposals/validate', { clientId, source })).status()).toBe(403);
+  expect(
+    (
+      await page.request.get('/api/assessments/proposals/capabilities?clientId=' + clientId)
+    ).status(),
+  ).toBe(403);
   await page.context().clearCookies();
   await post('/auth/login', {
     email: 'demo.1.2@example.invalid',
@@ -69,7 +74,20 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await page.goto('/assessments/definitions/new');
   await page.getByLabel('Assessment title', { exact: true }).fill('JSON import review');
   await page.locator('[data-section=questions]').click();
+  await page.getByRole('button', { name: 'Add section' }).click();
   await page.getByLabel('Section title (required for publication)').fill('First section');
+  const group = page.getByRole('group', {name: '1. First section', exact: true});
+  await group.getByRole('button', {name: 'Add question', exact: true}).click();
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({width, height: 900});
+    const toggle = page.locator('#outline-toggle');
+    if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    if (!await group.getByRole('button', {name: 'Import from JSON'}).isVisible()) await group.getByRole('button',{name:'Add question',exact:true}).click();
+    await expect(group.getByRole('button', {name: 'Import from JSON'})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({path: `output/playwright/workspace-import/outline-${width}.png`});
+  }
+  await page.setViewportSize({width: 1440, height: 900});
   await expect(page.getByLabel('JSON proposal file')).toBeHidden();
   const modal = page.getByRole('dialog', { name: 'Import questions', exact: true });
   const entry = page.getByRole('button', { name: 'Import questions', exact: true });
@@ -110,13 +128,13 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await expect(entry).toBeFocused();
   await open();
   const file = () => page.getByLabel('JSON proposal file');
-  const upload = async () => {
+  const upload = async (json = source) => {
     if (await file().evaluate((el: HTMLInputElement) => !!el.files?.length))
       page.once('dialog', (d) => d.accept());
     await file().setInputFiles({
       name: 'synthetic.json',
       mimeType: 'application/json',
-      buffer: Buffer.from(source),
+      buffer: Buffer.from(json),
     });
     await page.getByRole('button', { name: 'Preview JSON', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Review proposed questions' })).toBeVisible();
@@ -144,12 +162,12 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await expect(page.getByRole('heading', { name: 'Review proposed questions' })).toBeVisible();
   await discard('Cancel proposal preview', true);
   await expect(page.getByRole('heading', { name: 'Review proposed questions' })).toHaveCount(0);
-  await expect(page.locator('#question-count')).toContainText('1 of 30');
+  await expect(page.locator('#question-count')).toContainText('1 of 150');
   await upload();
   await page.getByLabel('Select proposal 2').uncheck();
   await page.getByRole('button', { name: 'Append selected questions' }).click();
-  await expect(page.locator('#question-count')).toContainText('2 of 30');
-  await expect(page.locator('#question-list')).toContainText('Untitled question');
+  await expect(page.locator('#question-count')).toContainText('2 of 150');
+  await expect(page.locator('#workspace-groups')).toContainText('Untitled question');
   await expect(page.getByRole('button', { name: 'Append selected questions' })).toBeDisabled();
   await close();
   await page.locator('[data-section=rubric]').click();
@@ -168,14 +186,14 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await page.getByRole('button', { name: 'Replace assessment rubric' }).click();
   await page.getByLabel('Select proposal 2').check();
   await page.getByRole('button', { name: 'Append selected questions' }).click();
-  await expect(page.locator('#question-count')).toContainText('3 of 30');
+  await expect(page.locator('#question-count')).toContainText('3 of 150');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze())
       .violations,
   ).toEqual([]);
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     const bounds = await modal.boundingBox();
     expect(bounds).not.toBeNull();
@@ -198,7 +216,7 @@ test('JSON proposals require author review, append safely and keep rubric indepe
       ),
     ).toBe(true);
     await page.screenshot({
-      path: `output/playwright/assessment-import-dialog-${width}.png`,
+      path: `output/playwright/workspace-import/import-${width}.png`,
       fullPage: true,
     });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -231,7 +249,7 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   expect(JSON.stringify(saved)).not.toContain('Describe the safety check.');
   await page.reload();
   await page.locator('[data-section=questions]').click();
-  await expect(page.locator('#question-count')).toContainText('3 of 30');
+  await expect(page.locator('#question-count')).toContainText('3 of 150');
   await open();
   // Pending validation may be cancelled; its late result must not reopen the preview.
   let release!: () => void;
@@ -314,10 +332,36 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await open();
   await expect(page.getByRole('heading', { name: 'Review proposed questions' })).toBeVisible();
-  // Apply to the section selected at action time, not the section at import time.
+  // Outline navigation preserves the reviewed destination until explicitly changed.
   await close();
+  const outlineToggle = page.locator('#outline-toggle');
+  if (await outlineToggle.isVisible()) await outlineToggle.click();
   await page.getByRole('button', { name: 'Add section', exact: true }).click();
   await page.getByLabel('Section title (required for publication)').fill('Second section');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const second = page.getByRole('group', { name: '2. Second section', exact: true });
+  await second.getByRole('button', { name: 'Add question', exact: true }).click();
+  await expect(second.getByRole('button', { name: /Generate with AI/ })).toHaveCount(0);
+  const contextual = second.getByRole('button', { name: 'Import from JSON' });
+  page.once('dialog', (d) => d.dismiss());
+  await contextual.click();
+  await expect(modal).toBeHidden();
+  await second.getByRole('button', { name:'Add question', exact:true }).click();
+  page.once('dialog', (d) => d.accept());
+  await contextual.click();
+  await expect(modal.getByRole('combobox').locator('option:checked')).toHaveText(
+    '2. Second section',
+  );
+  await page.keyboard.press('Escape');
+  await expect(second.getByRole('button',{name:'Add question',exact:true})).toBeFocused();
+  await page.getByText('Remove section', { exact: true }).click();
+  await page.getByRole('button', { name: 'Remove empty section' }).click();
+  await open();
+  await page.getByRole('button', { name: 'Append selected questions' }).click();
+  await expect(modal.getByRole('alert').filter({hasText: 'destination is unavailable'})).toBeVisible();
+  await expect(page.locator('#question-count')).toContainText('3 of 150');
+  await close();
+  await page.getByRole('button', { name: 'Undo section removal' }).click();
   let releaseSave!: () => void;
   const heldSave = new Promise<void>((resolve) => {
     releaseSave = resolve;
@@ -335,9 +379,12 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await saveArrived;
   await open();
+  const destination = modal.getByRole('combobox', { name: 'Add questions to' });
+  await expect(destination.locator('option:checked')).toHaveText('Choose a destination section');
+  await destination.selectOption({ label: '2. Second section' });
   await page.getByRole('button', { name: 'Append selected questions' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Finish or resolve' })).toBeVisible();
-  await expect(page.locator('#question-count')).toContainText('3 of 30');
+  await expect(page.locator('#question-count')).toContainText('3 of 150');
   releaseSave();
   await page.unrouteAll({ behavior: 'wait' });
   await expect(page.locator('#save-status')).toContainText('Draft saved');
@@ -356,11 +403,18 @@ test('JSON proposals require author review, append safely and keep rubric indepe
   expect(secondMcq.choices[0].id).not.toBe(mcq.choices[0].id);
   expect(twice.answer_key[secondMcq.id]).toBe(secondMcq.choices[0].id);
   await open();
+  const bulk = JSON.parse(source);
+  bulk.questions = Array.from({ length: 145 }, (_, i) => ({
+    reference: 'q' + i, type: 'open_response', prompt: 'Practice ' + i, choices: [],
+  }));
+  await upload(JSON.stringify(bulk));
+  await page.getByRole('button', { name: 'Append selected questions' }).click();
+  await expect(page.locator('#question-count')).toContainText('150 of 150');
+  await discard('Clear JSON import', true);
   await upload();
   await close();
-  for (let i = 5; i < 30; i++) await page.locator('#add-question').click();
   await open();
   await page.getByRole('button', { name: 'Append selected questions' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: '30 questions' })).toBeVisible();
-  await expect(page.locator('#question-count')).toContainText('30 of 30');
+  await expect(page.getByRole('alert').filter({ hasText: '150 questions' })).toBeVisible();
+  await expect(page.locator('#question-count')).toContainText('150 of 150');
 });

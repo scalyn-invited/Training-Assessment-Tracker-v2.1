@@ -147,7 +147,13 @@ test('FOUC-QA-05 builder mounts after delayed appearance authority', async ({ pa
   await page.screenshot({ path: out + '/saved-reloaded.png' });
   await page.getByRole('link', { name: 'Back to assessments', exact: true }).click();
   await expect(page).toHaveURL(/\/assessments$/);
-  await page.getByRole('link', { name: 'Edit draft', exact: true }).first().click();
+  await page
+    .getByRole('button', {
+      name: 'Actions for Newer unsaved edit survives save URL gate, revision 1',
+      exact: true,
+    })
+    .click();
+  await page.getByRole('link', { name: 'Edit draft', exact: true }).click();
   await expect(title).toHaveValue('Newer unsaved edit survives save URL gate');
   await title.fill('History must retain this edit');
   let historyDialogs = 0;

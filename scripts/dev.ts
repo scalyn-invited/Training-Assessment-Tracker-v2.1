@@ -1,13 +1,14 @@
 import { config as loadEnvironment, parse } from 'dotenv';
 const externalEnvironment = { ...process.env };
 loadEnvironment();
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
-import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, cpSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { rm, mkdir, open, unlink, readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { InstallationState } from '../packages/domain/src/installation-state.js';
+import { encryptionKey } from '../packages/domain/src/crypto.js';
 import { Database } from '../packages/database/src/database.js';
 import { migrate } from '../packages/database/src/migrate.js';
 import { port, privatePath } from '../packages/database/src/config.js';
@@ -28,7 +29,29 @@ const intentionalStops = new WeakSet<ChildProcess>();
 async function stop(code = 0) {
   if (closing) return;
   closing = true;
-  for (const child of children) child.kill('SIGTERM');
+  for (const child of children) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    // Next dev owns a separate server process. Windows SIGTERM alone
+    // stops only the CLI and can leave the listening child behind.
+    if (
+      qaWebRoot &&
+      process.env.TRACKER_QA_ORDERLY_STOP === '1' &&
+      process.platform === 'win32' &&
+      child.pid
+    ) {
+      try {
+        execFileSync('taskkill.exe', ['/pid', String(child.pid), '/T', '/F'], {
+          windowsHide: true,
+          stdio: 'ignore',
+          timeout: 5000,
+        });
+        continue;
+      } catch {
+        /* Child may already have exited. */
+      }
+    }
+    child.kill('SIGTERM');
+  }
   await Promise.all(
     children.map(
       (child) =>
@@ -152,6 +175,8 @@ try {
     } finally {
       await db.close();
     }
+    // Finish creating the local key before either child can read a partially written file.
+    await encryptionKey();
     run(['--import', 'tsx', 'apps/api/src/main.ts']);
     run(['--import', 'tsx', 'apps/worker/src/main.ts']);
   }
@@ -194,6 +219,16 @@ try {
       cpSync(path.join(webRoot, entry), path.join(qaWebRoot, entry), { recursive: true });
     }
     webRoot = qaWebRoot;
+    if (process.env.TRACKER_QA_ORDERLY_STOP === '1') {
+      const marker = path.join(qaWebRoot, '.stop');
+      const watcher = setInterval(() => {
+        if (existsSync(marker)) {
+          clearInterval(watcher);
+          void stop();
+        }
+      }, 200);
+      watcher.unref();
+    }
   }
   run(
     [

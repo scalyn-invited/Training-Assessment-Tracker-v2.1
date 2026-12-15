@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, it, expect, describe } from 'vitest';
+import { beforeAll, afterAll, it, expect, describe, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import * as OTPAuth from 'otpauth';
 import { testDatabase } from './helpers.js';
@@ -65,6 +65,42 @@ describe('fresh setup and optional MFA', () => {
       ).rows,
     ).toHaveLength(0);
     expect((await auth.mfaStatus(session.token)).enabled).toBe(false);
+  });
+  it('allows idle logins only in opted-in development and keeps absolute expiry', async () => {
+    const age = () =>
+      instance.db.pool.query(
+        "UPDATE sessions SET last_seen_at=now()-interval '31 minutes' WHERE token_hash=$1",
+        [digest(session.token)],
+      );
+    try {
+      vi.stubEnv('TRAINING_ENVIRONMENT', 'test');
+      vi.stubEnv('TRAINING_LOCAL_PRODUCTION', 'false');
+      vi.stubEnv('TRAINING_DEV_DISABLE_IDLE_TIMEOUT', 'true');
+      await age();
+      for (const mode of ['production', 'test']) {
+        vi.stubEnv('NODE_ENV', mode);
+        await expect(auth.mfaStatus(session.token)).rejects.toMatchObject({
+          code: 'session_expired',
+        });
+      }
+      vi.stubEnv('NODE_ENV', 'development');
+      expect((await auth.mfaStatus(session.token)).enabled).toBe(false);
+      await age();
+      expect((await auth.context(session.token)).user?.email).toBe(email);
+      await instance.db.pool.query(
+        "UPDATE sessions SET expires_at=now()-interval '1 minute' WHERE token_hash=$1",
+        [digest(session.token)],
+      );
+      await expect(auth.mfaStatus(session.token)).rejects.toMatchObject({
+        code: 'session_expired',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await instance.db.pool.query(
+        "UPDATE sessions SET expires_at=now()+interval '8 hours',last_seen_at=now() WHERE token_hash=$1",
+        [digest(session.token)],
+      );
+    }
   });
   it('does not expose password hashes in the public context', async () => {
     const context = await auth.context(session.token);

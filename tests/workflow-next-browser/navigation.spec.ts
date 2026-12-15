@@ -44,6 +44,9 @@ test('D01 real Next sidebar and history preserve dirty builder; clean SPA naviga
       case '/api/assessments/assignments':
         json = { author: true, assignments: [], total: 0, page: 1 };
         break;
+      case '/api/assessments/proposals/capabilities':
+        json = { generation: false };
+        break;
       case '/api/assessments/definitions':
         json = u.searchParams.has('id') ? row : { definitions: [row], total: 1, page: 1 };
         break;
@@ -66,6 +69,9 @@ test('D01 real Next sidebar and history preserve dirty builder; clean SPA naviga
     await route.fulfill({ json });
   });
   await page.goto('/assessments');
+  await page
+    .getByRole('button', { name: 'Actions for Synthetic saved draft, revision 1', exact: true })
+    .click();
   await page.getByRole('link', { name: 'Edit draft', exact: true }).click();
   await expect(page.locator('#assessment-title')).toHaveValue(row.title, { timeout: 60000 });
   await page.evaluate(() => {
@@ -74,6 +80,9 @@ test('D01 real Next sidebar and history preserve dirty builder; clean SPA naviga
   await page.locator('nav a[href="/assessments"]').first().click();
   await expect(page).toHaveURL(/\/assessments$/);
   expect(await page.evaluate(() => (window as any).__sameDocument)).toBe('retained');
+  await page
+    .getByRole('button', { name: 'Actions for Synthetic saved draft, revision 1', exact: true })
+    .click();
   await page.getByRole('link', { name: 'Edit draft', exact: true }).click();
   await page.locator('#assessment-title').fill('Unsaved Next input');
   const dialogs: string[] = [];

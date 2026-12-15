@@ -16,12 +16,21 @@ export function mountTopicGeneration(host, { el, button, request, append, replac
   const difficulty = el('select', null, { id: 'generation-difficulty' });
   for (const value of ['easy', 'medium', 'hard']) difficulty.append(el('option', value, { value }));
   difficulty.value = 'medium';
+  const types = el('select', null, { id: 'generation-types' });
+  types.append(
+    el('option', 'Mixed (multiple choice and open response)', { value: 'mixed' }),
+    el('option', 'Multiple choice', { value: 'multiple_choice' }),
+    el('option', 'Open response', { value: 'open_response' }),
+  );
   const status = el('p', '', { role: 'status' }),
     error = el('p', '', { role: 'alert' });
   const preview = el('div', null, { class: 'proposal-preview' });
-  const edited = () => topic.value !== 'Cedar workshop safety' || difficulty.value !== 'medium';
+  const edited = () =>
+    topic.value !== 'Cedar workshop safety' ||
+    difficulty.value !== 'medium' ||
+    types.value !== 'mixed';
   function update() {
-    topic.disabled = difficulty.disabled = pending || !!admission;
+    topic.disabled = difficulty.disabled = types.disabled = pending || !!admission;
     generate.disabled = pending || !!run;
     generate.textContent = pending
       ? pendingLabel
@@ -102,7 +111,7 @@ export function mountTopicGeneration(host, { el, button, request, append, replac
           topic: topic.value,
           difficulty: difficulty.value,
           count: 5,
-          types: 'mixed',
+          types: types.value,
           language: 'English',
         },
       };
@@ -161,6 +170,7 @@ export function mountTopicGeneration(host, { el, button, request, append, replac
         previewing = false;
         topic.value = 'Cedar workshop safety';
         difficulty.value = 'medium';
+        types.value = 'mixed';
         preview.replaceChildren();
         status.textContent = 'Generation preview cleared. Applied edits remain unsaved.';
       },
@@ -174,10 +184,12 @@ export function mountTopicGeneration(host, { el, button, request, append, replac
     el('h3', 'Synthetic test only — not AI generation'),
     el(
       'p',
-      'Only Cedar workshop safety is supported. This produces five mixed multiple-choice and open-response questions in English. Difficulty is recorded but does not change this mock’s content. Paid API and Codex integration are disabled. Document-based generation is not available. A separately configured shared client authoring allowance is required.',
+      'This demo generates five questions in English about Cedar workshop safety. Difficulty is recorded but does not change the questions. Paid API and Codex integration are disabled. Document-based generation is not available. A separately configured shared client authoring allowance is required.',
     ),
     el('label', 'Generation topic', { for: topic.id }),
     topic,
+    el('label', 'Question type to generate', { for: types.id }),
+    types,
     el('label', 'Generation difficulty', { for: difficulty.id }),
     difficulty,
     actions,
@@ -189,6 +201,7 @@ export function mountTopicGeneration(host, { el, button, request, append, replac
   update();
   topic.addEventListener('input', update);
   difficulty.addEventListener('change', update);
+  types.addEventListener('change', update);
   return {
     work: () => ({ dirty: !!admission || previewing || edited(), pending }),
     dispose: () => {

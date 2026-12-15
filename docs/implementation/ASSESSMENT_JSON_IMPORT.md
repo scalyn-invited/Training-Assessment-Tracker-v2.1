@@ -39,7 +39,7 @@ Synthetic working example: [samples/assessment-proposals-v1.json](samples/assess
 Top-level JSON object (all three fields required; unknown fields rejected):
 
 - `format`: exactly `assessment-proposals-v1`.
-- `questions`: 1–30 questions, unique `reference` values.
+- `questions`: 1–150 questions, unique `reference` values.
 - `rubric`: `null` (leave existing rubric alone), or the rubric object below. Null never clears an existing rubric.
 
 All references match `^[A-Za-z][A-Za-z0-9_-]{0,59}$`. They are local interchange references, not database IDs. Question references are unique per file, choice references per question, criterion references per rubric. Same choice reference in different questions is valid.

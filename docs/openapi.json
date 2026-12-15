@@ -7475,6 +7475,50 @@
         }
       }
     },
+    "/assessments/proposals/capabilities": {
+      "get": {
+        "summary": "Read question generation availability for the selected client",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configured generation availability. Admission checks budgets and limits again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "generation"
+                  ],
+                  "properties": {
+                    "generation": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Current coordinator authority required."
+          }
+        }
+      }
+    },
     "/assessments/proposals/validate": {
       "post": {
         "summary": "Validate imported assessment questions",

@@ -1,7 +1,8 @@
+import { MAX_ASSESSMENT_QUESTIONS } from '../../contracts/src/assessment-limits.js';
 import sanitizeHtml from 'sanitize-html';
 import { Parser } from 'htmlparser2';
 import { z } from 'zod';
-import { requireCondition } from './errors.js';
+import { DomainError, requireCondition } from './errors.js';
 const text = (max: number) =>
   z
     .string()
@@ -35,6 +36,7 @@ const question = z
       .default('open_response'),
     // Rich editors serialize block/cell separators differently. Bound the raw
     // companion field, then apply the prompt limit to canonical HTML text below.
+    duration_seconds: z.number().int().positive().max(2147483647).optional(),
     prompt: text(50000),
     prompt_html: text(50000).optional(),
     choices: z
@@ -54,13 +56,17 @@ const section = z
   .object({
     id: z.string().uuid(),
     title: text(180),
+    introduction_seconds: z.number().int().positive().max(2147483647).optional(),
     instructions: text(4000),
-    question_ids: z.array(z.string().min(1).max(60)).max(30),
+    question_ids: z.array(z.string().min(1).max(60)).max(MAX_ASSESSMENT_QUESTIONS),
   })
   .strict();
 const schema = z.object({
   title: text(180),
-  questions: z.array(question).max(30).refine(distinct, 'Questions need distinct references.'),
+  questions: z
+    .array(question)
+    .max(MAX_ASSESSMENT_QUESTIONS)
+    .refine(distinct, 'Questions need distinct references.'),
   sections: z
     .array(section)
     .max(30)
@@ -217,16 +223,16 @@ export function mediaIds(questions: Question[]) {
 export function draft(input: unknown): AssessmentDraft {
   const data = schema.parse(input);
   const keys: Record<string, string | null> = Object.create(null);
-  for (const q of data.questions) {
+  for (const [index, q] of data.questions.entries()) {
     if (q.prompt_html !== undefined) {
       q.prompt_html = sanitize(q.prompt_html);
       q.prompt = plain(q.prompt_html);
-      requireCondition(
-        [...q.prompt].length <= 4000,
-        422,
-        'prompt_too_long',
-        'Keep the prompt within 4,000 characters.',
-      );
+      if ([...q.prompt].length > 4000) {
+        const message = 'Keep the prompt within 4,000 characters.';
+        throw new DomainError(422, 'prompt_too_long', message, {
+          [`questions.${index}.prompt`]: message,
+        });
+      }
     }
     if (q.type === 'self_assessment') q.matrix ??= matrixSchema.parse({ areas: [], ratings: [] });
     else delete q.matrix;
