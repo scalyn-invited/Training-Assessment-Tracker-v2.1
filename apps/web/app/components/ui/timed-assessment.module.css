@@ -123,6 +123,8 @@
   min-width: 0;
 }
 .progress {
+  max-height: min(36dvh, 18rem);
+  overflow-y: auto;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;

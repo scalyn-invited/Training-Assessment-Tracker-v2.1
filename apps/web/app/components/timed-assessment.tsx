@@ -453,6 +453,23 @@ export function AssessmentStep({
   onAnswer: (id: string, value: unknown) => void;
   onNext: () => void;
 }) {
+  const progress = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const list = progress.current;
+    if (!list) return;
+    const reveal = () => {
+      const current = list.querySelector('[aria-current="step"]');
+      if (!current) return;
+      const row = current.getBoundingClientRect();
+      const bounds = list.getBoundingClientRect();
+      if (row.top < bounds.top || row.bottom > bounds.bottom)
+        list.scrollTop += row.top - bounds.top - (list.clientHeight - row.height) / 2;
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    reveal();
+    return () => observer.disconnect();
+  }, [question?.id]);
   return (
     <div className={styles.body}>
       <aside>
@@ -464,7 +481,15 @@ export function AssessmentStep({
               ' of ' +
               definition.sections?.length}
         </strong>
-        <ol className={styles.progress} aria-label="Question progress">
+        {!conflict && (
+          <>
+            <p>Time remaining</p>
+            <b role="timer">
+              {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+            </b>
+          </>
+        )}
+        <ol ref={progress} className={styles.progress} aria-label="Question progress">
           {questionIds.map((id, index) => {
             const referenceNumber = references ? references.findIndex((q) => q.id === id) + 1 : index + 1;
             const state = expired.includes(id)
@@ -486,14 +511,6 @@ export function AssessmentStep({
             );
           })}
         </ol>
-        {!conflict && (
-          <>
-            <p>Time remaining</p>
-            <b role="timer">
-              {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-            </b>
-          </>
-        )}
       </aside>
       <main>
         <h1 ref={heading} tabIndex={-1}>

@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Timed assessment progress - 15 December 2026
+
+- [x] Show the countdown before the scrollable question list and reveal the current badge after resizing. The 150-question regression failed before and passed after at 768x768, 1440x900 and 390x844. Workflow QA passed (25/25) and both type checks passed.
+
 ## Timed assessment preparation - 15 December 2026
 
 - [x] Protect unsaved context and existing evidence selections before start, including start conflicts. Isolated Chrome response suite passed (1/1), including cancellation for each input alone. Windows bundled Chromium passed both assertions but later refused a fullscreen window resize in the conflict scenario.
