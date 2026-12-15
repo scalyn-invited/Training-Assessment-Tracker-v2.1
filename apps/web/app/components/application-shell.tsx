@@ -345,6 +345,14 @@ export function ApplicationShell({
                   Review queue
                 </Link>
               )}
+              {coordinator &&
+                otherLinks
+                  .filter(({ href }) => href !== '/accounts' && href !== '/settings/appearance')
+                  .map(({ href, label }) => (
+                    <Link key={href} href={href} aria-current={isCurrent(href) ? 'page' : undefined}>
+                      {label}
+                    </Link>
+                  ))}
               {coordinatorShell && (
                 <button
                   className={shared.coordinatorMenu}

@@ -78,11 +78,40 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   const nav = page.getByRole('navigation', { name: 'Main navigation', exact: true });
   await expect(nav.getByRole('heading')).toHaveText(['Learn', 'Manage']);
   await expect(nav.getByRole('link')).toHaveText(labels);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [name, path] of [
+    ['Account security', '/account/security'],
+    ['Review queue', '/learning-reviews'],
+  ]) {
+    await page.goto('/dashboard');
+    await page.getByRole('button', { name: 'Client Demo Client 1', exact: true }).press('Enter');
+    const link = page.getByRole('link', { name, exact: true });
+    await expect(link).toBeVisible();
+    await link.press('Enter');
+    await expect(page).toHaveURL(path);
+  }
+  await page.setViewportSize({ width: 740, height: 320 });
+  await page.route('**/api/auth/context', async (route) => {
+    const response = await route.fetch();
+    const context = await response.json();
+    context.user.global_admin = true;
+    context.canAdmin = true;
+    await route.fulfill({ response, json: context });
+  });
+  await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Client Demo Client 1', exact: true }).press('Enter');
-  const queue = page.getByRole('link', { name: 'Review queue', exact: true });
-  await expect(queue).toHaveAttribute('href', '/learning-reviews');
-  await queue.click();
-  await expect(page).toHaveURL(/\/learning-reviews$/);
+  const dropdown = page.getByRole('navigation', { name: 'Choose workspace' });
+  for (const name of ['People', 'Administration', 'AI settings', 'Manage account access']) {
+    await expect(dropdown.getByRole('link', { name, exact: true })).toBeVisible();
+  }
+  await expect(dropdown.locator('a[href="/accounts"]')).toHaveCount(1);
+  const last = dropdown.getByRole('link').last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  expect(await dropdown.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await page.unroute('**/api/auth/context');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/dashboard');
   for (const path of ['/enrolments', '/assessments', '/notifications', '/dashboard/learners', '/settings/appearance', '/dashboard']) {
     await nav.locator('a[href="' + path + '"]').click();
     await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', path);
