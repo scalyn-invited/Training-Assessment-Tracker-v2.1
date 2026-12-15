@@ -991,3 +991,9 @@ The Coordinator directory at /enrolments shows searchable plan cards on mobile a
 The shared training-directory browser scenario also passed after correcting client-theme badge and pagination contrast. It covers role-scoped views, keyboard navigation, pagination, retry and accessibility checks.
 
 Local PR #19 QA follow-up: the Windows coordinator browser journey passed but left its QA snapshot after Playwright stopped the server. After adding runner-owned cleanup, two consecutive isolated runs passed with identical before/after snapshot inventories. The suite used alternate web, API and database ports because the default ports were occupied. Server and web typechecks passed.
+
+### Coordinator navigation — 15 December 2026
+
+Coordinator desktop and mobile navigation group Overview, Learning plans, Assessments and Updates under Learn, with My Learners and Settings under Manage. Review queue remains in the client dropdown. Settings opens appearance preferences. Existing role precedence and permissions apply.
+
+Local automated QA passed with npm run typecheck and the coordinator-overview, shell (OVERVIEW_QA_SUITE=shell), account-ui and learning-overview-ui Playwright scenarios. Verified all six destinations, Review queue, nested assessment highlighting, mobile Escape and focus return, role-specific links and the 13-plan Coordinator directory fixture. Compared local output/playwright/coordinator-overview/navigation.png, mobile-navigation.png and 1440.png with the reference. Human technical, UX and owner acceptance remain deferred.

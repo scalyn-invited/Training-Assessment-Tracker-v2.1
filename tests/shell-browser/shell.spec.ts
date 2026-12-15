@@ -255,6 +255,7 @@ test('source shell, role redirects, scoped overviews, client switching and mobil
       await login(coordinator, 'demo.1.2@example.invalid', demo);
       await expect(coordinator).toHaveURL(/clients/);
       await coordinator.getByRole('button', { name: 'Demo Client 1', exact: true }).click();
+      await coordinator.getByRole('button', { name: 'Client Demo Client 1', exact: true }).click();
       await expect(
         coordinator.getByRole('link', { name: 'Review queue', exact: true }),
       ).toBeVisible();

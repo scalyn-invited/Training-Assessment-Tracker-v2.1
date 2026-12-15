@@ -74,6 +74,22 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
   await post('/clients/select', { clientId: client.id });
   await page.goto('/dashboard');
   await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
+  const labels = ['Overview', 'Learning plans', 'Assessments', 'Updates', 'My Learners', 'Settings'];
+  const nav = page.getByRole('navigation', { name: 'Main navigation', exact: true });
+  await expect(nav.getByRole('heading')).toHaveText(['Learn', 'Manage']);
+  await expect(nav.getByRole('link')).toHaveText(labels);
+  await page.getByRole('button', { name: 'Client Demo Client 1', exact: true }).press('Enter');
+  const queue = page.getByRole('link', { name: 'Review queue', exact: true });
+  await expect(queue).toHaveAttribute('href', '/learning-reviews');
+  await queue.click();
+  await expect(page).toHaveURL(/\/learning-reviews$/);
+  for (const path of ['/enrolments', '/assessments', '/notifications', '/dashboard/learners', '/settings/appearance', '/dashboard']) {
+    await nav.locator('a[href="' + path + '"]').click();
+    await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', path);
+    if (path === '/assessments') {
+      await nav.screenshot({ path: 'output/playwright/coordinator-overview/navigation.png' });
+    }
+  }
   // A dashboard task has a learner but no definition: opening it must only read options.
   const assignmentLink = page
     .getByRole('link', { name: /Review requirement.*Demo Member 1\.3/ })
@@ -159,6 +175,10 @@ test('Coordinator Overview supports the requested desktop and mobile widths', as
       const trigger = page.getByRole('button', { name: 'Open navigation', exact: true });
       await trigger.click();
       const menu = page.getByRole('dialog', { name: 'Workspace menu', exact: true });
+      await expect(menu.getByRole('link')).toHaveText(labels);
+      if (width === 390) {
+        await menu.screenshot({ path: 'output/playwright/coordinator-overview/mobile-navigation.png' });
+      }
       for (const control of await menu.locator('a:visible,button:visible').all()) {
         await control.scrollIntoViewIfNeeded();
         const box = (await control.boundingBox())!;

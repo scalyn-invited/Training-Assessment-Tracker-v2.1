@@ -291,16 +291,19 @@ test('learning Overview retains scoped plans, receipts, navigation and responsiv
       const nav = p.getByRole('navigation', { name: 'Main navigation', exact: true });
       await expect(nav.getByRole('link', { name: 'Administration', exact: true })).toHaveCount(0);
       for (const name of ['People', 'Settings']) {
-        await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(admin ? 1 : 0);
+        await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(admin || (coordinator && name === 'Settings') ? 1 : 0);
       }
-      await expect(nav.getByRole('link', { name: 'Review queue', exact: true })).toHaveCount(
-        coordinator ? 1 : 0,
-      );
+      await expect(nav.getByRole('link', { name: 'Review queue', exact: true })).toHaveCount(0);
       await expect(nav.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute(
         'aria-current',
         'page',
       );
-      if (admin) await p.getByRole('navigation', {name:'Quick links'}).getByRole('link', {name:/Learning plans/}).click();
+      await nav.getByRole('link', { name: 'Learning plans', exact: true }).click();
+      if (coordinator) {
+        await expect(nav.locator('[aria-current="page"]')).toHaveText('Learning plans');
+        await expect(p.locator('article a[href^="/enrolments/"]')).toHaveCount(13);
+        continue;
+      }
       const visible = await (
         await p.request.get('/api/enrolments?clientId=' + client + '&view=overview')
       ).json();
