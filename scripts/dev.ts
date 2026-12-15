@@ -8,6 +8,7 @@ import { rm, mkdir, open, unlink, readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { InstallationState } from '../packages/domain/src/installation-state.js';
+import { encryptionKey } from '../packages/domain/src/crypto.js';
 import { Database } from '../packages/database/src/database.js';
 import { migrate } from '../packages/database/src/migrate.js';
 import { port, privatePath } from '../packages/database/src/config.js';
@@ -174,6 +175,8 @@ try {
     } finally {
       await db.close();
     }
+    // Finish creating the local key before either child can read a partially written file.
+    await encryptionKey();
     run(['--import', 'tsx', 'apps/api/src/main.ts']);
     run(['--import', 'tsx', 'apps/worker/src/main.ts']);
   }

@@ -1,5 +1,9 @@
 # V2.1 migration checklist
 
+## Browser QA startup - 15 December 2026
+
+- [x] The development launcher finishes key initialization before starting the API and worker together. The isolated Chromium assessment directory suite passed (1/1) with CI mode enabled after the key read race in job 152238163484.
+
 ## Assessment builder PR fixes — 15 December 2026
 
 - [x] Undoing section removal restores the latest deleted question and answer key, including an intentional key removal. The isolated Chrome builder suite passed (1/1), verifying a changed prompt and replacement key after moving, deleting and restoring a question.
