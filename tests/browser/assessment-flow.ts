@@ -31,7 +31,10 @@ export async function assessmentBuilderFlow(browser: Browser) {
   await page.getByRole('link', { name: 'Build an assessment', exact: true }).click();
   await page.getByLabel('Assessment title', { exact: true }).fill('Browser matrix assessment');
   await page.locator('[data-section="questions"]').click();
+  await page.locator('#outline-toggle[aria-expanded="false"]').click();
+  await page.getByRole('button', { name: 'Add section', exact: true }).click();
   await page.getByLabel('Section title (required for publication)').fill('Safety reflection');
+  await page.locator('.workspace-summary').click();
   await page.getByLabel('Question type', { exact: true }).selectOption('self_assessment');
   await page.getByTestId('prompt-editor').fill('Reflect on your current practice.');
   await page.getByLabel('Assessment area 1', { exact: true }).fill('I check the evidence.');
@@ -63,6 +66,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
   for (let reload = 0; reload < 3; reload++) {
     await page.reload();
     await page.locator('[data-section="questions"]').click();
+    await page.locator('.workspace-summary').click();
     await expect(page.getByLabel('Assessment area 1', { exact: true })).toHaveValue(
       'I check the evidence.',
     );
@@ -104,6 +108,7 @@ export async function assessmentBuilderFlow(browser: Browser) {
   expect(page.url()).not.toBe(original);
   await page.goto(original);
   await page.locator('[data-section="questions"]').click();
+  await page.locator('.workspace-summary').click();
   await expect(page.getByLabel('Rating heading 1', { exact: true })).not.toHaveValue(
     'Revised rating',
   );

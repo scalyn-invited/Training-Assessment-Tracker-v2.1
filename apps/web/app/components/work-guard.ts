@@ -80,6 +80,7 @@ export function registerWorkGuard(source: Source, confirmLeave?: () => Promise<b
       event.defaultPrevented ||
       !event.cancelable ||
       next.navigationType !== 'traverse' ||
+      (history.state?.assessmentPreview && history.state.previewOriginKey === next.destination.key) ||
       !next.destination.sameDocument
     )
       return;

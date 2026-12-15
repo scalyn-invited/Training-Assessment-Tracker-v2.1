@@ -36,6 +36,7 @@
   padding: 2rem;
 }
 .body aside p {
+  color: inherit;
   margin: 2rem 0 0.25rem;
 }
 .body aside b {
@@ -180,4 +181,21 @@
   .body aside b {
     font-size: 1.25rem;
   }
+}
+
+.previewBar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  max-width: 72rem;
+  margin: auto;
+  padding: var(--ui-space-3);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  overflow-wrap: anywhere;
 }

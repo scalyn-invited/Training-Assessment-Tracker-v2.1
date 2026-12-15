@@ -29,9 +29,7 @@ test('question prompt exposes a reusable accessible formatting toolbar', async (
   await page.goto('/assessments/definitions/new');
   await page.getByLabel('Assessment title', { exact: true }).fill('Rich prompt regression');
   await page.locator('[data-section="questions"]').click();
-  await page
-    .getByLabel('Section title (required for publication)', { exact: true })
-    .fill('Practice');
+  await page.locator('.workspace-summary').first().click();
   await page.getByTestId('prompt-editor').fill('Explain this example.');
   const toolbar = page.getByRole('toolbar', { name: 'Prompt formatting' });
   await expect(toolbar).toBeVisible();
@@ -146,12 +144,14 @@ test('question prompt exposes a reusable accessible formatting toolbar', async (
     await expect(prompt).toHaveAttribute('contenteditable', 'false');
     await expect(page.getByTestId('prompt-image-busy')).toBeVisible();
   }
-  await page.locator('#add-question').click();
+  await page.getByRole('button', { name: 'Add question', exact: true }).click();
+  await page.locator('.workspace-summary').first().click();
   await prompt.fill('Other question stays untouched.');
   await expect(tool('Insert image')).toBeEnabled({ timeout: 120000 });
   await expect(prompt.locator('img[src]')).toHaveCount(0);
+  await page.locator('.workspace-summary').last().click();
   await page
-    .getByRole('complementary', { name: 'Question list', exact: true })
+    .locator('#workspace-groups')
     .getByRole('button', { name: /Evidence example/ })
     .click();
   await expect(prompt.locator('h2 img[alt="evidence.diagram"]')).toBeVisible();
@@ -199,6 +199,7 @@ test('question prompt exposes a reusable accessible formatting toolbar', async (
     expect(savedHtml).toContain(fragment);
   await page.reload();
   await page.locator('[data-section="questions"]').click();
+  await page.locator('.workspace-summary').first().click();
   await expect(prompt.locator('img[alt="Synthetic diagram"]')).toBeVisible();
   await expect(prompt.locator('table tr')).toHaveCount(2);
   await expect(prompt.locator('pre code')).toContainText('return safe;');

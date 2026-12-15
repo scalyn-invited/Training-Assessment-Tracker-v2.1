@@ -980,6 +980,19 @@ class AssessmentController {
     const d = parse(z.object({ csrf, clientId: uuid, id: uuid }).strict(), req);
     return topicGeneration.cancel(token(req), d.csrf, d.clientId, d.id);
   }
+  @Get('proposals/capabilities') async proposalCapabilities(@Req() req: Request) {
+    const { clientId } = z.object({ clientId: uuid }).parse(req.query);
+    const actor = await definitions.auth.db.transaction(sql => definitions.author(sql, token(req), clientId));
+    const limits = aiRegistry.config();
+    try {
+      aiRegistry.authoringSnapshot(actor.environment);
+      return { generation: (limits.authoringCallLimit ?? 0) > 0 &&
+        (limits.authoringLimit ?? 0) > 0 && limits.organisationLimit > 0 };
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+      return { generation: false };
+    }
+  }
   @Post('proposals/validate') async validateProposals(@Req() req: Request) {
     const data = parse(
       z.object({ csrf, clientId: uuid, source: z.string().max(262144) }).strict(),

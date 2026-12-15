@@ -33,7 +33,7 @@ export function ResponseQuestions({
   prefix = 'response',
 }: {
   questions: Question[];
-  allQuestions?: Question[];
+  allQuestions?: { id: string }[];
   sections?: Section[] | null;
   answers: Answers;
   onChange?: (id: string, value: unknown) => void;

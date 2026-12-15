@@ -125,6 +125,17 @@ type Props = {
   serverNow: number;
   definition: { questions: Question[]; sections: Section[] | null };
 };
+export function assessmentSteps<S extends Section>(definition: {
+  questions: Question[];
+  sections: S[] | null;
+}) {
+  return (
+    definition.sections?.flatMap((section) => [
+      { section, id: '' },
+      ...section.question_ids.map((id) => ({ section, id })),
+    ]) ?? definition.questions.map((q) => ({ section: null, id: q.id }))
+  );
+}
 type Action = 'start' | 'next' | 'expire' | 'submit';
 export function TimedAssessment(props: Props) {
   const { id, title, client, csrf, enrolment } = props;
@@ -149,11 +160,7 @@ export function TimedAssessment(props: Props) {
   const lock = useRef(false),
     dialog = useRef<HTMLDialogElement>(null),
     heading = useRef<HTMLHeadingElement>(null);
-  const steps =
-    definition.sections?.flatMap((section) => [
-      { section, id: '' },
-      ...section.question_ids.map((id) => ({ section, id })),
-    ]) ?? definition.questions.map((q) => ({ section: null, id: q.id }));
+  const steps = assessmentSteps(definition);
   const step = timing && steps[timing.index],
     question = definition.questions.find((q) => q.id === step?.id);
   const seconds = timing ? Math.max(0, Math.ceil((timing.deadline - clock) / 1000)) : 0;
@@ -359,83 +366,28 @@ export function TimedAssessment(props: Props) {
       <div className={styles.card}>
         <header>{title}</header>
         {step ? (
-          <div className={styles.body}>
-            <aside>
-              <strong>
-                {question
-                  ? 'Question ' + number + ' of ' + definition.questions.length
-                  : 'Section ' +
-                    ((definition.sections?.findIndex((s) => s.id === step.section?.id) ?? 0) + 1) +
-                    ' of ' +
-                    definition.sections?.length}
-              </strong>
-              <ol className={styles.progress} aria-label="Question progress">
-                {questionIds.map((id, index) => {
-                  const state = timing.expired.includes(id)
-                    ? 'Timed out'
-                    : completed.has(id)
-                      ? 'Answered'
-                      : id === question?.id
-                        ? 'Current'
-                        : 'Upcoming';
-                  return (
-                    <li
-                      key={id}
-                      data-state={state}
-                      aria-current={state === 'Current' ? 'step' : undefined}
-                      aria-label={'Question ' + (index + 1) + ': ' + state}
-                    >
-                      {index + 1}
-                    </li>
-                  );
-                })}
-              </ol>
-              {!conflict && (
-                <>
-                  <p>Time remaining</p>
-                  <b role="timer">
-                    {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-                  </b>
-                </>
-              )}
-            </aside>
-            <main>
-              <h1 ref={heading} tabIndex={-1}>
-                {step.section?.title || title}
-              </h1>
-              {!conflict && (
-                <span className="sr-only" aria-live="polite" aria-atomic="true">
-                  {warning}
-                </span>
-              )}
-              {timeoutFeedback}
-              {question ? (
-                <fieldset
-                  className={styles.answer}
-                  disabled={busy || !!retry || !!conflict || seconds === 0}
-                  aria-label="Current question"
-                >
-                  <ResponseQuestions
-                    questions={[question]}
-                    allQuestions={definition.questions}
-                    sections={definition.sections}
-                    answers={answers}
-                    onChange={(id, value) => setAnswers({ [id]: value })}
-                  />
-                </fieldset>
-              ) : (
-                <p className={styles.instructions}>{step.section?.instructions}</p>
-              )}
-              {feedback}
-              <Button
-                variant="primary"
-                disabled={busy || !!retry || !!conflict || seconds === 0}
-                onClick={() => void advance('next')}
-              >
-                {question ? 'Next' : 'Begin questions'}
-              </Button>
-            </main>
-          </div>
+          <AssessmentStep
+            {...{
+              definition,
+              step,
+              question,
+              number,
+              questionIds,
+              completed,
+              conflict,
+              seconds,
+              heading,
+              title,
+              warning,
+              timeoutFeedback,
+              answers,
+              feedback,
+            }}
+            expired={timing.expired}
+            disabled={busy || !!retry || !!conflict || seconds === 0}
+            onAnswer={(id, value) => setAnswers({ [id]: value })}
+            onNext={() => void advance('next')}
+          />
         ) : (
           <main>
             <h1
@@ -451,5 +403,123 @@ export function TimedAssessment(props: Props) {
         )}
       </div>
     </dialog>
+  );
+}
+
+export function AssessmentStep({
+  definition,
+  references,
+  errors,
+  step,
+  question,
+  number,
+  questionIds,
+  expired,
+  completed,
+  conflict,
+  seconds,
+  heading,
+  title,
+  warning,
+  timeoutFeedback,
+  answers,
+  disabled,
+  feedback,
+  onAnswer,
+  onNext,
+}: {
+  references?: { id: string }[];
+  errors?: Record<string, string>;
+  definition: Props['definition'];
+  step: { section: Section | null; id: string };
+  question?: Question;
+  number: number;
+  questionIds: string[];
+  expired: string[];
+  completed: Set<string>;
+  conflict?: string;
+  seconds: number;
+  heading: React.RefObject<HTMLHeadingElement | null>;
+  title: string;
+  warning?: string;
+  timeoutFeedback?: React.ReactNode;
+  answers: Answers;
+  disabled: boolean;
+  feedback?: React.ReactNode;
+  onAnswer: (id: string, value: unknown) => void;
+  onNext: () => void;
+}) {
+  return (
+    <div className={styles.body}>
+      <aside>
+        <strong>
+          {question
+            ? 'Question ' + number + ' of ' + (references ?? definition.questions).length
+            : 'Section ' +
+              ((definition.sections?.findIndex((s) => s.id === step.section?.id) ?? 0) + 1) +
+              ' of ' +
+              definition.sections?.length}
+        </strong>
+        <ol className={styles.progress} aria-label="Question progress">
+          {questionIds.map((id, index) => {
+            const referenceNumber = references ? references.findIndex((q) => q.id === id) + 1 : index + 1;
+            const state = expired.includes(id)
+              ? 'Timed out'
+              : completed.has(id)
+                ? 'Answered'
+                : id === question?.id
+                  ? 'Current'
+                  : 'Upcoming';
+            return (
+              <li
+                key={id}
+                data-state={state}
+                aria-current={state === 'Current' ? 'step' : undefined}
+                aria-label={'Question ' + referenceNumber + ': ' + state}
+              >
+                {referenceNumber}
+              </li>
+            );
+          })}
+        </ol>
+        {!conflict && (
+          <>
+            <p>Time remaining</p>
+            <b role="timer">
+              {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+            </b>
+          </>
+        )}
+      </aside>
+      <main>
+        <h1 ref={heading} tabIndex={-1}>
+          {step.section?.title || title}
+        </h1>
+        {!conflict && (
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            {warning}
+          </span>
+        )}
+        {timeoutFeedback}
+        {question ? (
+          <fieldset className={styles.answer} disabled={disabled} aria-label="Current question">
+            <ResponseQuestions
+              questions={[question]}
+              allQuestions={references ?? definition.questions}
+              errors={errors}
+              sections={definition.sections}
+              answers={answers}
+              onChange={onAnswer}
+            />
+          </fieldset>
+        ) : (
+          <p className={styles.instructions}>{step.section?.instructions}</p>
+        )}
+        {feedback}
+        <Button variant="primary" disabled={disabled} onClick={onNext}>
+          {question ? 'Next' : 'Begin questions'}
+        </Button>
+      </main>
+    </div>
   );
 }

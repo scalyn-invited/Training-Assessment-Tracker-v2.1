@@ -28,7 +28,7 @@ let client: string,
 const sections = [randomUUID(), randomUUID(), randomUUID()],
   area = randomUUID(),
   rating = randomUUID();
-async function assigned() {
+async function assigned(definitionId = definition) {
   const enrolment = await enrolments.create(admin.token, admin.csrf, client, {
     memberId,
     coordinatorId: reviewerId,
@@ -43,7 +43,7 @@ async function assigned() {
         coordinator.token,
         coordinator.csrf,
         client,
-        definition,
+        definitionId,
         'member',
         enrolment.id,
       )
@@ -323,6 +323,37 @@ it('does not permit other members to replay a submission reference', async () =>
   ).rejects.toMatchObject({ status: 422 });
 });
 
+it('publishes and submits 150 answers and rejects a 151st question or response', async () => {
+  const questions = Array.from({ length: 150 }, (_, i) => ({
+    id: 'q' + i,
+    type: 'multiple_choice',
+    prompt: 'Check ' + i,
+    choices: [
+      { id: 'yes', text: 'Yes' },
+      { id: 'no', text: 'No' },
+    ],
+  }));
+  const answers = Object.fromEntries(questions.map((q) => [q.id, 'yes']));
+  const content = {
+    title: 'Full assessment',
+    questions,
+    answer_key: answers,
+    rubric: { threshold: null, criteria: [] },
+  };
+  const create = (data: typeof content) =>
+    definitions.save(coordinator.token, coordinator.csrf, client, data, null, 0, randomUUID());
+  await expect(
+    create({ ...content, questions: [...questions, { ...questions[0], id: 'extra' }] }),
+  ).rejects.toThrow();
+  const full = await create(content);
+  await definitions.publish(coordinator.token, coordinator.csrf, client, full.id, 1);
+  const a = await assigned(full.id);
+  await expect(save(a.id, 1, { responses: { ...answers, extra: 'yes' } })).rejects.toThrow();
+  await save(a.id, 1, { responses: answers });
+  const result = await responses.submit(member.token, member.csrf, client, a.id, 2, randomUUID());
+  expect(result.completion).toMatchObject({ totalQuestions: 150, confirmedAnswers: 150 });
+  expect((await responses.read(member.token, client, a.id)).attempts[0].responses).toEqual(answers);
+});
 it('preserves unsectioned multiple-choice responses and allows an unanswered choice', async () => {
   const definitionId = (
     await definitions.save(

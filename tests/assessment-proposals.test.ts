@@ -35,11 +35,14 @@ export const sample = {
   },
 };
 describe('assessment proposal contract', () => {
+  it('explains why a structured collection cannot be applied', () => {
+    expect(() => proposals.parseAssessmentProposals({ ...sample, sections: [] })).toThrow(/section hierarchies are unsupported/);
+  });
   it.each([
     { ...sample, format: 'v2' },
     { ...sample, title: 'unexpected' },
     { ...sample, questions: [] },
-    { ...sample, questions: Array(31).fill(sample.questions[0]) },
+    { ...sample, questions: Array.from({ length: 151 }, (_, i) => ({ ...sample.questions[0], reference: 'q' + i })) },
     { ...sample, questions: [sample.questions[0], sample.questions[0]] },
     { ...sample, questions: [{ ...sample.questions[0], prompt: '<img src=x>' }] },
     { ...sample, questions: [{ ...sample.questions[0], prompt: 'x'.repeat(4001) }] },
@@ -68,7 +71,7 @@ describe('assessment proposal contract', () => {
       reference: 'c' + i,
       text: 'x'.repeat(1000),
     }));
-    const questions = Array.from({ length: 30 }, (_, i) => ({
+    const questions = Array.from({ length: 150 }, (_, i) => ({
       reference: 'q' + i,
       type: 'multiple_choice',
       prompt: 'x'.repeat(4000),
@@ -77,7 +80,7 @@ describe('assessment proposal contract', () => {
     expect(
       proposals.parseAssessmentProposals({ format: sample.format, questions, rubric: null })
         .questions,
-    ).toHaveLength(30);
+    ).toHaveLength(150);
   });
   it.each([
     {

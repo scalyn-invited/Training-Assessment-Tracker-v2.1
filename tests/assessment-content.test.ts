@@ -26,6 +26,22 @@ const base = () => ({
   rubric: { threshold: 75, criteria: [] },
 });
 describe('source assessment content rules', () => {
+  it('supports all 150 questions in one section', () => {
+    const input = base();
+    const questions = Array.from({ length: 150 }, (_, i) => ({
+      ...input.questions[0],
+      id: 'q' + i,
+    }));
+    const section = {
+      id: randomUUID(),
+      title: 'Practice',
+      instructions: '',
+      question_ids: questions.map((q) => q.id),
+    };
+    expect(
+      draft({ ...input, questions, sections: [section] }).sections?.[0].question_ids,
+    ).toHaveLength(150);
+  });
   it('permits incomplete drafts but blocks publication until ready', () => {
     const value = draft({
       title: null,
