@@ -1,6 +1,6 @@
 'use client';
 import { learningWorkspace } from '../components/learning-workspace';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, useContext, Guest, Pending } from '../components/auth-ui';
@@ -248,8 +248,20 @@ function LearningPlanSection({
   children: React.ReactNode;
   onOpen: (open: boolean) => void;
 }) {
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    // Client-side navigation can finish scrolling before the dashboard mounts.
+    if (disclosure.current && window.location.hash === '#learning-plans') {
+      disclosure.current.open = true;
+      disclosure.current.scrollIntoView();
+    }
+  }, [compact]);
   return compact ? (
-    <details className={styles.planDisclosure} onToggle={(e) => onOpen(e.currentTarget.open)}>
+    <details
+      ref={disclosure}
+      className={styles.planDisclosure}
+      onToggle={(e) => onOpen(e.currentTarget.open)}
+    >
       <summary>Learning plans in your scope</summary>
       <div className={styles.page}>{children}</div>
     </details>
