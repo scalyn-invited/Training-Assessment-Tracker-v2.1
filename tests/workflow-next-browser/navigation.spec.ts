@@ -44,6 +44,9 @@ test('D01 real Next sidebar and history preserve dirty builder; clean SPA naviga
       case '/api/assessments/assignments':
         json = { author: true, assignments: [], total: 0, page: 1 };
         break;
+      case '/api/assessments/proposals/capabilities':
+        json = { generation: false };
+        break;
       case '/api/assessments/definitions':
         json = u.searchParams.has('id') ? row : { definitions: [row], total: 1, page: 1 };
         break;
